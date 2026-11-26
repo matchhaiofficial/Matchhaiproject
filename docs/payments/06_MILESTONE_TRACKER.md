@@ -1,10 +1,22 @@
 # Milestone and PAY task tracker
 
+Latest attempt-isolation verification: TypeScript, full Convex 25 files / 350 passes and full Jest 82 suites / 435 passes / 43 existing TODOs all pass after the final reviewed admin fixes. No TODO removed; no provider/connected operation or push. Historical pending checkpoints below are retained chronology.
+
 Original planning snapshot: November 26, 2026, documentation-only commit `db036d6be3769a0367901f7ce28b7a13df24d908`. Implementation is now authorized and in progress; current execution evidence below supersedes original unstarted fields as each record is updated. Planning evidence remains distinct from executed tests.
 
 ## Rules, effort and evidence
 
 ### Execution checkpoint — 2026-11-27 (Asia/Karachi)
+
+Post-review verification: TypeScript and serial full Convex 25 files / 350 tests pass (41 refresh/compatibility and 17 admin). Full Jest final rerun is in progress. Actual source review confirmed the two additional admin fixes; original failures remain recorded below.
+
+Source review with actual filesystem/tool access identified two further isolation gaps before any mock writer exists: both V2 admin lists filtered provider after bounded global reads, and dashboard revenue counted paid mock bookings. Five new regressions failed (four hidden-row windows and revenue 123 instead of 100), then all 58 focused cases passed after provider predicates moved into index ranges. Reviewer confirmed fixes from source; it ran no tests. Final TypeScript passes; full Convex rerun is in progress. Full Jest 82 suites / 435 passes / 43 existing TODOs passed before these last admin query changes; rerun remains pending. No real provider/deployment/push operation.
+
+Attempt compatibility final backend checks pass: TypeScript; serial full Convex 25 files / 345 tests, including 41 refresh/compatibility and 12 admin cases. Full Jest compatibility rerun running; latest security subset 97 passes / 17 existing TODOs. No mock writer/receipt/application enabled. Preserve globally unique order identity in the next constructor; do not activate native/mock finances before retention and explicit synthetic presentation.
+
+Attempt format final source typecheck passes after legacy runtime narrowing; security Jest last run 97 passes / 17 existing TODOs. Full serial Convex running after final retry/debug guard refinements. Focused 53 cases include global order collision and callback schedule/pointer preservation. Legacy active/debug readers now require actual stored hosted fields; no fabricated native values. No mock constructor/receipt/application exists yet. Preserve this boundary until the next separately tested synthetic writer slice.
+
+Attempt compatibility/isolation slice (PAY-003/PAY-004/PAY-005/PAY-018/PAY-019): quote history committed locally as `70a7f12`. Existing attempt table now permits distinct `mock` provider, optional native intent/environment/minor-unit links and optional hosted-only token/return fields; no mock writer/receipt/application API enabled. Initial optional-field TypeScript run exposed 15 legacy return-field errors. Five behavioral failures / 31 controls reproduced legacy interpretation of mock rows; typed runtime provider/hosted guards address financial application, lookup, tokens, inquiry/scheduling and bookkeeping. Provider-scoped indexes filter before bounded active/history reads. A separate admin list mock-volume case reproduced one failure / 11 controls, fixed with the existing provider/status/time index. Current 53 focused passes cover native absent-hosted fields, callbacks with unchanged money/pointers/jobs, forced-retry pointer isolation, active legacy visibility and cross-provider order collision fail-closed. TypeScript passed before final small changes; final broad verification pending. Shared order references remain globally ambiguous-on-duplicate; future mock writer must reserve a unique reference before insert. Receipt/obligation/native work remains pending.
 
 Quote history final serial verification passes: TypeScript, full Convex 25 files / 333 tests (36 intent/history cases), security Jest 97 passes / 17 existing TODOs. Prior two cold-load timeouts resolved with serial execution, without increasing timeouts. Foreign cursor reuse exposes no foreign quote. Next: compatible provider-attempt format before mock receipt/application; retain hosted legacy readers and explicit mock/real separation. No provider operation or full migration completion.
 

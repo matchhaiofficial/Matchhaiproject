@@ -1,5 +1,7 @@
 # Payment migration changelog
 
+Latest attempt-isolation verification: TypeScript, full Convex 25 files / 350 passes and full Jest 82 suites / 435 passes / 43 existing TODOs all pass after the final reviewed admin fixes. No TODO removed; no provider/connected operation or push. Historical pending checkpoints below are retained chronology.
+
 ## 2026-11-26 — Documentation establishment
 
 - Cloned the dedicated migration branch into the previously empty `D:\matchhai_payfast` under explicit documentation-only authorization.
@@ -12,6 +14,18 @@
 - Documentation-only validation checked all 14 requested files, 527 Markdown links including 451 immutable baseline source anchors, 28 PAY records, 10 milestone records, 14 security findings and 212 explicit test cases. Every task record has the required tracking fields; no application task is marked implemented/completed. Credential-pattern checks found no secret literals or personal/test banking identifiers. Exact baseline wallet/payment/booking-intent schemas are preserved as reference text, not changed application schema.
 
 ## Update discipline
+
+## 2026-11-27 — Native attempt format and legacy isolation (PAY-003 / PAY-004 / PAY-005 / PAY-018 / PAY-019)
+
+Post-review verification: TypeScript and serial full Convex 25 files / 350 tests pass (41 refresh/compatibility and 17 admin). Full Jest final rerun is in progress. Actual source review confirmed the two additional admin fixes; original failures remain recorded below.
+
+Source review with actual filesystem/tool access identified two further isolation gaps before any mock writer exists: both V2 admin lists filtered provider after bounded global reads, and dashboard revenue counted paid mock bookings. Five new regressions failed (four hidden-row windows and revenue 123 instead of 100), then all 58 focused cases passed after provider predicates moved into index ranges. Reviewer confirmed fixes from source; it ran no tests. Final TypeScript passes; full Convex rerun is in progress. Full Jest 82 suites / 435 passes / 43 existing TODOs passed before these last admin query changes; rerun remains pending. No real provider/deployment/push operation.
+
+- Final backend checks pass: TypeScript and serial full Convex 25 files / 345 tests (41 refresh/compatibility, 12 admin). Full Jest rerun running; security subset 97 passes / 17 existing TODOs. No new mock writer/receipt/application or actual provider operation.
+
+- Quote history committed locally as `70a7f12`. Existing attempt schema permits explicit mock provider and optional native links/hosted-only fields; no synthetic attempt writer or receipt/financial application API enabled.
+- Five reproduced legacy cross-provider failures and one admin visibility failure corrected with runtime legacy guards and provider predicates before bounded reads. Initial 15 TypeScript optional-field errors corrected by actual runtime narrowing, not fake hosted values. Interim TypeScript/security passed; final broader checks pending.
+- Expanded 41 refresh/compatibility and 12 admin cases pass, including unsupported-provider callbacks, pointer/schedule preservation and global order collision refusal. Excerpt-only review requested collision/callback controls; parent ran tests. No actual network, connected schema/config/deployment or push.
 
 ## 2026-11-27 — Bounded owned synthetic quote history (PAY-003 / PAY-018 / PAY-019)
 

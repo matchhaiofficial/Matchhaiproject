@@ -59,6 +59,12 @@ Historical audit documents contain previous test/deploy claims; preserve them as
 
 ## Change control
 
+### DEC-028 — Reuse attempt table while isolating mock from legacy authority (2026-11-27)
+
+Admin isolation includes provider predicates before V2 list windows and actual revenue aggregation; paid mock booking attempts never contribute to legacy provider revenue. Verified by five initially failing regression cases; actual source reviewer confirmed fixes.
+
+Expand existing `paymentTransactions` with explicit `mock` provider and optional native intent/environment/minor-unit links; hosted-only token/return fields become optional without rewriting old records. Legacy Easypaisa runtime paths require actual Easypaisa provider and stored string hosted fields, never fabricated defaults. Provider predicates precede bounded active/history reads so mock volume cannot hide real obligations; keep old lookup/financial references. Unsupported-provider callbacks must leave money, pointers, attempt state and scheduled work unchanged. Shared order-reference lookups still fail on duplicates across providers: future mock initiation must reserve a unique global reference before insert, not assume provider-scoped listings establish uniqueness. This stage enables no mock initiation/receipt/application or PayFast method. New obligations/retention and explicit synthetic native presentation must precede mock finances.
+
 ### DEC-027 — Begin provider-independent synthetic intent quotes without funds (2026-11-27)
 
 History refinement: use bounded owner-indexed cursor pages (1..50) and safe quote views; disable creation without hiding owned history. Customer request identity/key stays out of projection. Reusing a foreign cursor must fail or remain owner-scoped; no page-size/truncation heuristic may substitute for the owner predicate. This is not a merged financial ledger or completed payment history.

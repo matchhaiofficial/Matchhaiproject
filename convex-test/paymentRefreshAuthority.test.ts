@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "../convex/test.setup";
+import { syntheticLegacyInquiryEvidence } from "../__tests__/fixtures/legacyInquiry";
 
 const transport = vi.hoisted(() => ({ calls: 0, fail: false, body: {} as Record<string, unknown> }));
 const unexpectedNetwork = vi.fn(async () => { throw new Error("Unexpected network request in synthetic payment test"); });
@@ -47,6 +48,129 @@ async function fixture() {
 }
 
 describe("public payment refresh authority", () => {
+  async function mockAttemptFixture(hostedFields = false) {
+    const f = await fixture();
+    const mockId = await f.t.run((ctx) => ctx.db.insert("paymentTransactions", {
+      provider: "mock", environment: "synthetic", kind: "wallet_topup", status: "pending", userId: f.ownerId,
+      amount: 10, amountMinor: 1000, currency: "PKR", orderRefNum: "synthetic-mock-order",
+      ...(hostedFields ? { checkoutToken: "synthetic-mock-token", appReturnUrl: "matchhai://wallet" } : {}), createdAt: Date.now(), updatedAt: 1,
+    }));
+    return { ...f, mockId };
+  }
+
+  test("native mock attempt needs no hosted checkout fields", async () => {
+    const { t, mockId } = await mockAttemptFixture();
+    const row = await t.run((ctx) => ctx.db.get(mockId));
+    expect(row).toMatchObject({ provider: "mock", amountMinor: 1000, environment: "synthetic" });
+    expect(row).not.toHaveProperty("checkoutToken");
+    expect(row).not.toHaveProperty("appReturnUrl");
+  });
+
+  test("legacy update cannot credit a mock attempt even with complete synthetic legacy evidence", async () => {
+    const { t, state } = await mockAttemptFixture(true);
+    const before = await state();
+    await expect(t.mutation(internal.easypaisa.applyProviderUpdate, { orderRefNum: "synthetic-mock-order", source: "inquiry", snapshot: {
+      transactionStatus: "SUCCESS", responseCode: "0000", rawPayload: syntheticLegacyInquiryEvidence("synthetic-mock-order", 10, "synthetic-mock-cross-provider-receipt"),
+    } })).rejects.toThrow(/provider|legacy|transaction/i);
+    expect(await state()).toEqual(before);
+  });
+
+  test("legacy lookup and public refresh refuse mock attempts before inquiry", async () => {
+    const { t, state } = await mockAttemptFixture(true);
+    const before = await state();
+    expect(await t.query(internal.easypaisa.getTransactionByOrderRef, { orderRefNum: "synthetic-mock-order" })).toBeNull();
+    await expect(t.withIdentity({ subject: "refresh_owner" }).action(api.easypaisa.syncTransactionStatus, { orderRefNum: "synthetic-mock-order" })).rejects.toThrow(/not found/i);
+    expect(transport.calls).toBe(0);
+    expect(await state()).toEqual(before);
+  });
+
+  test("legacy hosted session and token mutations refuse a mock attempt", async () => {
+    const { t, state } = await mockAttemptFixture(true);
+    const before = await state();
+    expect(await t.query(internal.easypaisa.getCheckoutSessionByToken, { token: "synthetic-mock-token" })).toBeNull();
+    await t.mutation(internal.easypaisa.markRedirected, { token: "synthetic-mock-token" });
+    await expect(t.mutation(internal.easypaisa.registerProviderToken, { token: "synthetic-mock-token", authToken: "synthetic-token-not-authority" })).rejects.toThrow(/not found|provider/i);
+    expect(await state()).toEqual(before);
+  });
+
+  test("legacy scheduling refuses mock attempts", async () => {
+    const { t, state } = await mockAttemptFixture();
+    const before = await state();
+    expect(await t.mutation(internal.easypaisa.scheduleNextPaymentInquiry, { orderRefNum: "synthetic-mock-order", attempt: 0 })).toBe(false);
+    expect(await t.mutation(internal.easypaisa.claimProviderInquiry, { orderRefNum: "synthetic-mock-order" })).toBeNull();
+    expect(await state()).toEqual(before);
+  });
+
+  test("legacy customer status/history exclude mock attempts", async () => {
+    const { t, ownerId } = await mockAttemptFixture(true);
+    const actor = t.withIdentity({ subject: "refresh_owner" });
+    expect(await actor.query(api.easypaisa.getCheckoutStatus, { orderRefNum: "synthetic-mock-order" })).toBeNull();
+    expect((await actor.query(api.easypaisa.listMyTransactions, {})).map((row) => row.orderRefNum)).toEqual(["synthetic-refresh-order"]);
+    expect((await actor.query(api.wallet.listHistory, { userId: ownerId })).some((row) => row.reference === "synthetic-mock-order")).toBe(false);
+    expect((await actor.query(api.wallet.listHistoryPage, { userId: ownerId })).page.some((row) => row.reference === "synthetic-mock-order")).toBe(false);
+  });
+
+  test("legacy initiation bookkeeping cannot mutate a native mock attempt", async () => {
+    const { t, mockId, state } = await mockAttemptFixture(true);
+    const before = await state();
+    const args = { transactionId: mockId, flow: "rest", endpointPath: "/synthetic-only", requestPayload: {}, message: "Synthetic failure" };
+    await t.mutation(internal.easypaisa.markCheckoutFailed, args);
+    await t.mutation(internal.easypaisa.markCheckoutPendingAfterInitiateTimeout, { ...args, actionRequired: "approve_in_easypaisa" });
+    expect(await state()).toEqual(before);
+  });
+
+  test("legacy forced retry cannot retire a mock attempt through an old shared pointer", async () => {
+    const { t, mockId, ownerId } = await mockAttemptFixture(true);
+    await t.run(async (ctx) => {
+      await ctx.db.patch(mockId, { expiresAt: 1 });
+      await ctx.db.patch(ownerId, { activeTopupPaymentTransactionId: mockId });
+    });
+    const original = await t.run((ctx) => ctx.db.get(mockId));
+    const result = await t.mutation(internal.easypaisa.createCheckoutTransactionWithLock, { kind: "wallet_topup", userId: ownerId,
+      amount: 10, currency: "PKR", orderRefNum: "synthetic-real-legacy-retry", checkoutToken: "synthetic-legacy-retry-token",
+      checkoutUrl: "https://example.test/checkout", appReturnUrl: "matchhai://wallet", expiresAt: Date.now() + 600000, flow: "rest", forceNew: true });
+    expect(result.transaction.provider).toBe("easypaisa");
+    expect(await t.run((ctx) => ctx.db.get(mockId))).toEqual(original);
+  });
+
+  test("newer mock volume cannot hide an existing active legacy top-up", async () => {
+    const { t, ownerId } = await fixture();
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("paymentTransactions").first();
+      if (!row) throw new Error("Missing synthetic legacy attempt");
+      await ctx.db.patch(row._id, { expiresAt: Date.now() + 600000, createdAt: Date.now(), updatedAt: Date.now() });
+      await ctx.db.patch(ownerId, { kycVerificationStatus: "verified" });
+      for (let i = 0; i < 6; i++) await ctx.db.insert("paymentTransactions", { provider: "mock", environment: "synthetic", kind: "wallet_topup",
+        status: "pending", userId: ownerId, amount: 15, amountMinor: 1500, currency: "PKR", orderRefNum: `synthetic-active-mock-${i}`,
+        expiresAt: Date.now() + 600000, createdAt: Date.now(), updatedAt: Date.now() });
+    });
+    const context = await t.withIdentity({ subject: "refresh_owner" }).query(internal.easypaisa.getStartCheckoutContext, { kind: "wallet_topup", amount: 15 });
+    expect(context.activeTransaction?.orderRefNum).toBe("synthetic-refresh-order");
+    expect(transport.calls).toBe(0);
+  });
+
+  test("unsupported-provider callbacks leave attempt, money, pointers and schedules unchanged", async () => {
+    const { t, state } = await mockAttemptFixture(true);
+    const before = await state();
+    const scheduledBefore = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").take(100));
+    expect((await t.fetch("/payments/easypaisa/ipn?orderRefNum=synthetic-mock-order&status=SUCCESS")).status).toBe(404);
+    expect((await t.fetch("/payments/easypaisa/finalize?token=synthetic-mock-token&status=SUCCESS")).status).toBe(404);
+    expect(transport.calls).toBe(0);
+    expect(await state()).toEqual(before);
+    expect(await t.run((ctx) => ctx.db.system.query("_scheduled_functions").take(100))).toEqual(scheduledBefore);
+  });
+
+  test("cross-provider duplicate order identity fails closed before legacy financial application", async () => {
+    const { t, mockId, state } = await mockAttemptFixture(true);
+    await t.run((ctx) => ctx.db.patch(mockId, { orderRefNum: "synthetic-refresh-order" }));
+    const before = await state();
+    await expect(t.query(internal.easypaisa.getTransactionByOrderRef, { orderRefNum: "synthetic-refresh-order" })).rejects.toThrow(/unique|more than one|duplicate/i);
+    await expect(t.mutation(internal.easypaisa.applyProviderUpdate, { orderRefNum: "synthetic-refresh-order", source: "inquiry", snapshot: {
+      transactionStatus: "SUCCESS", responseCode: "0000", rawPayload: syntheticLegacyInquiryEvidence("synthetic-refresh-order", 15, "synthetic-order-collision-receipt"),
+    } })).rejects.toThrow(/unique|more than one|duplicate/i);
+    expect(await state()).toEqual(before);
+  });
+
   test.each(["anonymous", "anonymous_with_owner_id", "outsider", "outsider_with_owner_id"])("%s cannot trigger provider inquiry or read another payment", async (mode) => {
     const { t, ownerId, state } = await fixture();
     const actor = mode.startsWith("outsider") ? t.withIdentity({ subject: "refresh_outsider" }) : t;

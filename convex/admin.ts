@@ -868,7 +868,7 @@ export const getDashboardSummary = query({
       ctx.db.query("matchrooms").withIndex("by_status", (q) => q.eq("status", "open")).collect(),
       ctx.db.query("matchrooms").withIndex("by_status", (q) => q.eq("status", "in-progress")).collect(),
       ctx.db.query("matchrooms").withIndex("by_status", (q) => q.eq("status", "completed")).collect(),
-      ctx.db.query("paymentTransactions").withIndex("by_status", (q) => q.eq("status", "paid")).collect(),
+      ctx.db.query("paymentTransactions").withIndex("by_provider_and_status_and_createdAt", (q) => q.eq("provider", "easypaisa").eq("status", "paid")).collect(),
       ctx.db.query("walletTransactions").withIndex("by_type", (q) => q.eq("type", "hold_capture")).collect(),
       ctx.db.query("walletTransactions").withIndex("by_type", (q) => q.eq("type", "booking_payment")).collect(),
       ctx.db.query("teams").collect(),
@@ -1406,7 +1406,7 @@ export const listEasypaisaTransactions = query({
       statuses.map((status) =>
         ctx.db
           .query("paymentTransactions")
-          .withIndex("by_status", (q) => q.eq("status", status))
+          .withIndex("by_provider_and_status_and_createdAt", (q) => q.eq("provider", "easypaisa").eq("status", status))
           .order("desc")
           .take(limit)
       )
@@ -1657,8 +1657,8 @@ export const listPaymentsV2 = query({
     const rows = args.status
       ? await ctx.db
           .query("paymentTransactions")
-          .withIndex("by_status_and_createdAt", (q: any) => {
-            let r = q.eq("status", args.status);
+          .withIndex("by_provider_and_status_and_createdAt", (q: any) => {
+            let r = q.eq("provider", "easypaisa").eq("status", args.status);
             if (args.dateFrom !== undefined) r = r.gte("createdAt", args.dateFrom);
             if (args.dateTo !== undefined) r = r.lte("createdAt", args.dateTo);
             return r;
@@ -1667,8 +1667,8 @@ export const listPaymentsV2 = query({
           .take(scanLimit)
       : await ctx.db
           .query("paymentTransactions")
-          .withIndex("by_createdAt", (q: any) => {
-            let r = q;
+          .withIndex("by_provider_and_createdAt", (q: any) => {
+            let r = q.eq("provider", "easypaisa");
             if (args.dateFrom !== undefined) r = r.gte("createdAt", args.dateFrom);
             if (args.dateTo !== undefined) r = r.lte("createdAt", args.dateTo);
             return r;
@@ -1794,8 +1794,8 @@ export const listPaymentsPageV2 = query({
     const rows = args.status
       ? await ctx.db
           .query("paymentTransactions")
-          .withIndex("by_status_and_createdAt", (q: any) => {
-            let r = q.eq("status", args.status);
+          .withIndex("by_provider_and_status_and_createdAt", (q: any) => {
+            let r = q.eq("provider", "easypaisa").eq("status", args.status);
             if (args.dateFrom !== undefined) r = r.gte("createdAt", args.dateFrom);
             if (args.dateTo !== undefined) r = r.lte("createdAt", args.dateTo);
             return r;
@@ -1804,8 +1804,8 @@ export const listPaymentsPageV2 = query({
           .take(scanLimit)
       : await ctx.db
           .query("paymentTransactions")
-          .withIndex("by_createdAt", (q: any) => {
-            let r = q;
+          .withIndex("by_provider_and_createdAt", (q: any) => {
+            let r = q.eq("provider", "easypaisa");
             if (args.dateFrom !== undefined) r = r.gte("createdAt", args.dateFrom);
             if (args.dateTo !== undefined) r = r.lte("createdAt", args.dateTo);
             return r;

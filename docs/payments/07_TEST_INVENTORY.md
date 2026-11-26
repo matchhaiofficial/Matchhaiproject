@@ -1,8 +1,20 @@
 # Persistent test inventory
 
+Latest attempt-isolation verification: TypeScript, full Convex 25 files / 350 passes and full Jest 82 suites / 435 passes / 43 existing TODOs all pass after the final reviewed admin fixes. No TODO removed; no provider/connected operation or push. Historical pending checkpoints below are retained chronology.
+
 The original documentation commit contains source-inspection evidence only. Actual implementation-chat execution begins below; no historical audit pass is adopted as current verification. Individual pending cases remain open until their own acceptance is observed.
 
 ## Status and execution rules
+
+### Native attempt compatibility and legacy isolation — 2026-11-27
+
+Post-review verification: TypeScript and serial full Convex 25 files / 350 tests pass (41 refresh/compatibility and 17 admin). Full Jest final rerun is in progress. Actual source review confirmed the two additional admin fixes; original failures remain recorded below.
+
+Source review with actual filesystem/tool access identified two further isolation gaps before any mock writer exists: both V2 admin lists filtered provider after bounded global reads, and dashboard revenue counted paid mock bookings. Five new regressions failed (four hidden-row windows and revenue 123 instead of 100), then all 58 focused cases passed after provider predicates moved into index ranges. Reviewer confirmed fixes from source; it ran no tests. Final TypeScript passes; full Convex rerun is in progress. Full Jest 82 suites / 435 passes / 43 existing TODOs passed before these last admin query changes; rerun remains pending. No real provider/deployment/push operation.
+
+Final backend run passes: TypeScript and full serial Convex 25 files / 345 tests. All 41 refresh/compatibility and 12 admin cases included; original five mixed-provider failures and admin-volume failure corrected. Full Jest compatibility rerun pending. No real transport or connected schema validation claimed.
+
+Expanded `paymentRefreshAuthority.test.ts` from 30 to 41 cases and `adminPaymentProjection.test.ts` from 11 to 12. Schema acceptance is explicitly tested without fake hosted fields. First schema typecheck produced 15 optional-return-field errors, corrected with validated typed legacy guards (no casts/default fake values); interim TypeScript passed, final rerun pending. Valid reproduction: five isolation failures / 31 controls; separate bounded admin visibility failure / 11 controls. Final focused result 53/53 passes, including no-op bookkeeping, forced retry preserving mock row, new mock volume not hiding active legacy attempt, HTTP callbacks preserving balances/pointers/jobs, and cross-provider duplicate order identity refusal. No actual provider I/O; existing global network-denial assertion remains. No initiation/receipt/application or actual new schema deployment acceptance claimed. Broad checks pending.
 
 ### Owned quote history — 2026-11-27
 

@@ -437,7 +437,7 @@ export const listHistory = query({
         .take(WALLET_HISTORY_SCAN_LIMIT + 1),
       ctx.db
         .query("paymentTransactions")
-        .withIndex("by_userId", (q) => q.eq("userId", user._id))
+        .withIndex("by_userId_and_provider_and_createdAt", (q) => q.eq("userId", user._id).eq("provider", "easypaisa"))
         .order("desc")
         .take(WALLET_HISTORY_SCAN_LIMIT + 1),
     ]);
@@ -474,7 +474,7 @@ export const listHistoryPage = query({
         .take(WALLET_HISTORY_SCAN_LIMIT + 1),
       ctx.db
         .query("paymentTransactions")
-        .withIndex("by_userId_and_createdAt", (q) => q.eq("userId", user._id))
+        .withIndex("by_userId_and_provider_and_createdAt", (q) => q.eq("userId", user._id).eq("provider", "easypaisa"))
         .order("desc")
         .take(WALLET_HISTORY_SCAN_LIMIT + 1),
     ]);

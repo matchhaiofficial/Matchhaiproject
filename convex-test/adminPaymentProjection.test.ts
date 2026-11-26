@@ -33,6 +33,45 @@ async function fixture(role = "super_admin", expired = false) {
 }
 
 describe("admin payment projections", () => {
+  test.each(["list", "page", "list-status", "page-status"])("%s preserves legacy rows behind a full newer mock window", async (surface) => {
+    const { t, sessionToken, userId } = await fixture();
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 501; i++) await ctx.db.insert("paymentTransactions", {
+        provider: "mock", environment: "synthetic", kind: "wallet_topup", status: "pending", userId,
+        amount: 1, amountMinor: 100, currency: "PKR", orderRefNum: `synthetic-window-${i}`, createdAt: 2 + i, updatedAt: 1,
+      });
+    });
+    const args = { sessionToken, limit: 100, dateFrom: 1, dateTo: 1000,
+      ...(surface.endsWith("status") ? { status: "pending" as const } : {}) };
+    const result = surface.startsWith("list")
+      ? await t.query(api.admin.listPaymentsV2, args)
+      : await t.query(api.admin.listPaymentsPageV2, args);
+    expect(JSON.stringify(result)).toContain("synthetic-admin-order");
+    expect(JSON.stringify(result)).not.toContain("synthetic-window-");
+  });
+
+  test("paid mock bookings do not increase actual dashboard revenue", async () => {
+    const { t, sessionToken, userId, paymentId } = await fixture();
+    await t.run((ctx) => ctx.db.patch(paymentId, { kind: "booking_intent", status: "paid" }));
+    const before = await t.query(api.admin.getDashboardSummary, { sessionToken });
+    expect(before.revenue).toEqual({ total: 100, currency: "PKR" });
+    await t.run((ctx) => ctx.db.insert("paymentTransactions", {
+      provider: "mock", environment: "synthetic", kind: "booking_intent", status: "paid", userId,
+      amount: 23, amountMinor: 2300, currency: "PKR", orderRefNum: "synthetic-paid-mock", createdAt: 2, updatedAt: 2,
+    }));
+    expect((await t.query(api.admin.getDashboardSummary, { sessionToken })).revenue).toEqual(before.revenue);
+  });
+
+  test("mock attempt volume cannot hide legacy rows in the bounded Easypaisa list", async () => {
+    const { t, sessionToken, userId } = await fixture();
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 101; i++) await ctx.db.insert("paymentTransactions", { provider: "mock", environment: "synthetic", kind: "wallet_topup",
+        status: "pending", userId, amount: 1, amountMinor: 100, currency: "PKR", orderRefNum: `synthetic-admin-mock-${i}`, createdAt: 2 + i, updatedAt: 1 });
+    });
+    const result = await t.query(api.admin.listEasypaisaTransactions, { sessionToken, limit: 100 });
+    expect(JSON.stringify(result)).toContain("synthetic-admin-order");
+    expect(JSON.stringify(result)).not.toContain("synthetic-admin-mock-");
+  });
   test.each(["legacy-list", "list", "page", "detail", "debug"])("%s excludes arbitrary provider diagnostics", async (surface) => {
     const { t, actor, sessionToken } = await fixture();
     const result = surface === "legacy-list" ? await t.query(api.admin.listEasypaisaTransactions, { sessionToken })

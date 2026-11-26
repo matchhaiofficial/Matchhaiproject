@@ -336,8 +336,12 @@ function isTerminalStatus(status: PaymentStatus) {
 
 function isActiveCheckoutTransaction(transaction: any, now: number) {
   return Boolean(
-    transaction && ACTIVE_PAYMENT_STATUSES.includes(transaction.status) && Number(transaction.expiresAt || 0) > now,
+    isLegacyPaymentAttempt(transaction) && ACTIVE_PAYMENT_STATUSES.includes(transaction.status) && Number(transaction.expiresAt || 0) > now,
   );
+}
+
+function isLegacyPaymentAttempt(row: Doc<"paymentTransactions"> | null | undefined): row is Doc<"paymentTransactions"> & { provider: "easypaisa"; checkoutToken: string; appReturnUrl: string } {
+  return !!row && row.provider === "easypaisa" && typeof row.checkoutToken === "string" && typeof row.appReturnUrl === "string";
 }
 
 // A mobile-account prompt can expire at the provider before the merchant API
@@ -348,7 +352,7 @@ function isActiveCheckoutTransaction(transaction: any, now: number) {
 // expired.  This keeps retries recoverable without creating two live payment
 // attempts that could both credit a wallet.
 function isRetryableStaleCheckoutTransaction(transaction: any, now: number) {
-  if (!transaction || !ACTIVE_PAYMENT_STATUSES.includes(transaction.status)) return false;
+  if (!isLegacyPaymentAttempt(transaction) || !ACTIVE_PAYMENT_STATUSES.includes(transaction.status)) return false;
   const checkoutExpired = Number(transaction.expiresAt || 0) > 0 && Number(transaction.expiresAt) <= now;
   const providerFailed = /^(FAILED|0001)$/i.test(String(transaction.providerStatus || "").trim());
   const inquiryUnverified = String(transaction.lastError || "").trim().toLowerCase() === "inquiry_unverified";
@@ -1255,7 +1259,7 @@ export const getStartCheckoutContext = internalQuery({
       if (!activeTransaction) {
         const existing = await ctx.db
           .query("paymentTransactions")
-          .withIndex("by_bookingIntentId", (q) => q.eq("bookingIntentId", bookingIntentId!))
+          .withIndex("by_bookingIntentId_and_provider", (q) => q.eq("bookingIntentId", bookingIntentId!).eq("provider", "easypaisa"))
           .order("desc")
           .take(25);
         activeTransaction = chooseLatestActiveTransaction(existing, now);
@@ -1360,7 +1364,7 @@ export const getStartCheckoutContext = internalQuery({
       for (const status of ACTIVE_PAYMENT_STATUSES) {
         const rows = await ctx.db
           .query("paymentTransactions")
-          .withIndex("by_userId_and_status", (q) => q.eq("userId", user._id).eq("status", status))
+          .withIndex("by_userId_and_provider_and_status_and_createdAt", (q) => q.eq("userId", user._id).eq("provider", "easypaisa").eq("status", status))
           .order("desc")
           .take(5);
         activeTopups.push(
@@ -1459,7 +1463,7 @@ export const createCheckoutTransactionWithLock = internalMutation({
 
       const existing = await ctx.db
         .query("paymentTransactions")
-        .withIndex("by_bookingIntentId", (q) => q.eq("bookingIntentId", args.bookingIntentId!))
+        .withIndex("by_bookingIntentId_and_provider", (q) => q.eq("bookingIntentId", args.bookingIntentId!).eq("provider", "easypaisa"))
         .order("desc")
         .take(25);
       const activeTransaction = chooseLatestActiveTransaction(existing, now);
@@ -1522,7 +1526,7 @@ export const createCheckoutTransactionWithLock = internalMutation({
       for (const status of ACTIVE_PAYMENT_STATUSES) {
         const rows = await ctx.db
           .query("paymentTransactions")
-          .withIndex("by_userId_and_status", (q) => q.eq("userId", args.userId).eq("status", status))
+          .withIndex("by_userId_and_provider_and_status_and_createdAt", (q) => q.eq("userId", args.userId).eq("provider", "easypaisa").eq("status", status))
           .order("desc")
           .take(5);
         activeTopups.push(
@@ -1660,6 +1664,7 @@ async function clearActivePaymentPointerIfMatching(ctx: any, transaction: any, n
 }
 
 async function retireCheckoutAttemptForRetry(ctx: any, transaction: any, now: number) {
+  if (!isLegacyPaymentAttempt(transaction)) throw new Error("Legacy provider transaction not found.");
   const checkoutExpired = Number(transaction.expiresAt || 0) > 0 && Number(transaction.expiresAt) <= now;
   await ctx.db.patch(transaction._id, {
     status: checkoutExpired ? "expired" : "cancelled",
@@ -1687,7 +1692,7 @@ export const markCheckoutFailed = internalMutation({
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db.get(args.transactionId);
-    if (!existing) return;
+    if (!isLegacyPaymentAttempt(existing)) return;
     const now = Date.now();
     const safeMessage = safeCheckoutStartMessage(args.message);
     await ctx.db.patch(args.transactionId, {
@@ -1727,7 +1732,7 @@ export const markCheckoutPendingAfterInitiateTimeout = internalMutation({
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db.get(args.transactionId);
-    if (!existing) return;
+    if (!isLegacyPaymentAttempt(existing)) return;
     if (existing.processedAt || isTerminalStatus(existing.status as PaymentStatus)) return;
 
     await ctx.db.patch(args.transactionId, {
@@ -1765,7 +1770,7 @@ export const getTransactionByOrderRef = internalQuery({
       .query("paymentTransactions")
       .withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", args.orderRefNum))
       .unique();
-    if (!row) return null;
+    if (!isLegacyPaymentAttempt(row)) return null;
     if (args.userId && String(row.userId) !== String(args.userId)) {
       throw new Error("Transaction not found.");
     }
@@ -2116,7 +2121,7 @@ export const claimProviderInquiry = internalMutation({
   returns: v.union(v.null(), v.object({ claimed: v.boolean(), generation: v.number(), transaction: v.any(), reason: v.string() })),
   handler: async (ctx, args) => {
     const row = await ctx.db.query("paymentTransactions").withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", args.orderRefNum)).unique();
-    if (!row || row.provider !== "easypaisa") return null;
+    if (!isLegacyPaymentAttempt(row)) return null;
     const generation = row.inquiryClaimGeneration ?? 0;
     if (!Number.isSafeInteger(generation) || generation < 0 || generation >= Number.MAX_SAFE_INTEGER) throw new Error("Inquiry claim history requires review.");
     if (row.processedAt || row.status === "paid") return { claimed: false, generation, transaction: row, reason: "already_applied" };
@@ -2137,7 +2142,7 @@ export const finishProviderInquiry = internalMutation({
   returns: v.boolean(),
   handler: async (ctx, args) => {
     const row = await ctx.db.query("paymentTransactions").withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", args.orderRefNum)).unique();
-    if (!row || row.inquiryClaimGeneration !== args.generation) return false;
+    if (!isLegacyPaymentAttempt(row) || row.inquiryClaimGeneration !== args.generation) return false;
     await ctx.db.patch(row._id, { inquiryClaimExpiresAt: undefined, nextInquiryAt: Date.now() + LEGACY_INQUIRY_COOLDOWN_MS });
     return true;
   },
@@ -2148,7 +2153,7 @@ async function performProviderInquiryAndApply(ctx: ActionCtx, originalRow: Doc<"
   const claim: { claimed: boolean; generation: number; transaction: Doc<"paymentTransactions">; reason: string } | null = await ctx.runMutation(
     internal.easypaisa.claimProviderInquiry, { orderRefNum: originalRow.orderRefNum },
   );
-  if (!claim) throw new Error("Transaction not found.");
+  if (!claim || !isLegacyPaymentAttempt(claim.transaction)) throw new Error("Transaction not found.");
   const row = claim.transaction;
   if (!claim.claimed) return {
     appReturnUrl: row.appReturnUrl, orderRefNum: row.orderRefNum, ok: true, status: row.status, shouldRetry: false,
@@ -2287,7 +2292,7 @@ export const listStaleActivePaymentTransactions = internalQuery({
 
 async function ensureLegacyReconciliationScheduled(ctx: MutationCtx, row: Doc<"paymentTransactions">, attempt: number, dueAt: number) {
   const now = Date.now();
-  if (row.processedAt || !ACTIVE_PAYMENT_STATUSES.includes(row.status)
+  if (!isLegacyPaymentAttempt(row) || row.processedAt || !ACTIVE_PAYMENT_STATUSES.includes(row.status)
     || now >= row.createdAt + STALE_PAYMENT_RECONCILE_MAX_AGE_MS || dueAt >= row.createdAt + STALE_PAYMENT_RECONCILE_MAX_AGE_MS) return false;
   // One future job per row. An older early job will rearm at the latest due
   // time, rather than creating parallel chains after foreground reconciliation.
@@ -2319,7 +2324,7 @@ export const claimPaymentForReconciliation = internalMutation({
       .query("paymentTransactions")
       .withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", args.orderRefNum))
       .unique();
-    if (!row || row.provider !== "easypaisa") return null;
+    if (!isLegacyPaymentAttempt(row)) return null;
     if (args.expectedDueAt !== undefined) {
       if (row.reconcileScheduledAt !== args.expectedDueAt) return null;
       await ctx.db.patch(row._id, { reconcileScheduledAt: undefined });
@@ -2486,7 +2491,7 @@ export const listMyTransactions = query({
     const user = await getAuthenticatedPaymentUser(ctx);
     const rows = await ctx.db
       .query("paymentTransactions")
-      .withIndex("by_userId_and_createdAt", (q) => q.eq("userId", user._id))
+      .withIndex("by_userId_and_provider_and_createdAt", (q) => q.eq("userId", user._id).eq("provider", "easypaisa"))
       .order("desc")
       .take(100);
     return rows.map((row) => ({
@@ -2525,11 +2530,11 @@ export const getCheckoutStatus = query({
       : (
           await ctx.db
             .query("paymentTransactions")
-            .withIndex("by_userId_and_createdAt", (q) => q.eq("userId", user._id))
+            .withIndex("by_userId_and_provider_and_createdAt", (q) => q.eq("userId", user._id).eq("provider", "easypaisa"))
             .order("desc")
             .take(1)
         )[0];
-    if (!latest) {
+    if (!isLegacyPaymentAttempt(latest)) {
       return null;
     }
     if (String(latest.userId) !== String(user._id)) {
@@ -2578,7 +2583,7 @@ export const getCheckoutSessionByToken = internalQuery({
       .withIndex("by_checkoutToken", (q) => q.eq("checkoutToken", args.token))
       .unique();
 
-    if (!transaction) {
+    if (!isLegacyPaymentAttempt(transaction)) {
       return null;
     }
 
@@ -2600,7 +2605,8 @@ export const markRedirected = internalMutation({
       .query("paymentTransactions")
       .withIndex("by_checkoutToken", (q) => q.eq("checkoutToken", args.token))
       .unique();
-    if (!row || row.processedAt || isTerminalStatus(row.status as PaymentStatus)) {
+    if (!isLegacyPaymentAttempt(row)) return null;
+    if (row.processedAt || isTerminalStatus(row.status as PaymentStatus)) {
       return row;
     }
     await patchPaymentTransactionWithNextReconcileAt(ctx, row, {
@@ -2629,7 +2635,7 @@ export const registerProviderToken = internalMutation({
       .query("paymentTransactions")
       .withIndex("by_checkoutToken", (q) => q.eq("checkoutToken", args.token))
       .unique();
-    if (!row) {
+    if (!isLegacyPaymentAttempt(row)) {
       throw new Error("Transaction not found.");
     }
     if (row.processedAt || isTerminalStatus(row.status as PaymentStatus)) {
@@ -2679,8 +2685,8 @@ export const applyProviderUpdate = internalMutation({
       .query("paymentTransactions")
       .withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", args.orderRefNum))
       .unique();
-    if (!row) {
-      throw new Error("Transaction not found.");
+    if (!isLegacyPaymentAttempt(row)) {
+      throw new Error("Legacy provider transaction not found.");
     }
 
     const now = Date.now();
@@ -3791,8 +3797,8 @@ export const getLatestCheckoutDebug = query({
           .query("paymentTransactions")
           .withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", args.orderRefNum!))
           .unique()
-      : (await ctx.db.query("paymentTransactions").withIndex("by_createdAt").order("desc").take(1))[0];
-    if (!latest) return null;
+      : (await ctx.db.query("paymentTransactions").withIndex("by_provider_and_createdAt", (q) => q.eq("provider", "easypaisa")).order("desc").take(1))[0];
+    if (!isLegacyPaymentAttempt(latest)) return null;
 
     return {
       transactionId: latest._id,

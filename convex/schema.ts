@@ -563,7 +563,10 @@ export default defineSchema({
   }).index("by_intentId", ["intentId"]),
 
   paymentTransactions: defineTable({
-    provider: v.union(v.literal("easypaisa")),
+    provider: v.union(v.literal("easypaisa"), v.literal("mock")),
+    paymentIntentId: v.optional(v.id("paymentIntents")),
+    environment: v.optional(v.literal("synthetic")),
+    amountMinor: v.optional(v.number()),
     kind: v.union(v.literal("booking_intent"), v.literal("wallet_topup")),
     status: v.union(
       v.literal("created"),
@@ -580,9 +583,9 @@ export default defineSchema({
     amount: v.number(),
     currency: v.string(),
     orderRefNum: v.string(),
-    checkoutToken: v.string(),
+    checkoutToken: v.optional(v.string()),
     checkoutUrl: v.optional(v.string()),
-    appReturnUrl: v.string(),
+    appReturnUrl: v.optional(v.string()),
     providerStatus: v.optional(v.string()),
     providerDescription: v.optional(v.string()),
     paymentMethod: v.optional(v.string()),
@@ -608,7 +611,10 @@ export default defineSchema({
     .index("by_userId_and_status_and_createdAt", ["userId", "status", "createdAt"])
     .index("by_orderRefNum", ["orderRefNum"])
     .index("by_checkoutToken", ["checkoutToken"])
+    .index("by_userId_and_provider_and_createdAt", ["userId", "provider", "createdAt"])
+    .index("by_userId_and_provider_and_status_and_createdAt", ["userId", "provider", "status", "createdAt"])
     .index("by_bookingIntentId", ["bookingIntentId"])
+    .index("by_bookingIntentId_and_provider", ["bookingIntentId", "provider"])
     .index("by_status", ["status"])
     .index("by_createdAt", ["createdAt"])
     .index("by_status_and_createdAt", ["status", "createdAt"])
