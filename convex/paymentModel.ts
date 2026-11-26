@@ -9,6 +9,17 @@ export const paymentIntentViewValidator = v.object({
   intentId: v.id("paymentIntents"), environment: v.literal("synthetic"), purpose: paymentPurposeValidator,
   quote: paymentQuoteValidator, state: v.literal("created"), createdAt: v.number(),
 });
+export const paymentStatusViewValidator = v.object({
+  ...paymentIntentViewValidator.fields,
+  payment: v.optional(v.object({
+    attemptId: v.id("paymentTransactions"), provider: v.literal("mock"), environment: v.literal("synthetic"), simulation: v.literal(true),
+    paymentState: v.union(v.literal("created"), v.literal("paid")),
+    verificationState: v.union(v.literal("not_verified"), v.literal("synthetic")),
+    applicationState: v.union(v.literal("not_started"), v.literal("pending"), v.literal("applied")),
+    fulfillmentState: v.literal("not_applicable"), successful: v.boolean(),
+    receiptId: v.union(v.id("paymentReceipts"), v.null()), walletTransactionId: v.union(v.id("walletTransactions"), v.null()),
+  })),
+});
 
 export function isSyntheticPaymentEnvironment(env: Record<string, string | undefined>): boolean {
   return env.MATCHHAI_PAYMENT_MOCK_ENABLED === "1"

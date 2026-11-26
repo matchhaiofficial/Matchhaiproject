@@ -8,6 +8,12 @@ Original planning snapshot: November 26, 2026, documentation-only commit `db036d
 
 ### Execution checkpoint — 2026-11-27 (Asia/Karachi)
 
+Owned status final verification: TypeScript, full serial Convex25/467 (131 foundation) and security Jest97 passes/17 existing TODOs pass. Three initial optional-field inference errors corrected by explicit validator-derived return type; original additive DTO expectation failure retained below. Source review found no concrete parity/privacy/ownership/false-success defect. Last full Jest82/435/43TODO passed at application commit `8cd5228`. No provider/connected operation or push.
+
+Status typecheck first reported three optional-payment inferred-union client errors. Corrected with an explicit return type derived from the runtime status validator (no casts/fake values); final rerun pending. Shared runtime proof checks are unchanged.
+
+Owned payment-state projection (PAY-003/PAY-004/PAY-018/PAY-019): atomic application committed locally as `8cd5228`. `getStatus` adds optional safe payment dimensions only when an attempt exists: explicit mock/simulation, created/paid, not-verified/synthetic verification, not-started/pending/applied finances, not-applicable fulfillment, and success only after exact applied ledger proof. Read-only shared evidence helper preserves receipt/application checks, avoiding weaker query-only proof. Quote creation/history DTOs stay unchanged; no-attempt owned status remains compatible. Ten new status controls pass within131 foundation cases. Original quote-only receipt status expectation failed once /120 controls, then updated for the intentional additive DTO; no old financial check removed. Actual source reviewer confirmed parity/ownership/privacy/false-success behavior, ran no tests. TypeScript/full verification pending. Disabled writes do not hide owned evidence. No public initiation, native payment flow, actual method or connected operation.
+
 Atomic synthetic application final verification: TypeScript, full Convex25/457 and full Jest82 suites/435 passes/43 existing TODOs pass. No TODO removed, timeout increased or actual provider/connected operation performed. Source review confirmed no concrete defect; all execution parent-local.
 
 Atomic application final backend checks pass: TypeScript and serial full Convex25/457, including121 foundation,14 customer projections and23 reset controls. All original legacy compatibility suites passed. Full Jest rerun is in progress. Parent ran checks; source reviewer confirmed no concrete defect and same-transaction semantics. No public initiation or actual provider/connected action.
@@ -240,9 +246,9 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Security considerations: No undocumented provider transport.
 - Rollback strategy: B as defined above and in rollout runbook.
 - Current status: `IN_PROGRESS`.
-- Blockers: Connected child work conditional; core independent. Receipt/application, full payment-state recovery/cancellation, merged financial history and new-obligation/reset retention still pending.
-- Completion evidence: Synthetic intent/quote/history and internal attempt/event construction: 66 focused passes, TypeScript/full Convex380/security97; current verification checkpoint above. No financial application or real method claim.
-- Associated commit SHA: Local history through `5e2b379`; exact slice evidence above.
+- Blockers: Connected child work conditional; core independent. Public mock lifecycle/recovery/cancellation, native interface, complete merged history/usage and actual method acceptance remain pending; synthetic receipt/application/retention slices are locally verified.
+- Completion evidence: Synthetic quote/attempt/receipt/application and retention:121 focused foundation passes, TypeScript/full Convex457/full Jest435; current verification checkpoint above. No financial application or real method claim.
+- Associated commit SHA: Local history through `8cd5228`; exact slice evidence above.
 
 ### M03 — Native payment interfaces and mock integration
 
@@ -438,9 +444,9 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Security considerations: Centralized actor/KYC and explicit environment.
 - Rollback strategy: A/B as defined above; retain records and no duplicate financial recovery.
 - Current status: `IN_PROGRESS`.
-- Blockers: Remaining attempt/receipt/application/status/history/cancel contracts pending; actual provider capabilities remain separately gated.
-- Completion evidence: Typed owned synthetic intent creation/immutable quote/status/capability DTO and 27 local focused cases; current verification checkpoint above.
-- Associated commit SHA: Local history through `5e2b379`; exact slice evidence above.
+- Blockers: Remaining public lifecycle/recovery/cancel and merged history contracts pending; actual provider capabilities remain separately gated.
+- Completion evidence: Typed synthetic quote/attempt/receipt/application, owned projections and unavailable-capability DTO;121 focused foundation cases at application commit; current verification checkpoint above.
+- Associated commit SHA: Local history through `8cd5228`; exact slice evidence above.
 
 ### PAY-004 — Incremental additive schema and compatibility
 
@@ -459,9 +465,9 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Security considerations: Retention; no destructive import or false evidence backfill.
 - Rollback strategy: B as defined above; retain records and no duplicate financial recovery.
 - Current status: `IN_PROGRESS`.
-- Blockers: Historical runtime inventory and actual migration execution pending; receipt/attempt and obligation-retention expansion still pending.
-- Completion evidence: Additive synthetic intent/event schema and legacy record/balance preservation tests. Attempt schema widened compatibly in `2f3a29d`, with optional native/hosted fields and provider isolation; no existing row rewritten or connected migration executed.
-- Associated commit SHA: Local history through `5e2b379`; exact slice evidence above.
+- Blockers: Historical runtime inventory and actual migration execution pending; actual provider/receipt formats, deployed historical inventory and migration acceptance remain pending.
+- Completion evidence: Additive synthetic intent/event/receipt schema, optional attempt links/application fields and legacy compatibility tests; pending receipts block deletion and all reset definitions cover native records. Attempt schema widened compatibly in `2f3a29d`, with optional native/hosted fields and provider isolation; no existing row rewritten or connected migration executed.
+- Associated commit SHA: Local history through `8cd5228`; exact slice evidence above.
 
 ### PAY-005 — Financial hardening and processing extraction
 
@@ -503,7 +509,7 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Current status: `IN_PROGRESS`.
 - Blockers: Actual environment/credentials configuration requires explicit nonproduction scope; PayFast method/merchant configuration remains unimplemented.
 - Completion evidence: Explicit synthetic-only write gate, fail-closed environment tests and disabled example flags; initiation remains unavailable. No connected configuration changed.
-- Associated commit SHA: Local history through `5e2b379`; exact slice evidence above.
+- Associated commit SHA: Local history through `8cd5228`; exact slice evidence above.
 
 ### PAY-007 — Native shared interface and mock integration
 
@@ -860,7 +866,7 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Current status: `IN_PROGRESS`.
 - Blockers: Continuous local security tests underway; remaining M01 cases pending. Affected integrity failures still stop dependent work.
 - Completion evidence: Canonical test inventory records reproduced failures and passing local type/unit/Convex/security checks for each slice; actual source review of isolation and attempt constructor. Integrated final audit remains pending.
-- Associated commit SHA: Local history through `5e2b379`; exact slice evidence above.
+- Associated commit SHA: Local history through `8cd5228`; exact slice evidence above.
 
 ### PAY-019 — Convex usage controls and measurement
 
@@ -881,7 +887,7 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Current status: `IN_PROGRESS`.
 - Blockers: Measured baseline and provider policy not yet established.
 - Completion evidence: Locally verified shared legacy inquiry claims/cooldown and bounded jobs, provider-scoped reads, bounded owned synthetic quote pages and constant-bound attempt lookups; measured deployed usage/full merged-history acceptance remain pending.
-- Associated commit SHA: Local history through `5e2b379`; exact slice evidence above.
+- Associated commit SHA: Local history through `8cd5228`; exact slice evidence above.
 
 ### PAY-020 — Actual sandbox UAT and Test Order ID
 

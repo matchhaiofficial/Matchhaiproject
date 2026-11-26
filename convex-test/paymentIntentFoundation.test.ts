@@ -36,6 +36,94 @@ async function fixture(functionModules = modules) {
   return { t, actor, userId, otherId, args, state };
 }
 
+describe("owned synthetic payment status", () => {
+  async function prepared(stage: "created" | "received" | "applied") {
+    const f = await fixture();
+    const intent = await f.actor.mutation(api.payments.createIntent, f.args);
+    const attempt = await f.actor.mutation(internal.payments.beginMockAttempt, { intentId: intent.intentId, requestKey: "synthetic-status-attempt" });
+    if (stage !== "created") {
+      const receipt = await f.t.mutation(internal.payments.recordMockReceipt, { attemptId: attempt.attemptId });
+      if (stage === "applied") await f.t.mutation(internal.payments.applyMockReceipt, { receiptId: receipt.receiptId });
+    }
+    return { ...f, intent, attempt };
+  }
+
+  test.each(["created", "received", "applied"] as const)("%s status separates verification and committed application without writes", async (stage) => {
+    const { actor, intent, state } = await prepared(stage);
+    const before = await state();
+    const view = await actor.query(api.payments.getStatus, { intentId: intent.intentId });
+    expect(view).toMatchObject({ ...intent, payment: { provider: "mock", environment: "synthetic", simulation: true,
+      paymentState: stage === "created" ? "created" : "paid", verificationState: stage === "created" ? "not_verified" : "synthetic",
+      applicationState: stage === "created" ? "not_started" : stage === "received" ? "pending" : "applied",
+      fulfillmentState: "not_applicable", successful: stage === "applied" } });
+    expect(view.payment?.receiptId === null).toBe(stage === "created");
+    expect(view.payment?.walletTransactionId === null).toBe(stage !== "applied");
+    expect(await state()).toEqual(before);
+  });
+
+  test("completed owned evidence remains readable after write disable without exposing private context", async () => {
+    const { t, actor, intent, attempt, state } = await prepared("applied");
+    await t.run((ctx) => ctx.db.patch(attempt.attemptId, { authToken: "synthetic-private-status-context", providerPayload: { raw: "synthetic-private-status-context" } }));
+    vi.stubEnv("MATCHHAI_PAYMENT_MOCK_ENABLED", "0");
+    const before = await state();
+    const view = await actor.query(api.payments.getStatus, { intentId: intent.intentId });
+    expect(view.payment).toMatchObject({ successful: true, simulation: true, applicationState: "applied" });
+    expect(JSON.stringify(view)).not.toContain("synthetic-private-status-context");
+    expect(JSON.stringify(view)).not.toContain("requestIdentity");
+    expect(JSON.stringify(view)).not.toContain("attemptRequestKey");
+    expect(await state()).toEqual(before);
+  });
+
+  test("anonymous and foreign users cannot read a completed receipt", async () => {
+    const { t, intent, state } = await prepared("applied");
+    const before = await state();
+    await expect(t.query(api.payments.getStatus, { intentId: intent.intentId })).rejects.toThrow(/auth/i);
+    await expect(t.withIdentity({ subject: "intent_other" }).query(api.payments.getStatus, { intentId: intent.intentId })).rejects.toThrow(/not found/i);
+    expect(await state()).toEqual(before);
+  });
+
+  test("paid marker without a synthetic receipt never projects success", async () => {
+    const { t, actor, intent, attempt, state } = await prepared("created");
+    await t.run((ctx) => ctx.db.patch(attempt.attemptId, { status: "paid" }));
+    const before = await state();
+    await expect(actor.query(api.payments.getStatus, { intentId: intent.intentId })).rejects.toThrow(/review/i);
+    expect(await state()).toEqual(before);
+  });
+
+  test("applied marker with missing ledger never projects success", async () => {
+    const { t, actor, intent, state } = await prepared("applied");
+    await t.run(async (ctx) => {
+      const receipt = await ctx.db.query("paymentReceipts").first();
+      if (!receipt?.walletTransactionId) throw new Error("Missing synthetic applied ledger");
+      await ctx.db.delete(receipt.walletTransactionId);
+    });
+    const before = await state();
+    await expect(actor.query(api.payments.getStatus, { intentId: intent.intentId })).rejects.toThrow(/ledger.*review/i);
+    expect(await state()).toEqual(before);
+  });
+
+  test.each(["duplicate-attempt", "receipt-money", "foreign-owner"])("%s inconsistency cannot become customer success", async (mode) => {
+    const { t, actor, intent, attempt, otherId, state } = await prepared("applied");
+    await t.run(async (ctx) => {
+      if (mode === "foreign-owner") await ctx.db.patch(attempt.attemptId, { userId: otherId });
+      if (mode === "receipt-money") {
+        const receipt = await ctx.db.query("paymentReceipts").first();
+        if (!receipt) throw new Error("Missing synthetic receipt");
+        await ctx.db.patch(receipt._id, { amountMinor: 1002 });
+      }
+      if (mode === "duplicate-attempt") {
+        const row = await ctx.db.get(attempt.attemptId);
+        if (!row) throw new Error("Missing synthetic attempt");
+        const { _id, _creationTime, ...copy } = row;
+        await ctx.db.insert("paymentTransactions", { ...copy, orderRefNum: "synthetic-status-duplicate" });
+      }
+    });
+    const before = await state();
+    await expect(actor.query(api.payments.getStatus, { intentId: intent.intentId })).rejects.toThrow(/review|conflict/i);
+    expect(await state()).toEqual(before);
+  });
+});
+
 describe("atomic synthetic receipt application", () => {
   async function prepared(functionModules = modules) {
     const f = await fixture(functionModules);
@@ -244,7 +332,8 @@ describe("internal synthetic receipt foundation", () => {
     expect(after.legacy.find((row) => row._id === attempt.attemptId)).not.toHaveProperty("processedAt");
     expect(await t.mutation(internal.payments.recordMockReceipt, { attemptId: attempt.attemptId })).toEqual(result);
     expect(await state()).toEqual(after);
-    expect(await actor.query(api.payments.getStatus, { intentId: intent.intentId })).toEqual(intent);
+    expect(await actor.query(api.payments.getStatus, { intentId: intent.intentId })).toMatchObject({ ...intent,
+      payment: { paymentState: "paid", verificationState: "synthetic", applicationState: "pending", successful: false, simulation: true } });
     expect((await t.query(api.payments.getCapabilities, {})).initiationAvailable).toBe(false);
     expect(await t.run((ctx) => ctx.db.system.query("_scheduled_functions").take(10))).toEqual([]);
   });

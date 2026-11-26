@@ -59,6 +59,10 @@ Historical audit documents contain previous test/deploy claims; preserve them as
 
 ## Change control
 
+### DEC-033 — Owned status requires receipt/application evidence before success (2026-11-27)
+
+Keep quote creation/history shape and root immutable quote fields. Extend owned getStatus with an optional explicit synthetic payment projection: payment, verification, application and fulfillment dimensions, safe support IDs and simulation marker. Reuse the exact read-only evidence checks from internal receipt/application processing, including original ledger proof for applied state. Paid or applied markers alone cannot authorize customer success. Missing/duplicate/conflicting evidence requires review without writes. Owned historic evidence remains readable when write capability is disabled. This introduces no public financial command, native success workflow or actual provider verification.
+
 ### DEC-032 — Atomic synthetic receipt application and visible simulation labels (2026-11-27)
 
 Apply only explicit synthetic receipts under the same environment/reset gate, with no caller-provided owner, amount or proof. Validate receipt lineage and original ledger identity; pending state with occupied ledger reference requires review rather than adoption. Reuse existing checked wallet credit and incoming-funds deletion interruption inside the enclosing mutation. One credit, receipt/attempt application markers and system audit event commit atomically. Applied replay validates the linked completed deposit and original monetary identity without restoring spent funds. Synthetic credit remains available for received liability after KYC revocation/suspension; this permits no domain fulfillment or actual provider method. Customer projections clearly mark mock/synthetic test funds. Public initiation and complete native flow remain unavailable pending their full verification. No actual financial transaction, provider I/O, connected configuration/deployment or reset is authorized/performed.

@@ -1,13 +1,13 @@
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
-import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
+import { internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { requireCurrentUser } from "./authz";
 import { assertKycFullyVerified } from "./kycGate";
 import { checkedMinorUnits } from "./walletMoney";
 import { assertSyntheticPaymentEnvironment, isSyntheticPaymentEnvironment,
-  paymentIntentViewValidator, paymentPurposeValidator } from "./paymentModel";
+  paymentIntentViewValidator, paymentStatusViewValidator, paymentPurposeValidator } from "./paymentModel";
 
 function intentView(row: Doc<"paymentIntents">) {
   return { intentId: row._id, environment: row.environment, purpose: row.purpose,
@@ -33,7 +33,7 @@ function receiptCreditMetadata(receipt: Doc<"paymentReceipts">, attempt: Doc<"pa
     paymentIntentId: String(receipt.intentId), merchantConfigVersion: "synthetic_v1", paymentPurpose: "wallet_topup" };
 }
 
-async function appliedReceiptLedger(ctx: MutationCtx, receipt: Doc<"paymentReceipts">, attempt: Doc<"paymentTransactions">) {
+async function appliedReceiptLedger(ctx: Pick<QueryCtx, "db">, receipt: Doc<"paymentReceipts">, attempt: Doc<"paymentTransactions">) {
   const rows = await ctx.db.query("walletTransactions")
     .withIndex("by_reference", (q) => q.eq("reference", `payment-receipt:${receipt._id}`)).take(2);
   const row = rows[0];
@@ -47,6 +47,43 @@ async function appliedReceiptLedger(ctx: MutationCtx, receipt: Doc<"paymentRecei
     throw new Error("Applied payment receipt ledger requires review.");
   }
   return row;
+}
+
+async function syntheticAttemptEvidence(ctx: Pick<QueryCtx, "db">, attempt: Doc<"paymentTransactions"> | null) {
+  if (!attempt || attempt.provider !== "mock" || attempt.environment !== "synthetic" || !attempt.paymentIntentId) {
+    throw new Error("Synthetic payment attempt not found.");
+  }
+  const intent = await ctx.db.get(attempt.paymentIntentId);
+  if (!intent || intent.userId !== attempt.userId || !(await ctx.db.get(attempt.userId))) throw new Error("Payment owner requires review.");
+  const quote = validatedSyntheticQuote(intent);
+  if (attempt.kind !== "wallet_topup" || attempt.amount !== quote.amount || attempt.amountMinor !== quote.amountMinor
+    || attempt.currency !== quote.currency || attempt.orderRefNum !== `mock:${intent._id}`
+    || typeof attempt.attemptRequestKey !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(attempt.attemptRequestKey)
+    || attempt.checkoutToken !== undefined || attempt.appReturnUrl !== undefined) throw new Error("Payment attempt requires review.");
+  const intentAttempts = await ctx.db.query("paymentTransactions")
+    .withIndex("by_paymentIntentId", (q) => q.eq("paymentIntentId", intent._id)).take(2);
+  const orderAttempts = await ctx.db.query("paymentTransactions")
+    .withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", attempt.orderRefNum)).take(2);
+  if (intentAttempts.length !== 1 || intentAttempts[0]._id !== attempt._id
+    || orderAttempts.length !== 1 || orderAttempts[0]._id !== attempt._id) throw new Error("Payment attempt identity requires review.");
+  const reference = `synthetic:${attempt._id}`;
+  const receipts = await ctx.db.query("paymentReceipts").withIndex("by_attemptId", (q) => q.eq("attemptId", attempt._id)).take(2);
+  const references = await ctx.db.query("paymentReceipts").withIndex("by_provider_and_environment_and_scope_and_reference",
+    (q) => q.eq("provider", "mock").eq("environment", "synthetic").eq("scope", "synthetic_v1").eq("reference", reference)).take(2);
+  if (receipts.length > 1) throw new Error("Payment receipt identity requires review.");
+  const receipt = receipts[0] ?? null;
+  if (receipt) {
+    if (references.length !== 1 || references[0]._id !== receipt._id || receipt.intentId !== intent._id
+      || receipt.userId !== intent.userId || receipt.amountMinor !== quote.amountMinor || receipt.currency !== quote.currency
+      || receipt.verification !== "synthetic" || attempt.status !== "paid" || attempt.receiptId !== receipt._id
+      || (receipt.applicationState === "pending" && (attempt.processedAt !== undefined || receipt.walletTransactionId !== undefined || receipt.appliedAt !== undefined))) {
+      throw new Error("Payment receipt conflicts with its stored identity or state.");
+    }
+    if (receipt.applicationState === "applied") await appliedReceiptLedger(ctx, receipt, attempt);
+  } else if (references.length || attempt.receiptId !== undefined || attempt.status !== "created" || attempt.processedAt !== undefined) {
+    throw new Error("Payment receipt or attempt state requires review.");
+  }
+  return { attempt, intent, quote, reference, receipt };
 }
 
 export const applyMockReceipt = internalMutation({
@@ -92,41 +129,9 @@ export const recordMockReceipt = internalMutation({
   returns: v.object({ receiptId: v.id("paymentReceipts"), verification: v.literal("synthetic"), applicationState: v.union(v.literal("pending"), v.literal("applied")) }),
   handler: async (ctx, args) => {
     assertSyntheticPaymentEnvironment();
-    const attempt = await ctx.db.get(args.attemptId);
-    if (!attempt || attempt.provider !== "mock" || attempt.environment !== "synthetic" || !attempt.paymentIntentId) {
-      throw new Error("Synthetic payment attempt not found.");
-    }
-    const intent = await ctx.db.get(attempt.paymentIntentId);
-    if (!intent || intent.userId !== attempt.userId || !(await ctx.db.get(attempt.userId))) throw new Error("Payment owner requires review.");
-    const quote = validatedSyntheticQuote(intent);
-    if (attempt.kind !== "wallet_topup" || attempt.amount !== quote.amount || attempt.amountMinor !== quote.amountMinor
-      || attempt.currency !== quote.currency || attempt.orderRefNum !== `mock:${intent._id}`
-      || typeof attempt.attemptRequestKey !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(attempt.attemptRequestKey)
-      || attempt.checkoutToken !== undefined || attempt.appReturnUrl !== undefined) throw new Error("Payment attempt requires review.");
-    const intentAttempts = await ctx.db.query("paymentTransactions")
-      .withIndex("by_paymentIntentId", (q) => q.eq("paymentIntentId", intent._id)).take(2);
-    const orderAttempts = await ctx.db.query("paymentTransactions")
-      .withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", attempt.orderRefNum)).take(2);
-    if (intentAttempts.length !== 1 || intentAttempts[0]._id !== attempt._id
-      || orderAttempts.length !== 1 || orderAttempts[0]._id !== attempt._id) throw new Error("Payment attempt identity requires review.");
-    const reference = `synthetic:${attempt._id}`;
-    const receipts = await ctx.db.query("paymentReceipts").withIndex("by_attemptId", (q) => q.eq("attemptId", attempt._id)).take(2);
-    const references = await ctx.db.query("paymentReceipts").withIndex("by_provider_and_environment_and_scope_and_reference",
-      (q) => q.eq("provider", "mock").eq("environment", "synthetic").eq("scope", "synthetic_v1").eq("reference", reference)).take(2);
-    if (receipts.length > 1) throw new Error("Payment receipt identity requires review.");
-    if (receipts.length) {
-      const receipt = receipts[0];
-      if (references.length !== 1 || references[0]._id !== receipt._id || receipt.intentId !== intent._id
-        || receipt.userId !== intent.userId || receipt.amountMinor !== quote.amountMinor || receipt.currency !== quote.currency
-        || receipt.verification !== "synthetic" || attempt.status !== "paid" || attempt.receiptId !== receipt._id
-        || (receipt.applicationState === "pending" && (attempt.processedAt !== undefined || receipt.walletTransactionId !== undefined || receipt.appliedAt !== undefined))) {
-        throw new Error("Payment receipt conflicts with its stored identity or state.");
-      }
-      if (receipt.applicationState === "applied") await appliedReceiptLedger(ctx, receipt, attempt);
+    const { attempt, intent, quote, reference, receipt } = await syntheticAttemptEvidence(ctx, await ctx.db.get(args.attemptId));
+    if (receipt) {
       return { receiptId: receipt._id, verification: "synthetic" as const, applicationState: receipt.applicationState };
-    }
-    if (references.length || attempt.receiptId !== undefined || attempt.status !== "created" || attempt.processedAt !== undefined) {
-      throw new Error("Payment receipt or attempt state requires review.");
     }
     const now = Date.now();
     const receiptId = await ctx.db.insert("paymentReceipts", { intentId: intent._id, attemptId: attempt._id, userId: intent.userId,
@@ -232,12 +237,21 @@ export const createIntent = mutation({
 
 export const getStatus = query({
   args: { intentId: v.id("paymentIntents") },
-  returns: paymentIntentViewValidator,
-  handler: async (ctx, args) => {
+  returns: paymentStatusViewValidator,
+  handler: async (ctx, args): Promise<Infer<typeof paymentStatusViewValidator>> => {
     const actor = await requireCurrentUser(ctx);
     const row = await ctx.db.get(args.intentId);
     if (!row || row.userId !== actor.user._id) throw new Error("Payment intent not found.");
-    return intentView(row);
+    validatedSyntheticQuote(row);
+    const attempts = await ctx.db.query("paymentTransactions").withIndex("by_paymentIntentId", (q) => q.eq("paymentIntentId", row._id)).take(2);
+    if (attempts.length > 1) throw new Error("Payment attempt identity requires review.");
+    if (!attempts.length) return intentView(row);
+    const { attempt, receipt } = await syntheticAttemptEvidence(ctx, attempts[0]);
+    return { ...intentView(row), payment: { attemptId: attempt._id, provider: "mock" as const, environment: "synthetic" as const, simulation: true as const,
+      paymentState: receipt ? "paid" as const : "created" as const,
+      verificationState: receipt ? "synthetic" as const : "not_verified" as const,
+      applicationState: receipt?.applicationState ?? "not_started" as const, fulfillmentState: "not_applicable" as const,
+      successful: receipt?.applicationState === "applied", receiptId: receipt?._id ?? null, walletTransactionId: receipt?.walletTransactionId ?? null } };
   },
 });
 
