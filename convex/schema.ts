@@ -516,7 +516,11 @@ export default defineSchema({
     .index("by_type_and_status", ["type", "status"])
     .index("by_type_and_status_and_createdAt", ["type", "status", "createdAt"])
     .index("by_reference", ["reference"])
-    .index("by_metadata_originalHoldReference", ["metadata.originalHoldReference"]),
+    .index("by_metadata_originalHoldReference", ["metadata.originalHoldReference"])
+    .index("by_metadata_originalReference", ["metadata.originalReference"])
+    .index("by_userId_and_metadata_matchroomId", ["userId", "metadata.matchroomId"])
+    .index("by_metadata_originalCaptureReference", ["metadata.originalCaptureReference"])
+    .index("by_metadata_originalTransactionId", ["metadata.originalTransactionId"]),
 
   phoneVerifications: defineTable({
     userId: v.optional(v.id("users")),

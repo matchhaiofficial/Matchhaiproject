@@ -59,6 +59,10 @@ Historical audit documents contain previous test/deploy claims; preserve them as
 
 ## Change control
 
+### DEC-017 — Refund credits require original ledger evidence (2026-11-26)
+
+Implements existing original-operation and no-fabricated-funds requirements (SF-06, PAY-005/PAY-014/PAY-018). A room paid marker or legacy `allowFallback` flag cannot substitute for a completed owned payment. Preserve old evidence via additive nested metadata indexes; never rewrite historical amounts/identity or fabricate a receipt. Missing/ambiguous history fails closed for financial review. Actual historical exception resolution needs separately evidenced operational recovery; no refund policy, entitlement, timing, fee, payout or gateway capability is inferred or changed. Pending refund history also requires review instead of spending a potentially reserved remainder. Legacy repair arguments remain accepted for API compatibility but cannot bypass evidence checks.
+
 ### DEC-016 — Reset tools limited to explicit synthetic development (2026-11-26)
 
 Implements the founder directive's production financial retention boundary; no financial/commercial policy change. All reset orchestration and destructive helpers require explicit `MATCHHAI_SYNTHETIC_DATA_RESET_ENABLED=1`, `MATCHHAI_ENV` of test/local/dev/development, and a `dev:` binding in `CONVEX_DEPLOYMENT`. Production target or production marker is rejected regardless of reset token/flags. Unknown identity is refused. Existing confirmations/token checks remain. This is an implementation gate only: no connected configuration is authorized or changed, and historically live-enabled/shared QA must not be opted in. Actual synthetic environment setup remains separately authorized.

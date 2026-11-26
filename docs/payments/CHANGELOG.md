@@ -13,6 +13,15 @@
 
 ## Update discipline
 
+## 2026-11-26 — Original-payment refund limits (PAY-005 / PAY-014 / PAY-018)
+
+- Final checks: TypeScript passed after context typing; Jest 82 suites / 435 passes / 43 existing TODOs; Convex 14 files / 91 passes. Distinct self-review covered both domain callers and historical linkage; no independent tool-enabled review claimed.
+
+- Reset safeguards committed locally as `7b726c7`.
+- Reproduced nine refund boundary failures. Added completed owned PKR source checks and cumulative remainder across historical reference/capture/ID links in the same mutation. Pending/conflicting history fails closed; failed attempts do not consume remainder.
+- Room-specific historical lookup replaces recent-250 search; paid flags and fallback arguments cannot generate unbacked credit. Missing/ambiguous evidence requires financial review under DEC-017; existing financial records unchanged.
+- Seventeen refund tests and full Convex 14 files / 91 cases pass; final TypeScript/Jest pending. Gateway refund execution and release gates remain open. No deployment, connected configuration, provider operation or push.
+
 ## 2026-11-26 — Production reset retention safeguards (PAY-005 / PAY-018)
 
 - Final verification: TypeScript passed, Convex 13 files / 74 tests passed, Jest 82 suites / 435 tests passed / 43 existing TODOs. Reset suite expanded to nine cases; projection suite to six. Preserved earlier concurrent timeout/source-contract failures and confirmed clean separate reruns without changing timeout.

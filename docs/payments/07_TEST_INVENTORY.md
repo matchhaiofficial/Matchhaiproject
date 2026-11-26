@@ -6,6 +6,10 @@ The original documentation commit contains source-inspection evidence only. Actu
 
 ### Baseline execution started — 2026-11-26
 
+Refund final checks: TypeScript exit 0 after explicit shared context typing; Jest 82/82 suites, 435 passes / 43 existing TODOs. Full Convex 14/14 files / 91 passes recorded above. Local original-operation acceptance does not close pending gateway-refund cases.
+
+Refund local subset after reset commit `7b726c7`: `refundIntegrity.test.ts` original 9/9 failed, then 9/9 passed after source/remainder checks. Two additional domain cases exposed historical recent-window omission and unclear missing-evidence handling; corrected indexed lookup and explicit financial-review refusal. Final expanded 17/17 passes; full Convex 14 files / 91 passes. Includes concurrent different keys, cumulative partials, exact replay/collisions, historical capture and identifier-only refunds, pending/foreign/conflicting history, legitimate failed retry, old room purchase and no fabricated paid-marker credit. REF-002/003/004 are IN_PROGRESS: local wallet-credit subset verified; new receipt/gateway reservation/confirmation behavior remains unimplemented. No gateway refund exercised.
+
 Reset final checkpoint: 9/9 reset cases, 6/6 customer projection cases, full Convex 13 files / 74 passes; TypeScript passed; full Jest 82 suites / 435 passes / 43 existing TODOs. Earlier concurrent cold-transform timeout and stale source-contract failures are retained as failed attempts, superseded by separate full passing runs without timeout changes. This is local synthetic acceptance only.
 
 SEC-010 reset subset: `financialResetBoundary.test.ts` reproduced 7 failures / 1 valid synthetic control, then 8/8 passed. Covers every deletion batch, production target even with matching reset tokens, conflicting production markers, missing/unknown environment, disabled opt-in and dev orchestrator bypass. Asserts untouched synthetic owner/ledger on refusal; actual connected deletion never run. Account anonymization/new receipt obligation checks remain separate pending work. Current source after `5b683d120ea36d7ecee797fd59742ec22ab5aa4b`; typecheck pending.

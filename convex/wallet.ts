@@ -107,6 +107,69 @@ async function assertHoldRemainder(ctx: MutationCtx, userId: Id<"users">, refere
   if (remaining < checkedMinorUnits(amount)) throw new Error("Amount exceeds the original wallet hold remainder.");
 }
 
+async function assertRefundRemainder(ctx: MutationCtx, userId: Id<"users">, amount: number, metadata: any) {
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
+    throw new Error("Refund requires original payment evidence.");
+  }
+  let original: Doc<"walletTransactions"> | null = null;
+  if (metadata.originalTransactionId != null) {
+    const id = typeof metadata.originalTransactionId === "string"
+      ? ctx.db.normalizeId("walletTransactions", metadata.originalTransactionId) : null;
+    if (!id) throw new Error("Invalid original payment identifier.");
+    original = await ctx.db.get(id);
+    if (!original) throw new Error("Original payment is missing.");
+  }
+  for (const reference of [metadata.originalReference, metadata.originalCaptureReference]) {
+    if (reference == null) continue;
+    if (typeof reference !== "string" || !reference.trim()) throw new Error("Invalid original payment reference.");
+    const matches = await ctx.db.query("walletTransactions")
+      .withIndex("by_reference", (q) => q.eq("reference", reference)).take(2);
+    if (matches.length !== 1 || (original && matches[0]._id !== original._id)) {
+      throw new Error("Original payment reference is missing, ambiguous or conflicting.");
+    }
+    original = matches[0];
+  }
+  if (!original || original.userId !== userId || original.status !== "completed"
+    || !["withdrawal", "booking_payment", "hold_capture"].includes(original.type)
+    || (original.metadata?.currency != null && original.metadata.currency !== "PKR")) {
+    throw new Error("Refund requires this user's completed PKR payment.");
+  }
+  if (metadata.originalCaptureReference != null && original.type !== "hold_capture") {
+    throw new Error("Original payment is not a hold capture.");
+  }
+  if (metadata.originalHoldReference != null
+    && metadata.originalHoldReference !== original.metadata?.originalHoldReference) {
+    throw new Error("Refund original hold does not match the capture.");
+  }
+  let remaining = checkedMinorUnits(original.amount);
+  const histories: Doc<"walletTransactions">[][] = [await ctx.db.query("walletTransactions")
+    .withIndex("by_metadata_originalTransactionId", (q) => q.eq("metadata.originalTransactionId", String(original._id))).take(513)];
+  if (original.reference) {
+    histories.push(await ctx.db.query("walletTransactions")
+      .withIndex("by_metadata_originalReference", (q) => q.eq("metadata.originalReference", original.reference)).take(513));
+    histories.push(await ctx.db.query("walletTransactions")
+      .withIndex("by_metadata_originalCaptureReference", (q) => q.eq("metadata.originalCaptureReference", original.reference)).take(513));
+  }
+  const rows = new Map(histories.flat().map((row) => [row._id, row]));
+  if (histories.some((history) => history.length > 512) || rows.size > 512) {
+    throw new Error("Refund history requires financial review.");
+  }
+  for (const row of rows.values()) {
+    if (row.type !== "refund" || row.status === "failed") continue;
+    const link = row.metadata;
+    if (row.userId !== userId || row.status !== "completed"
+      || (link?.currency != null && link.currency !== "PKR")
+      || (link?.originalTransactionId != null && link.originalTransactionId !== String(original._id))
+      || (link?.originalReference != null && link.originalReference !== original.reference)
+      || (link?.originalCaptureReference != null && link.originalCaptureReference !== original.reference)) {
+      throw new Error("Inconsistent original payment refund history.");
+    }
+    remaining -= checkedMinorUnits(row.amount);
+    if (remaining < 0) throw new Error("Original payment was already over-refunded; financial review required.");
+  }
+  if (remaining < checkedMinorUnits(amount)) throw new Error("Amount exceeds the original payment refund remainder.");
+}
+
 export async function interruptAccountDeletionForIncomingFunds(ctx: any, user: any, reason: string) {
   const deletionStatus = String(user.accountDeletionStatus || "");
   if (!["queued", "running", "completed"].includes(deletionStatus)) return {};
@@ -860,6 +923,7 @@ export const refundFunds = internalMutation({
       };
     }
 
+    await assertRefundRemainder(ctx, user._id, args.amount, args.metadata);
     const currentBalance = Number(user.walletBalance || 0);
     const newBalance = walletSum(currentBalance, args.amount);
     const now = Date.now();

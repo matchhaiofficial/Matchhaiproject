@@ -1,7 +1,8 @@
 import { query, mutation, internalMutation, internalQuery } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { assertNewGameEntityCreationAllowed } from "./gameAvailabilityPolicy";
-import { Id } from "./_generated/dataModel";
+import { Doc, Id } from "./_generated/dataModel";
 import { authComponent } from "./auth";
 import { api, internal } from "./_generated/api";
 import { KYC_VERIFICATION_REQUIRED_MESSAGE, assertKycAccessAllowed } from "./kycGate";
@@ -1874,7 +1875,7 @@ type MatchroomCreateRefundResult = {
   usedFallback?: boolean;
 };
 
-function isRefundableCreatePaymentTransaction(transaction: any, matchroomId: Id<"matchrooms">) {
+function isRefundableCreatePaymentTransaction(transaction: Doc<"walletTransactions">, matchroomId: Id<"matchrooms">) {
   const amount = Number(transaction?.amount || 0);
   if (!Number.isFinite(amount) || amount <= 0) return false;
   if (transaction?.status !== "completed") return false;
@@ -1885,38 +1886,50 @@ function isRefundableCreatePaymentTransaction(transaction: any, matchroomId: Id<
   return reference === `matchroom_create:${String(matchroomId)}` || metadataMatchroomId === String(matchroomId);
 }
 
-async function getMatchroomCreateRefundContext(ctx: any, matchroomId: Id<"matchrooms">) {
+async function getMatchroomCreateRefundContext(ctx: MutationCtx | QueryCtx, matchroomId: Id<"matchrooms">) {
   const room = await ctx.db.get(matchroomId);
   const createReference = `matchroom_create:${String(matchroomId)}`;
   const refundReference = `matchroom_create_refund:${String(matchroomId)}`;
   const exactCreateTransactions = await ctx.db
     .query("walletTransactions")
-    .withIndex("by_reference", (q: any) => q.eq("reference", createReference))
-    .collect();
+    .withIndex("by_reference", (q) => q.eq("reference", createReference))
+    .take(2);
   const existingRefunds = await ctx.db
     .query("walletTransactions")
-    .withIndex("by_reference", (q: any) => q.eq("reference", refundReference))
-    .collect();
+    .withIndex("by_reference", (q) => q.eq("reference", refundReference))
+    .take(2);
 
-  let hostUser: any = null;
-  let hostRecentTransactions: any[] = [];
-  let originalPayment = exactCreateTransactions.find((transaction: any) =>
-    isRefundableCreatePaymentTransaction(transaction, matchroomId),
-  );
+  if (exactCreateTransactions.length > 1 || existingRefunds.length > 1) {
+    throw new Error("Ambiguous room payment history requires financial review.");
+  }
+
+  let hostUser: Doc<"users"> | null = null;
+  let hostRecentTransactions: Doc<"walletTransactions">[] = [];
+  let originalPayment: Doc<"walletTransactions"> | undefined;
 
   if (room?.hostUid) {
     hostUser = await resolveUserByAnyId(ctx, String(room.hostUid));
   }
 
+  if (exactCreateTransactions.length) {
+    const payment = exactCreateTransactions[0];
+    if (!hostUser || payment.userId !== hostUser._id || !isRefundableCreatePaymentTransaction(payment, matchroomId)) {
+      throw new Error("Room payment identity requires financial review.");
+    }
+    originalPayment = payment;
+  }
+
   if (!originalPayment && hostUser?._id) {
     hostRecentTransactions = await ctx.db
       .query("walletTransactions")
-      .withIndex("by_userId", (q: any) => q.eq("userId", hostUser._id))
-      .order("desc")
-      .take(250);
-    originalPayment = hostRecentTransactions.find((transaction: any) =>
+      .withIndex("by_userId_and_metadata_matchroomId", (q) => q.eq("userId", hostUser!._id).eq("metadata.matchroomId", String(matchroomId)))
+      .take(513);
+    if (hostRecentTransactions.length > 512) throw new Error("Room payment history requires financial review.");
+    const payments = hostRecentTransactions.filter((transaction) =>
       isRefundableCreatePaymentTransaction(transaction, matchroomId),
     );
+    if (payments.length > 1) throw new Error("Multiple room payments require financial review.");
+    originalPayment = payments[0];
   }
 
   return {
@@ -1932,40 +1945,22 @@ async function getMatchroomCreateRefundContext(ctx: any, matchroomId: Id<"matchr
 }
 
 async function refundDirectMatchroomCreatePayment(
-  ctx: any,
+  ctx: MutationCtx,
   matchroomId: Id<"matchrooms">,
   reason: string,
-  options?: { allowFallback?: boolean },
+  // Retained for legacy repair callers; a flag never substitutes for ledger evidence.
+  _options?: { allowFallback?: boolean },
 ): Promise<MatchroomCreateRefundResult> {
   const context = await getMatchroomCreateRefundContext(ctx, matchroomId);
-  if (context.existingRefunds.length > 0) {
-    const existingRefund = context.existingRefunds[0];
-    return {
-      refunded: false,
-      alreadyApplied: true,
-      reference: context.refundReference,
-      amount: Number(existingRefund?.amount || 0) || undefined,
-    };
-  }
-
-  const fallbackAmount = Math.max(0, Math.ceil(Number(context.room?.paymentAmount || 0)));
-  const originalAmount = Number(context.originalPayment?.amount || 0);
-  const amount = Number.isFinite(originalAmount) && originalAmount > 0 ? originalAmount : fallbackAmount;
-  const refundUserId = context.originalPayment?.userId || context.hostUser?._id;
-  const usedFallback = !context.originalPayment;
-
-  if (!refundUserId) {
-    return { refunded: false, reason: "create_payment_user_not_found" };
-  }
-  if (!Number.isFinite(amount) || amount <= 0) {
-    return { refunded: false, reason: "create_payment_amount_not_found" };
-  }
-  if (usedFallback && options?.allowFallback === false) {
+  if (!context.originalPayment) {
+    if (context.existingRefunds.length || (context.room?.paymentStatus === "paid" && Number(context.room.paymentAmount) > 0)) {
+      throw new Error("Original room payment evidence is missing; financial review required.");
+    }
     return { refunded: false, reason: "create_payment_not_found" };
   }
-  if (usedFallback && String(context.room?.paymentStatus || "") !== "paid") {
-    return { refunded: false, reason: "create_payment_not_found" };
-  }
+  const amount = context.originalPayment.amount;
+  const refundUserId = context.originalPayment.userId;
+  const usedFallback = false;
 
   const result: { alreadyApplied?: boolean } = await ctx.runMutation(internal.wallet.refundFunds, {
     userId: refundUserId,
