@@ -31,7 +31,7 @@ Keep this evidence local under DEC-015 (public repository). SF-02 reservation gu
 
 ## SF-03 — Public walk-in source reference acts as funding authority
 
-- **Priority:** P0. **State:** NOT_STARTED. **Tasks:** PAY-005, PAY-011, PAY-018.
+- **Priority:** P0. **State:** IN_PROGRESS (public rejection and legacy linkage locally verified; broader receipt/domain cases pending). **Tasks:** PAY-005, PAY-011, PAY-018.
 - **Evidence:** public walk-in validator includes `sourcePaymentOrderRefNum` at `convex/zoneAdminBooking.ts:3412`; helper at 3434 accepts it; lines 3574–3589 skip paid Matchhai wallet debit when the reference is nonempty; public `createWalkInMatchroom:3624` uses that validator. Internal `finalizePaidWalkInCreateFromProvider:3635` legitimately needs trusted funding context.
 - **Impact:** an authorized zone owner can assert provider-funded context without a verified receipt. Ownership/KYC does not prove payment. Potential unpaid creation/downstream earnings require focused behavioral validation; no real transaction was run.
 - **Remediation:** remove/reject privileged funding fields from public input, or ignore them and require ordinary wallet funding. Internal provider finalization receives a verified receipt, validates owner/purpose/amount and records once-only linkage. Distinguish free, venue-pay and guest-pay modes under existing rules.

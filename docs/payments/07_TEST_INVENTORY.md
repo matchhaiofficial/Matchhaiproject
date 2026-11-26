@@ -6,6 +6,10 @@ The original documentation commit contains source-inspection evidence only. Actu
 
 ### Baseline execution started — 2026-11-26
 
+Walk-in typecheck exit 0 after fixture literal typing correction. No runtime expectation weakened; focused 14 Convex / 34 Jest acceptance remains passing. Full integrated M01 regression will run after remaining boundary slices.
+
+Walk-in slice working tree after `15973bdd15aee8635fdab6256b8237d8a498de86`: valid reproduction 2 failures / 5 controls after correcting missing `zoneOwnerUid` fixture; final `walkInFundingBoundary` 7/7 plus neighboring recovery/critical journeys = 14/14; adjacent Jest 4 suites / 34 passes. WALK-001/004 locally verified for forbidden public source and preserved wallet/free/venue-pay/guest-pay behavior; WALK-002/003 remain TESTING for broader mismatched receipt/capacity/concurrency coverage. New internal check binds legacy stored purpose and matching completed deposit; it does not prove official PayFast verification or sandbox success. Typecheck pending.
+
 Withdrawal follow-up at wallet commit `85be8b071fd760610cb26d48e1d640ee16834891` plus working changes: original added cases reproduced 3 failures / 15 passes. Historical destination-evidence case separately reproduced failure. Final focused `npm run test:convex -- convex-test/withdrawalBoundary.test.ts convex-test/walletIntegrity.test.ts`: 20 withdrawal + 17 wallet = 37 passes. Includes actual verified nonowner, full-balance and keyless exact retry, full account identity, missing historical evidence rejection, concurrent reservation, and invalid precision. WD-002 local exact-request concurrency VERIFIED; full admin approval/rejection and bank-transfer evidence remain pending.
 
 Latest wallet-slice broad result (20:44 PKT): TypeScript passed; all 82 Jest suites (435 pass, 43 todo); all 10 Convex files (39 pass), including 17 wallet primitive cases. Self-review distinct from implementation; independent agent unavailable. Native/provider/connected measurement cases remain unexecuted. Refund remainder is not covered by this wallet pass and remains pending.

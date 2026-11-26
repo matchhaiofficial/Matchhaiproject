@@ -11,7 +11,7 @@ import {
   getBroadcastOfferExpiresAt,
   notifyBroadcastOfferReceived,
 } from "./matchroomBroadcast";
-import { requireKycVerified } from "./kycGate";
+import { assertKycFullyVerified, requireKycVerified } from "./kycGate";
 import { getMatchroomLockAt, validateMatchroomScheduleWindow, validateWalkInScheduleWindow, COUNTER_OFFER_TIME_WINDOW_MS } from "./timing";
 import { deductWalletFunds } from "./wallet";
 import {
@@ -3457,6 +3457,10 @@ async function createWalkInMatchroomFromValidatedArgs(ctx: any, args: any, actor
         .withIndex("by_sourcePaymentOrderRefNum", (q: any) => q.eq("sourcePaymentOrderRefNum", sourcePaymentOrderRefNum))
         .unique();
       if (existing) {
+        if (String(existing.hostUid) !== actorUid || existing.paymentAmount !== paymentAmount
+          || existing.paymentCurrency !== (args.currency || "PKR")) {
+          throw new Error("Walk-in funding reference conflicts with an existing purchase.");
+        }
         return existing._id;
       }
     }
@@ -3623,10 +3627,14 @@ async function createWalkInMatchroomFromValidatedArgs(ctx: any, args: any, actor
 // Create a walk-in matchroom
 export const createWalkInMatchroom = mutation({
   args: createWalkInMatchroomArgsValidator,
+  returns: v.string(),
   handler: async (ctx, args) => {
     await requireKycVerified(ctx);
     // Authz: caller must own this zone (CR-01).
     const { actor } = await requireAuthenticatedZoneOwner(ctx, args.zoneId);
+    if (args.sourcePaymentOrderRefNum !== undefined) {
+      throw new Error("External funding references are accepted only by verified server payment processing.");
+    }
     const matchroomId = await createWalkInMatchroomFromValidatedArgs(ctx, args, actor);
     return String(matchroomId);
   },
@@ -3639,14 +3647,36 @@ export const finalizePaidWalkInCreateFromProvider = internalMutation({
     amount: v.number(),
     zoneWalkInCreateArgs: v.any(),
   },
+  returns: v.object({ ok: v.boolean(), matchroomId: v.id("matchrooms") }),
   handler: async (ctx, args) => {
-    const createArgs = args.zoneWalkInCreateArgs || {};
+    const payments = await ctx.db.query("paymentTransactions")
+      .withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", args.orderRefNum)).take(2);
+    const payment = payments[0];
+    const credits = await ctx.db.query("walletTransactions")
+      .withIndex("by_reference", (q) => q.eq("reference", `easypaisa:${args.orderRefNum}`)).take(2);
+    const credit = credits[0];
+    if (payments.length !== 1 || credits.length !== 1 || payment.provider !== "easypaisa"
+      || payment.kind !== "wallet_topup" || payment.userId !== args.userId
+      || !Number.isFinite(args.amount) || args.amount <= 0 || payment.amount !== args.amount
+      || payment.currency !== "PKR" || credit.userId !== args.userId || credit.amount !== args.amount
+      || credit.type !== "deposit" || credit.status !== "completed"
+      || credit.metadata?.transactionId !== String(payment._id)
+      || credit.metadata?.orderRefNum !== args.orderRefNum || credit.metadata?.provider !== "easypaisa") {
+      throw new Error("Walk-in payment requires matching server funding evidence.");
+    }
+    // The persisted checkout purpose is authoritative. A caller cannot replace
+    // a credited top-up's original zone, roster or create request with new args.
+    const createArgs = payment.providerPayload?.checkoutContext?.zoneWalkInCreateArgs;
+    if (!createArgs || typeof createArgs !== "object") {
+      throw new Error("Walk-in payment has no stored walk-in purpose.");
+    }
     const expectedAmount = Number(createArgs.paymentAmount || 0);
     if (expectedAmount > 0 && Math.ceil(expectedAmount) !== Math.ceil(Number(args.amount || 0))) {
       throw new Error("Payment amount does not match walk-in request.");
     }
 
     const { actor } = await requireZoneOwnerByUserId(ctx, String(createArgs.zoneId || ""), args.userId);
+    assertKycFullyVerified(actor);
     const matchroomId = await createWalkInMatchroomFromValidatedArgs(
       ctx,
       {

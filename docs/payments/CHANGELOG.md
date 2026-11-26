@@ -13,6 +13,12 @@
 
 ## Update discipline
 
+## 2026-11-26 — Walk-in funding boundary (PAY-005 / PAY-011 / PAY-018)
+
+- Withdrawal follow-up committed locally at `15973bdd15aee8635fdab6256b8237d8a498de86`.
+- Reproduced public funding-source bypass and unsupported internal finalization. Rejected public source references, bound legacy creation to the stored top-up purpose and completed linked deposit, and retained KYC/owner/source-purchase checks.
+- Local walk-in controls preserve wallet/free/venue-pay/guest-pay creation and mocked legacy replay. Focused 14 Convex / 34 Jest checks pass; typecheck pending. No claim of PayFast contract or provider-connected verification.
+
 ## 2026-11-26 — Withdrawal request identity and retry (PAY-005 / PAY-018)
 
 - Wallet primitive slice committed locally at `85be8b071fd760610cb26d48e1d640ee16834891`; no push or deployment.
