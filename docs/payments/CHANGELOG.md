@@ -13,6 +13,12 @@
 
 ## Update discipline
 
+## 2026-11-26 — Customer payment DTOs (PAY-005 / PAY-018)
+
+- Walk-in slice committed locally at `845144a7ea22a4ad29e29f2ab3294ab60dbac4fc`.
+- Reproduced raw owner history and arbitrary provider text/instruction projection. Added explicit history DTO, safe instruction/state projection and runtime return validators without changing money processing.
+- Four projection controls and two neighboring recovery cases pass; typecheck pending. Admin/other history projection review remains open; no provider/deployment/push operations performed.
+
 ## 2026-11-26 — Walk-in funding boundary (PAY-005 / PAY-011 / PAY-018)
 
 - Withdrawal follow-up committed locally at `15973bdd15aee8635fdab6256b8237d8a498de86`.

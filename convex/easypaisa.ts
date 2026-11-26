@@ -2349,6 +2349,14 @@ export const reconcileStalePayments = internalAction({
 
 export const listMyTransactions = query({
   args: {},
+  returns: v.array(v.object({
+    _id: v.id("paymentTransactions"), _creationTime: v.number(), provider: v.string(),
+    kind: v.string(), status: v.string(), amount: v.number(), currency: v.string(), orderRefNum: v.string(),
+    bookingIntentId: v.union(v.id("bookingIntents"), v.null()),
+    providerReference: v.union(v.string(), v.null()), paymentMethod: v.union(v.string(), v.null()),
+    expiresAt: v.union(v.number(), v.null()), processedAt: v.union(v.number(), v.null()),
+    createdAt: v.number(), updatedAt: v.number(),
+  })),
   handler: async (ctx) => {
     const user = await getAuthenticatedPaymentUser(ctx);
     const rows = await ctx.db
@@ -2356,7 +2364,14 @@ export const listMyTransactions = query({
       .withIndex("by_userId_and_createdAt", (q) => q.eq("userId", user._id))
       .order("desc")
       .take(100);
-    return rows.sort((a: any, b: any) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+    return rows.map((row) => ({
+      _id: row._id, _creationTime: row._creationTime, provider: row.provider,
+      kind: row.kind, status: row.status, amount: row.amount, currency: row.currency, orderRefNum: row.orderRefNum,
+      bookingIntentId: row.bookingIntentId ?? null, providerReference: row.providerReference ?? null,
+      paymentMethod: row.paymentMethod && ["MA", "OTC", "easypaisa", "wallet", "free"].includes(row.paymentMethod) ? row.paymentMethod : null,
+      expiresAt: row.expiresAt ?? null, processedAt: row.processedAt ?? null,
+      createdAt: row.createdAt, updatedAt: row.updatedAt,
+    }));
   },
 });
 
@@ -2365,6 +2380,16 @@ export const getCheckoutStatus = query({
     userId: v.optional(v.id("users")),
     orderRefNum: v.optional(v.string()),
   },
+  returns: v.union(v.null(), v.object({
+    transactionId: v.id("paymentTransactions"), orderRefNum: v.string(),
+    bookingIntentId: v.union(v.string(), v.null()), kind: v.string(), status: v.string(), amount: v.number(), currency: v.string(),
+    checkoutUrl: v.union(v.string(), v.null()), providerStatus: v.union(v.string(), v.null()), providerDescription: v.null(),
+    paymentMethod: v.union(v.string(), v.null()), providerReference: v.union(v.string(), v.null()),
+    transactionType: v.union(v.string(), v.null()), actionRequired: v.union(v.string(), v.null()),
+    hostedFallbackAvailable: v.boolean(), hasSyncIssue: v.boolean(), startTimedOut: v.boolean(), callbackCount: v.number(),
+    finalizedMatchroomId: v.union(v.id("matchrooms"), v.null()), teamChallengeHoldStatus: v.union(v.string(), v.null()),
+    processedAt: v.union(v.number(), v.null()), createdAt: v.number(), updatedAt: v.number(),
+  })),
   handler: async (ctx, args) => {
     const user = await getPaymentUserWithFallback(ctx, args.userId);
     const latest = args.orderRefNum
@@ -2395,20 +2420,24 @@ export const getCheckoutStatus = query({
       amount: latest.amount,
       currency: latest.currency,
       checkoutUrl: latest.checkoutUrl || null,
-      providerStatus: latest.providerStatus || null,
-      providerDescription: latest.providerDescription || null,
-      paymentMethod: latest.paymentMethod || null,
+      providerStatus: latest.providerStatus && ["SUCCESS", "FAILED", "PENDING", "EXPIRED", "CANCELLED"].includes(latest.providerStatus) ? latest.providerStatus : null,
+      providerDescription: null,
+      paymentMethod: latest.paymentMethod && ["MA", "OTC", "easypaisa", "wallet", "free"].includes(latest.paymentMethod) ? latest.paymentMethod : null,
       providerReference: latest.providerReference || null,
-      transactionType: latest.providerPayload?.rest?.initiate?.request?.transactionType || null,
-      actionRequired: latest.providerPayload?.rest?.initiate?.actionRequired || null,
+      transactionType: ["MA", "OTC"].includes(latest.providerPayload?.rest?.initiate?.request?.transactionType)
+        ? String(latest.providerPayload.rest.initiate.request.transactionType) : null,
+      actionRequired: ["pay_with_token", "approve_in_easypaisa", "complete_hosted_checkout"].includes(latest.providerPayload?.rest?.initiate?.actionRequired)
+        ? String(latest.providerPayload.rest.initiate.actionRequired) : null,
       hostedFallbackAvailable: EASYPAISA_HOSTED_FALLBACK_ENABLED,
       hasSyncIssue: Boolean(latest.lastError),
       startTimedOut: String(latest.lastError || "")
         .toLowerCase()
         .includes("taking too long"),
       callbackCount: latest.callbackCount || 0,
-      finalizedMatchroomId: latest.providerPayload?.matchroomCreate?.matchroomId || null,
-      teamChallengeHoldStatus: latest.providerPayload?.teamChallengeHold?.status || null,
+      finalizedMatchroomId: typeof latest.providerPayload?.matchroomCreate?.matchroomId === "string"
+        ? ctx.db.normalizeId("matchrooms", latest.providerPayload.matchroomCreate.matchroomId) : null,
+      teamChallengeHoldStatus: ["held", "wallet_credit_only"].includes(latest.providerPayload?.teamChallengeHold?.status)
+        ? String(latest.providerPayload.teamChallengeHold.status) : null,
       processedAt: latest.processedAt || null,
       createdAt: latest.createdAt,
       updatedAt: latest.updatedAt,

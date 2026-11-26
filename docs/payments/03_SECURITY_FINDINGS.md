@@ -69,7 +69,7 @@ Keep this evidence local under DEC-015 (public repository). SF-02 reservation gu
 
 ## SF-08 — Raw or overly broad public projections
 
-- **Priority:** P0 for tokens/payloads; P1 legacy cleanup. **State:** NOT_STARTED. **Tasks:** PAY-003, PAY-016, PAY-018.
+- **Priority:** P0 for tokens/payloads; P1 legacy cleanup. **State:** IN_PROGRESS (customer history/status locally verified; admin and neighboring surfaces pending). **Tasks:** PAY-003, PAY-016, PAY-018.
 - **Evidence:** `easypaisa.listMyTransactions:2350` returns full rows, including optional internal fields. `getCheckoutStatus:2363` is safer but returns provider description/reference. Legacy `admin.listEasypaisaTransactions:1323` remains privileged but broad. Owner authentication does not justify exposing internal tokens.
 - **Remediation:** explicit safe DTOs; redact raw payload/auth/access/instrument secrets; preserve useful customer/support references. Keep privileged diagnostic evidence access audited and minimized.
 - **Acceptance:** owner/admin history responses satisfy allowlists; no secrets in bundles/errors/logs/analytics/support. Tests SEC-005–008.
