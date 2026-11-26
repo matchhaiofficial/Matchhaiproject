@@ -231,8 +231,63 @@ export const getSummary = query({
 });
 
 // List wallet transactions for a user
+const customerWalletMetadataValidator = v.object({
+  source: v.optional(v.string()), matchroomId: v.optional(v.string()), intentId: v.optional(v.string()),
+  bookingIntentId: v.optional(v.string()), zoneId: v.optional(v.string()), branchId: v.optional(v.string()),
+  bankName: v.optional(v.string()), accountNumberMasked: v.optional(v.string()),
+  provider: v.optional(v.string()), orderRefNum: v.optional(v.string()), paymentMethod: v.optional(v.string()),
+});
+
+function knownPaymentMethod(value: unknown): string | null {
+  return typeof value === "string" && ["MA", "OTC", "easypaisa", "wallet", "free"].includes(value) ? value : null;
+}
+
+function knownProvider(value: unknown): string | null {
+  return typeof value === "string" && ["easypaisa", "matchhai_wallet"].includes(value) ? value : null;
+}
+
+function safeMaskedNumber(value: unknown): string | null {
+  return typeof value === "string" && /^(?:\d{2})?\*{2,15}(?:\d{2,4})?$/.test(value) ? value : null;
+}
+
+function knownPhoneSource(value: unknown): string | null {
+  return typeof value === "string" && ["profile", "checkout_override"].includes(value) ? value : null;
+}
+
+function customerWalletMetadata(metadata: any) {
+  const result: Record<string, string> = {};
+  for (const key of ["source", "matchroomId", "intentId", "bookingIntentId", "zoneId", "branchId", "bankName", "orderRefNum"]) {
+    if (typeof metadata?.[key] === "string" && metadata[key].length <= 256) result[key] = metadata[key];
+  }
+  const masked = safeMaskedNumber(metadata?.accountNumberMasked);
+  if (masked) result.accountNumberMasked = masked;
+  const provider = knownProvider(metadata?.provider);
+  if (provider) result.provider = provider;
+  const method = knownPaymentMethod(metadata?.paymentMethod);
+  if (method) result.paymentMethod = method;
+  return result;
+}
+
+const nullableHistoryString = v.union(v.string(), v.null());
+const walletHistoryRowValidator = v.object({
+  id: v.string(), source: v.string(), title: v.string(), kind: v.string(), status: v.string(),
+  amount: v.number(), reference: nullableHistoryString, createdAt: v.number(),
+  provider: nullableHistoryString, subtitle: nullableHistoryString,
+  support: v.object({
+    walletTransactionId: nullableHistoryString, paymentTransactionId: nullableHistoryString,
+    orderRefNum: nullableHistoryString, providerReference: nullableHistoryString, callbackCount: v.number(),
+    paymentStatus: nullableHistoryString, paymentKind: nullableHistoryString, paymentMethod: nullableHistoryString,
+    lastError: nullableHistoryString, processedAt: v.union(v.number(), v.null()),
+    checkoutPhoneMasked: nullableHistoryString, phoneSource: nullableHistoryString,
+  }),
+});
+
 export const listTransactions = query({
   args: { userId: v.id("users") },
+  returns: v.array(v.object({
+    _id: v.id("walletTransactions"), _creationTime: v.number(), userId: v.id("users"), type: v.string(),
+    amount: v.number(), status: v.string(), reference: v.optional(v.string()), metadata: customerWalletMetadataValidator, createdAt: v.number(),
+  })),
   handler: async (ctx, args) => {
     const { user } = await requireCurrentUser(ctx);
     const rows = await ctx.db
@@ -240,11 +295,11 @@ export const listTransactions = query({
       .withIndex("by_userId", (q) => q.eq("userId", user._id))
       .order("desc")
       .take(200);
-    return rows.map((row: any) => {
-      const metadata = { ...(row.metadata || {}) };
-      delete metadata.accountNumberFull;
-      return { ...row, metadata };
-    });
+    return rows.map((row) => ({
+      _id: row._id, _creationTime: row._creationTime, userId: row.userId, type: row.type,
+      amount: row.amount, status: row.status, reference: row.reference, createdAt: row.createdAt,
+      metadata: customerWalletMetadata(row.metadata),
+    }));
   },
 });
 
@@ -282,11 +337,8 @@ function buildWalletHistoryRows(walletRows: any[], paymentRows: any[]) {
       amount: row.amount,
       reference: row.reference || null,
       createdAt: row.createdAt,
-      provider: linkedPayment?.provider || metadata.provider || null,
-      subtitle:
-        metadata.sourceLabel
-        || metadata.paymentMethod
-        || null,
+      provider: knownProvider(linkedPayment?.provider || metadata.provider),
+      subtitle: knownPaymentMethod(metadata.paymentMethod),
       support: {
         walletTransactionId: String(row._id),
         paymentTransactionId: linkedPayment ? String(linkedPayment._id) : metadata.transactionId || null,
@@ -295,11 +347,11 @@ function buildWalletHistoryRows(walletRows: any[], paymentRows: any[]) {
         callbackCount: linkedPayment?.callbackCount || 0,
         paymentStatus: linkedPayment?.status || null,
         paymentKind: linkedPayment?.kind || null,
-        paymentMethod: linkedPayment?.paymentMethod || metadata.paymentMethod || null,
-        lastError: linkedPayment?.lastError || null,
+        paymentMethod: knownPaymentMethod(linkedPayment?.paymentMethod || metadata.paymentMethod),
+        lastError: linkedPayment?.lastError ? "payment_sync_issue" : null,
         processedAt: linkedPayment?.processedAt || null,
-        checkoutPhoneMasked: linkedPayment?.providerPayload?.checkoutContext?.checkoutPhoneMasked || null,
-        phoneSource: linkedPayment?.providerPayload?.checkoutContext?.phoneSource || null,
+        checkoutPhoneMasked: safeMaskedNumber(linkedPayment?.providerPayload?.checkoutContext?.checkoutPhoneMasked),
+        phoneSource: knownPhoneSource(linkedPayment?.providerPayload?.checkoutContext?.phoneSource),
       },
     };
   });
@@ -315,8 +367,8 @@ function buildWalletHistoryRows(walletRows: any[], paymentRows: any[]) {
       amount: row.amount,
       reference: row.orderRefNum,
       createdAt: row.createdAt,
-      provider: row.provider,
-      subtitle: row.paymentMethod || null,
+      provider: knownProvider(row.provider),
+      subtitle: knownPaymentMethod(row.paymentMethod),
       support: {
         walletTransactionId: null,
         paymentTransactionId: String(row._id),
@@ -325,11 +377,11 @@ function buildWalletHistoryRows(walletRows: any[], paymentRows: any[]) {
         callbackCount: row.callbackCount || 0,
         paymentStatus: row.status,
         paymentKind: row.kind,
-        paymentMethod: row.paymentMethod || null,
-        lastError: row.lastError || null,
+        paymentMethod: knownPaymentMethod(row.paymentMethod),
+        lastError: row.lastError ? "payment_sync_issue" : null,
         processedAt: row.processedAt || null,
-        checkoutPhoneMasked: row.providerPayload?.checkoutContext?.checkoutPhoneMasked || null,
-        phoneSource: row.providerPayload?.checkoutContext?.phoneSource || null,
+        checkoutPhoneMasked: safeMaskedNumber(row.providerPayload?.checkoutContext?.checkoutPhoneMasked),
+        phoneSource: knownPhoneSource(row.providerPayload?.checkoutContext?.phoneSource),
       },
     }));
 
@@ -388,19 +440,25 @@ function matchesWalletHistoryFilters(row: any, filters?: any) {
 
 export const listHistory = query({
   args: { userId: v.id("users") },
+  returns: v.array(walletHistoryRowValidator),
   handler: async (ctx, args) => {
     const { user } = await requireCurrentUser(ctx);
     const [walletRows, paymentRows] = await Promise.all([
       ctx.db
         .query("walletTransactions")
         .withIndex("by_userId", (q) => q.eq("userId", user._id))
-        .collect(),
+        .order("desc")
+        .take(WALLET_HISTORY_SCAN_LIMIT + 1),
       ctx.db
         .query("paymentTransactions")
         .withIndex("by_userId", (q) => q.eq("userId", user._id))
-        .collect(),
+        .order("desc")
+        .take(WALLET_HISTORY_SCAN_LIMIT + 1),
     ]);
 
+    if (walletRows.length > WALLET_HISTORY_SCAN_LIMIT || paymentRows.length > WALLET_HISTORY_SCAN_LIMIT) {
+      throw new Error("Wallet history exceeds the legacy array limit. Use the paged history endpoint.");
+    }
     return buildWalletHistoryRows(walletRows, paymentRows);
   },
 });
@@ -417,6 +475,7 @@ export const listHistoryPage = query({
       amountRange: v.optional(v.string()),
     })),
   },
+  returns: v.object({ page: v.array(walletHistoryRowValidator), isDone: v.boolean(), continueCursor: nullableHistoryString, total: v.number(), truncated: v.boolean(), limitation: v.string() }),
   handler: async (ctx, args) => {
     const { user } = await requireCurrentUser(ctx);
     const limit = Math.max(1, Math.min(50, Math.floor(Number(args.limit || 20))));

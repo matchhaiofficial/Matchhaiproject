@@ -27,6 +27,59 @@ async function fixture() {
 }
 
 describe("customer payment projections", () => {
+  test("wallet transaction DTO omits arbitrary metadata and full banking details", async () => {
+    const { t, userId, actor } = await fixture();
+    await t.run((ctx) => ctx.db.insert("walletTransactions", {
+      userId, type: "withdrawal", amount: 10, status: "pending", reference: "synthetic-withdrawal", createdAt: 1,
+      metadata: { source: "zone_admin_withdrawal_request", bankName: "Synthetic Bank", accountNumberMasked: "****1234",
+        accountNumberFull: PRIVATE_MARKER, authToken: PRIVATE_MARKER, rawPayload: { private: PRIVATE_MARKER }, matchroomId: "synthetic-room" },
+    }));
+    const rows = await actor.query(api.wallet.listTransactions, { userId });
+    expect(rows[0]).toMatchObject({ amount: 10, metadata: { bankName: "Synthetic Bank", accountNumberMasked: "****1234" } });
+    expect(JSON.stringify(rows)).not.toContain(PRIVATE_MARKER);
+    expect(rows[0].metadata).not.toHaveProperty("authToken");
+    expect(rows[0].metadata).not.toHaveProperty("rawPayload");
+  });
+
+  test.each([true, false])("both wallet history endpoints omit raw context (linked wallet row: %s)", async (linked) => {
+    const { t, userId, paymentId, actor } = await fixture();
+    await t.run(async (ctx) => {
+      await ctx.db.patch(paymentId, { paymentMethod: PRIVATE_MARKER, providerPayload: { checkoutContext: { checkoutPhoneMasked: PRIVATE_MARKER, phoneSource: PRIVATE_MARKER } } });
+      if (linked) await ctx.db.insert("walletTransactions", {
+        userId, type: "deposit", amount: 100, status: "completed", reference: "easypaisa:synthetic-projection-order", createdAt: 1,
+        metadata: { provider: PRIVATE_MARKER, sourceLabel: PRIVATE_MARKER, paymentMethod: PRIVATE_MARKER },
+      });
+    });
+    const history = await actor.query(api.wallet.listHistory, { userId });
+    const page = await actor.query(api.wallet.listHistoryPage, { userId });
+    expect(JSON.stringify(history)).not.toContain(PRIVATE_MARKER);
+    expect(JSON.stringify(page)).not.toContain(PRIVATE_MARKER);
+    expect(history[0].support).toMatchObject({ orderRefNum: "synthetic-projection-order", lastError: "payment_sync_issue", checkoutPhoneMasked: null, phoneSource: null });
+  });
+
+  test("valid masked phone and checkout source remain available in history", async () => {
+    const { t, userId, paymentId, actor } = await fixture();
+    await t.run((ctx) => ctx.db.patch(paymentId, { paymentMethod: "MA", lastError: undefined,
+      providerPayload: { checkoutContext: { checkoutPhoneMasked: "92********12", phoneSource: "checkout_override" } },
+    }));
+    const history = await actor.query(api.wallet.listHistory, { userId });
+    expect(history[0].support).toMatchObject({ paymentMethod: "MA", checkoutPhoneMasked: "92********12", phoneSource: "checkout_override", lastError: null });
+  });
+
+  test("legacy array history refuses oversized history instead of silently returning a partial ledger", async () => {
+    const { t, userId, actor } = await fixture();
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 501; i++) await ctx.db.insert("walletTransactions", {
+        userId, type: "deposit", amount: 1, status: "completed", reference: `synthetic-history-${i}`, createdAt: i,
+      });
+    });
+    await expect(actor.query(api.wallet.listHistory, { userId })).rejects.toThrow(/page/i);
+    const page = await actor.query(api.wallet.listHistoryPage, { userId });
+    expect(page.truncated).toBe(true);
+    expect(page.page).toHaveLength(20);
+    expect(await t.run((ctx) => ctx.db.get(userId))).not.toHaveProperty("walletBalance");
+  });
+
   test("history returns only customer fields and preserves safe financial identity", async () => {
     const { actor, paymentId } = await fixture();
     const rows = await actor.query(api.easypaisa.listMyTransactions, {});

@@ -70,6 +70,8 @@ Keep this evidence local under DEC-015 (public repository). SF-02 reservation gu
 
 ## SF-08 — Raw or overly broad public projections
 
+Owner wallet follow-up after `fc42e02`: two leaks reproduced in expanded projection tests (arbitrary wallet metadata and raw history error/display context). Explicit runtime-validated transaction metadata/row allowlists replace spreading; both history endpoints use known provider/method/source values, validated masked numbers and fixed `payment_sync_issue` diagnostics. Eleven projection cases plus 20 withdrawal cases pass; TypeScript and 19 security Jest suites (97 passes / 17 existing TODOs) pass. Two obsolete source contracts first failed (old delete-only redaction and legacy collect) and were updated alongside behavioral coverage. Legacy array history refuses >500 rows per source instead of silently returning a partial ledger; current page endpoint retains its explicit truncation marker. Full historical pagination and admin/diagnostic surfaces remain pending; SF-08 is not closed.
+
 - **Priority:** P0 for tokens/payloads; P1 legacy cleanup. **State:** IN_PROGRESS (customer history/status locally verified; admin and neighboring surfaces pending). **Tasks:** PAY-003, PAY-016, PAY-018.
 - **Evidence:** `easypaisa.listMyTransactions:2350` returns full rows, including optional internal fields. `getCheckoutStatus:2363` is safer but returns provider description/reference. Legacy `admin.listEasypaisaTransactions:1323` remains privileged but broad. Owner authentication does not justify exposing internal tokens.
 - **Remediation:** explicit safe DTOs; redact raw payload/auth/access/instrument secrets; preserve useful customer/support references. Keep privileged diagnostic evidence access audited and minimized.

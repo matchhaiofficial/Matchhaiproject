@@ -131,12 +131,14 @@ describe("Convex usage-safety contracts", () => {
     expect(envExample).toContain("MATCHHAI_ENABLE_PUSH_DELIVERY=0");
   });
 
-  it("bounds merged current-client wallet history reads without disabling the legacy endpoint", () => {
+  it("bounds merged wallet history and refuses oversized legacy array results explicitly", () => {
     const wallet = read("convex/wallet.ts");
     expect(wallet).toContain("const WALLET_HISTORY_SCAN_LIMIT = 500");
     expect(wallet).toContain(".take(WALLET_HISTORY_SCAN_LIMIT + 1)");
     expect(wallet).toContain("truncated,");
-    expect(wallet).toMatch(/export const listHistory = query\([\s\S]*?\.collect\(\)/);
+    const legacyHistory = wallet.slice(wallet.indexOf("export const listHistory = query("), wallet.indexOf("export const listHistoryPage = query("));
+    expect(legacyHistory).not.toContain(".collect()");
+    expect(legacyHistory).toContain("Use the paged history endpoint.");
   });
 
   it("caps EasyPaisa's per-payment self-scheduled retry chain", () => {

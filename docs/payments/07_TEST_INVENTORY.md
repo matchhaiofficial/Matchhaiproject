@@ -6,6 +6,8 @@ The original documentation commit contains source-inspection evidence only. Actu
 
 ### Baseline execution started — 2026-11-26
 
+Owner wallet DTO slice after `fc42e02`: new projection cases initially 2 failed / 7 passed; expanded linked/unlinked history, masked-phone and oversized-ledger cases finish 11/11. Neighboring withdrawal 20/20, TypeScript pass, security Jest 19/19 suites / 97 passes / 17 existing TODOs. Earlier two source-string contract failures retained and corrected to assert current allowlist/bounded legacy behavior; execution checks verify data omission and valid display compatibility. Admin projections and complete historical pagination remain pending.
+
 Matchroom authority final verification: TypeScript passed with runtime seat result validators; focused Convex 4 files / 32 passes, adjacent security Jest 5 suites / 42 passes. Distinct source/caller self-review completed; independent tool-enabled review still unavailable. Broader domain acceptance remains open.
 
 Matchroom authority subset after `033865e`: initial fixture omitted `playsCs2`; corrected before valid baseline (4 failed / 1 wallet control passed). Final expanded `matchroomFundingBoundary` 8/8 passes; adjacent recovery 2/2 passes with explicit successful-user KYC. Covers forbidden public source labels, exact wallet create, unsupported internal creation, stored context authority, valid funded seat once, missing deposit, mismatched amount and current KYC rejection preserving credited wallet. Provider authenticity and full BOOK/SEC-009 receipt architecture remain pending; no connected provider operation.

@@ -13,6 +13,12 @@
 
 ## Update discipline
 
+## 2026-11-26 — Owner wallet data projections (PAY-005 / PAY-018 / PAY-019)
+
+- Matchroom authority committed locally as `fc42e02`. Reproduced two wallet DTO leaks; added explicit metadata/row return allowlists, safe display enums/masks and fixed error code diagnostics. Retained financial/support identity and native masked-phone display.
+- Bounded legacy array history refuses oversized results; current paged truncation remains explicit and full historical pagination is pending. No wallet write behavior changed.
+- TypeScript passed; 31 focused Convex cases and 97 security Jest cases passed (17 existing TODOs). Preserved two initial stale source-contract failures; updated contracts with behavioral acceptance. Admin projections remain open; no connected operations or push.
+
 ## 2026-11-26 — Matchroom payment authority (PAY-005 / PAY-010 / PAY-011)
 
 - Final checks passed: TypeScript, focused Convex 32 cases and adjacent security Jest 42 cases. Distinct self-review traced public/internal authority and legacy recovery callers; no provider authenticity or full migration closure claimed.

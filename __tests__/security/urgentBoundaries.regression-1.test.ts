@@ -303,7 +303,7 @@ describe("urgent server-authority regressions", () => {
     expect(gate).toContain('process.env.MATCHHAI_ENV || ""');
     expect(gate).toContain("isExplicitDevelopment &&");
     expect(users).toContain("isPhoneOtpBypassEnabled()");
-    expect(wallet).toContain("delete metadata.accountNumberFull");
+    expect(wallet).toContain("metadata: customerWalletMetadata(row.metadata)");
     expect(wallet).toContain(".take(200)");
     expect(withdrawals).toContain("process.env.WITHDRAWAL_REQUEST_EMAIL");
     expect(withdrawals).not.toContain('const WITHDRAWAL_REQUEST_EMAIL = "admin@matchhai.com"');
