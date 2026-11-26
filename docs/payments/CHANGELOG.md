@@ -13,6 +13,14 @@
 
 ## Update discipline
 
+## 2026-11-26 — Legacy provider evidence refusal boundary (PAY-008 / PAY-018)
+
+- Final checks: TypeScript passed; full Convex 17 files / 135 passes; security Jest 97 passes / 17 existing TODOs. Earlier concurrent first-admin timeout retained (134 passes / one timeout); separate full run passes without timeout changes. Distinct caller/provenance/identity self-review completed.
+
+- Admin diagnostics committed locally at `135acb6`. Reproduced 12 unsafe credit cases and two later receipt reuse/identity failures. New direct successful-inquiry fact gate blocks missing/mismatched facts, expected/request/callback substitutions and non-inquiry status hints.
+- Removed finalize/IPN expected amount/reference injection; added conservative provider/reference collision index and preserves applied receipt identity. Unknown live response contracts remain pending/review under DEC-018; no PayFast/provider contract inferred or historical verification fabricated.
+- Twenty expanded verification cases and 97 security Jest cases pass (17 existing TODOs); adjacent recovery/walk-in controls pass with complete synthetic response evidence. Full final checks pending. No provider operation, connected configuration/deployment or push.
+
 ## 2026-11-26 — Admin payment diagnostic projections (PAY-005 / PAY-018)
 
 - Owner wallet projection committed locally at `1b69cee`. Added installed auth-component test harness; corrected page-export fixture typo before valid five-failure / three-control reproduction.

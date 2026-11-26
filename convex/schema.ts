@@ -594,6 +594,7 @@ export default defineSchema({
     .index("by_createdAt", ["createdAt"])
     .index("by_status_and_createdAt", ["status", "createdAt"])
     .index("by_provider_and_createdAt", ["provider", "createdAt"])
+    .index("by_provider_and_providerReference", ["provider", "providerReference"])
     .index("by_provider_and_status_and_createdAt", ["provider", "status", "createdAt"])
     .index("by_provider_and_status_and_nextReconcileAt", ["provider", "status", "nextReconcileAt"])
     .index("by_provider_and_kind_and_createdAt", ["provider", "kind", "createdAt"]),

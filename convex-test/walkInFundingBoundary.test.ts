@@ -4,6 +4,7 @@ import { api, internal } from "../convex/_generated/api";
 import { getKarachiDateString } from "../convex/karachiDateTime";
 import schema from "../convex/schema";
 import { modules } from "../convex/test.setup";
+import { syntheticLegacyInquiryEvidence } from "../__tests__/fixtures/legacyInquiry";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -101,7 +102,8 @@ describe("walk-in funding authority", () => {
     const update = {
       orderRefNum: "synthetic-walkin-order", source: "inquiry" as const,
       snapshot: { responseCode: "0000", responseDesc: "SUCCESS", transactionStatus: "SUCCESS",
-        transactionId: "synthetic-provider-receipt", orderRefNumber: "synthetic-walkin-order", amount: 100 },
+        transactionId: "synthetic-provider-receipt", orderRefNumber: "synthetic-walkin-order", amount: 100,
+        rawPayload: syntheticLegacyInquiryEvidence("synthetic-walkin-order", 100, "synthetic-provider-receipt") },
     };
     await t.mutation(internal.easypaisa.applyProviderUpdate, update);
     const first = await state();

@@ -13,6 +13,7 @@ import {
 } from "./_generated/server";
 import { requireCurrentUser, requireSelf, requireSuperAdmin } from "./authz";
 import { safeProviderStatus, safePaymentMethod, safePaymentError, safeProviderDescription } from "./paymentDiagnosticProjection";
+import { readLegacyInquiryFinancialFacts } from "./easypaisaEvidence";
 import { EasypaisaTransactionType } from "./easypaisaRest";
 import { KYC_VERIFICATION_REQUIRED_MESSAGE, assertKycAccessAllowed } from "./kycGate";
 import { listSuperAdminNotificationRecipients } from "./superAdminAccess";
@@ -2535,6 +2536,10 @@ export const applyProviderUpdate = internalMutation({
     source: v.union(v.literal("initiate"), v.literal("ipn"), v.literal("inquiry"), v.literal("hosted_finalize")),
     snapshot: v.any(),
   },
+  returns: v.object({ appReturnUrl: v.string(), orderRefNum: v.string(), ok: v.boolean(), shouldRetry: v.boolean(),
+    status: v.union(v.literal("created"), v.literal("redirected"), v.literal("token_received"), v.literal("pending"), v.literal("paid"), v.literal("failed"), v.literal("expired"), v.literal("cancelled")),
+    message: v.optional(v.string()), teamChallengeHoldStatus: v.optional(v.union(v.literal("held"), v.literal("wallet_credit_only"))),
+  }),
   handler: async (ctx, args): Promise<FinalizeResult> => {
     const row = await ctx.db
       .query("paymentTransactions")
@@ -2551,9 +2556,40 @@ export const applyProviderUpdate = internalMutation({
     const keepInvalidOrderInquiryPending =
       isInvalidOrderInquiryFailure(args.source, snapshot, normalized) && Number(row.expiresAt || 0) > now;
     const keepInquiryPending = keepMaNoResponsePending || keepInvalidOrderInquiryPending;
-    const providerReference = getProviderReference(snapshot, row.orderRefNum);
-    const providerOrderRef = getProviderOrderRef(snapshot);
-    const providerAmount = getProviderAmount(snapshot);
+    const financialFacts = readLegacyInquiryFinancialFacts(args.source, snapshot.rawPayload);
+    const providerReference = financialFacts?.receiptId || getProviderReference(snapshot, row.orderRefNum);
+    const providerOrderRef = financialFacts?.orderRef || getProviderOrderRef(snapshot);
+    const providerAmount = financialFacts?.amount ?? getProviderAmount(snapshot);
+    if (normalized.resolvedStatus === "paid" && (!financialFacts
+      || financialFacts.orderRef !== row.orderRefNum || financialFacts.currency !== "PKR" || row.currency !== "PKR"
+      || financialFacts.amount !== row.amount)) {
+      await patchPaymentTransactionWithNextReconcileAt(ctx, row, {
+        lastError: "provider_financial_evidence_unverified",
+        providerPayload: { ...(row.providerPayload || {}), verificationReview: {
+          reason: "provider_financial_evidence_unverified", source: args.source, detectedAt: now,
+        } }, updatedAt: now,
+      });
+      return { appReturnUrl: row.appReturnUrl, orderRefNum: row.orderRefNum, ok: false, shouldRetry: false,
+        status: row.status as PaymentStatus, message: "Provider financial evidence is incomplete or inconsistent; reconciliation review required." };
+    }
+    if (normalized.resolvedStatus === "paid" && financialFacts) {
+      // Conservative legacy collision quarantine. Official receipt uniqueness
+      // across merchant/environment scopes remains a separate contract gate.
+      const sameReceipt = await ctx.db.query("paymentTransactions")
+        .withIndex("by_provider_and_providerReference", (q) => q.eq("provider", row.provider).eq("providerReference", financialFacts.receiptId)).take(2);
+      const changedAppliedReceipt = (row.processedAt || row.status === "paid") && row.providerReference
+        && row.providerReference !== financialFacts.receiptId;
+      if (changedAppliedReceipt || sameReceipt.some((candidate) => candidate._id !== row._id)) {
+        await patchPaymentTransactionWithNextReconcileAt(ctx, row, {
+          lastError: "provider_receipt_identity_conflict",
+          providerPayload: { ...(row.providerPayload || {}), verificationReview: {
+            reason: "provider_receipt_identity_conflict", source: args.source, detectedAt: now,
+          } }, updatedAt: now,
+        });
+        return { appReturnUrl: row.appReturnUrl, orderRefNum: row.orderRefNum, ok: false, shouldRetry: false,
+          status: row.status as PaymentStatus, message: "Provider receipt identity requires reconciliation review." };
+      }
+    }
     logGatewayDebug("provider.update", {
       transactionId: String(row._id),
       orderRefNum: row.orderRefNum,
@@ -3464,8 +3500,6 @@ export const easypaisaFinalizeHandler = httpAction(async (ctx, request) => {
       orderRefNum: session.transaction.orderRefNum,
       source: "inquiry",
       snapshot: {
-        orderRefNumber: session.transaction.orderRefNum,
-        amount: session.transaction.amount,
         responseCode: inquiryBody?.responseCode || inquiryBody?.errorCode || null,
         responseDesc: inquiryBody?.responseDesc || inquiryBody?.errorReason || null,
         transactionStatus: inquiryBody?.transactionStatus || inquiryBody?.status || null,
@@ -3638,8 +3672,6 @@ export const easypaisaIpnHandler = httpAction(async (ctx, request) => {
       orderRefNum: row.orderRefNum,
       source: "inquiry",
       snapshot: {
-        orderRefNumber: row.orderRefNum,
-        amount: row.amount,
         responseCode: inquiryBody?.responseCode || inquiryBody?.errorCode || null,
         responseDesc: inquiryBody?.responseDesc || inquiryBody?.errorReason || null,
         transactionStatus: inquiryBody?.transactionStatus || inquiryBody?.status || null,

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "../convex/test.setup";
+import { syntheticLegacyInquiryEvidence } from "../__tests__/fixtures/legacyInquiry";
 
 const NOW = Date.parse("2026-09-19T12:00:00.000Z");
 
@@ -156,19 +157,7 @@ describe("Easypaisa stale retry behavior", () => {
         orderRefNumber: "MHW-OLD-ATTEMPT",
         amount: 15,
         paymentMode: "MA",
-        rawPayload: {
-          rest: {
-            inquiry: {
-              response: {
-                responseCode: "0000",
-                responseDesc: "SUCCESS",
-                transactionStatus: "SUCCESS",
-                transactionId: "provider-old-success",
-                paymentMode: "MA",
-              },
-            },
-          },
-        },
+        rawPayload: syntheticLegacyInquiryEvidence("MHW-OLD-ATTEMPT", 15, "provider-old-success"),
       },
     });
 
@@ -207,6 +196,7 @@ describe("Easypaisa stale retry behavior", () => {
         orderRefNumber: "MHW-NEW-ATTEMPT",
         amount: 15,
         paymentMode: "MA",
+        rawPayload: syntheticLegacyInquiryEvidence("MHW-NEW-ATTEMPT", 15, "provider-new-success"),
       },
     });
     expect(secondResult.ok).toBe(true);
@@ -236,6 +226,7 @@ describe("Easypaisa stale retry behavior", () => {
         orderRefNumber: "MHW-NEW-ATTEMPT",
         amount: 15,
         paymentMode: "MA",
+        rawPayload: syntheticLegacyInquiryEvidence("MHW-NEW-ATTEMPT", 15, "provider-new-success"),
       },
     });
     expect(repeated.ok).toBe(true);

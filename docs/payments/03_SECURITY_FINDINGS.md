@@ -39,7 +39,8 @@ Keep this evidence local under DEC-015 (public repository). SF-02 reservation gu
 
 ## SF-04 — Expected financial fields substituted for provider evidence
 
-- **Priority:** P0 verification. **State:** NOT_STARTED. **Tasks:** PAY-008, PAY-018.
+- **Priority:** P0 verification. **State:** IN_PROGRESS (local expected-value substitution blocked; actual provider contracts pending). **Tasks:** PAY-008, PAY-018.
+- **Implementation evidence:** after `135acb6`, local regression reproduced 12 failures / 1 valid control. New legacy boundary reads only direct facts in successful server inquiry response: final status, exact amount, PKR, order reference and independent transaction identity. Expected snapshot/request/callback fields cannot fill gaps; finalize/IPN expected amount/reference assignments removed. Initiate/callback status hints cannot alone credit. Missing/inconsistent facts record review without credit, paid-state fabrication or rewriting existing financial history. Synthetic complete evidence preserves late payment/replay. Response/merchant/environment/official field guarantees remain unconfirmed; unknown shapes stay unresolved under DEC-018.
 - **Evidence:** Easypaisa finalize `convex/easypaisa.ts:3437–3438` and IPN `3611–3612` populate snapshot order/amount from local session/row. `getProviderAmount:947` prioritizes explicit snapshot amount. `applyProviderUpdate:2549–2551` compares only supplied values.
 - **Existing defense:** both handlers inquire server-to-server rather than accepting inbound success. This is valuable and must remain.
 - **Risk:** assigning expected values cannot independently verify the provider's amount/reference; equality can be tautological. New PayFast implementation must not reproduce it.
@@ -48,7 +49,8 @@ Keep this evidence local under DEC-015 (public repository). SF-02 reservation gu
 
 ## SF-05 — Missing fields, currency and provider receipt uniqueness
 
-- **Priority:** P0. **State:** NOT_STARTED. **Tasks:** PAY-004, PAY-008, PAY-018.
+- **Priority:** P0. **State:** IN_PROGRESS (local complete-fact/reuse boundary hardened; official receipt scope pending). **Tasks:** PAY-004, PAY-008, PAY-018.
+- **Implementation evidence:** two additional cases reproduced receipt reuse across orders and overwrite of a paid receipt identity. An additive provider/reference index now conservatively quarantines collisions and changing applied identities atomically; 20 expanded verification cases pass, including concurrent cross-owner claims and unchanged historical paid balance/state on missing later evidence. This is conservative legacy duplicate prevention, not proof of provider uniqueness across merchant/environment scopes. Official scoped receipt model and immutable merchant configuration remain M02/M04 gates; no fake historical receipt/backfill.
 - **Evidence:** `convex/easypaisa.ts:905–954` recursive amount/reference extraction and tolerance; `applyProviderUpdate:2549` rejects mismatches only when fields exist. That enforcement block does not require authenticated currency or globally unique provider receipt identity. Historical fallback may use local order reference.
 - **Remediation:** explicit versioned parsers; require merchant/environment/Basket ID/receipt ID/amount/currency/final status; unique receipt application scoped to actual provider uniqueness contract. Preserve historical unknowns, never backfill fake verification.
 - **Acceptance:** unsigned amount/currency/identity cannot become verified; receipt reuse across attempts fails; distinct genuine payments remain separate liabilities. Tests VER-001–009, FIN-006.

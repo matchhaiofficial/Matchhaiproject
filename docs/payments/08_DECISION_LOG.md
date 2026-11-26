@@ -59,6 +59,10 @@ Historical audit documents contain previous test/deploy claims; preserve them as
 
 ## Change control
 
+### DEC-018 — Missing provider facts cannot be replaced with expected values (2026-11-26)
+
+Enforces founder no-fabricated-financial-evidence requirements (SF-04/05, PAY-008/PAY-018). The local legacy transport may credit only with complete matching direct facts from a successful server inquiry response; request/snapshot/inbound hints cannot fill gaps. This is a conservative refusal boundary, not an assertion that any live provider response has these fields or a new official API/receipt contract. Missing/unknown response shapes and possible cross-merchant/environment receipt collisions require review; exact official contracts remain unresolved release gates. Existing paid history/balances stay intact; no fake backfill. A provider/reference index conservatively quarantines reuse and changing applied receipt identity; actual provider uniqueness scope must be modeled separately in the new receipt architecture. Actual response compatibility and entitlement evidence are required before deployment. No settlement, fee, refund entitlement, payout or clearing rule changes.
+
 ### DEC-017 — Refund credits require original ledger evidence (2026-11-26)
 
 Implements existing original-operation and no-fabricated-funds requirements (SF-06, PAY-005/PAY-014/PAY-018). A room paid marker or legacy `allowFallback` flag cannot substitute for a completed owned payment. Preserve old evidence via additive nested metadata indexes; never rewrite historical amounts/identity or fabricate a receipt. Missing/ambiguous history fails closed for financial review. Actual historical exception resolution needs separately evidenced operational recovery; no refund policy, entitlement, timing, fee, payout or gateway capability is inferred or changed. Pending refund history also requires review instead of spending a potentially reserved remainder. Legacy repair arguments remain accepted for API compatibility but cannot bypass evidence checks.
