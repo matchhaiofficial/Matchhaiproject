@@ -1770,6 +1770,7 @@ export default defineSchema({
     .index("by_status_and_expiresAt", ["status", "expiresAt"])
     .index("by_toUid_and_status", ["toUid", "status"])
     .index("by_toUid_and_type", ["toUid", "type"])
+    .index("by_toUid_and_data_intentId_and_type_and_status", ["toUid", "data.intentId", "type", "status"])
     .index("by_toUid_isRead_createdAt", ["toUid", "isRead", "createdAt"])
     .index("by_toUid_status_createdAt", ["toUid", "status", "createdAt"])
     .index("by_fromUid", ["fromUid"])

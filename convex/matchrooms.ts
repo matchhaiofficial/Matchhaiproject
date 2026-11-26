@@ -6443,6 +6443,21 @@ async function requireLegacyFundingEvidence(
   return payment;
 }
 
+async function acceptSeatPaymentNotifications(
+  ctx: MutationCtx, userId: Id<"users">, intentId: Id<"bookingIntents">, now: number,
+) {
+  for (const type of ["match_seat_invitation", "match.payment_required"]) {
+    const notifications = await ctx.db.query("notifications")
+      .withIndex("by_toUid_and_data_intentId_and_type_and_status", (q) => q.eq("toUid", userId)
+        .eq("data.intentId", String(intentId)).eq("type", type).eq("status", "pending"))
+      .take(513);
+    if (notifications.length > 512) throw new Error("Seat payment notification history requires review.");
+    for (const notification of notifications) {
+      await ctx.db.patch(notification._id, { status: "accepted", updatedAt: now });
+    }
+  }
+}
+
 async function confirmMatchroomSeatIntentForUser(
   ctx: any,
   args: {
@@ -6622,23 +6637,7 @@ async function confirmMatchroomSeatIntentForUser(
     }
     await closePendingJoinRequestsForJoinedUser(ctx, intent.matchroomId, payerUid, now);
 
-    const relatedPaymentNotifications = await ctx.db
-      .query("notifications")
-      .withIndex("by_toUid", (q: any) => q.eq("toUid", payer._id))
-      .collect();
-    for (const notification of relatedPaymentNotifications) {
-      const data = notification.data as any;
-      if (
-        ["match_seat_invitation", "match.payment_required"].includes(String(notification.type || ""))
-        && notification.status === "pending"
-        && String(data?.intentId || "") === String(args.intentId)
-      ) {
-        await ctx.db.patch(notification._id, {
-          status: "accepted",
-          updatedAt: now,
-        });
-      }
-    }
+    await acceptSeatPaymentNotifications(ctx, payer._id, args.intentId, now);
 
     await addUserToMatchroomChatroom(ctx, intent.matchroomId, payerUid, now);
 

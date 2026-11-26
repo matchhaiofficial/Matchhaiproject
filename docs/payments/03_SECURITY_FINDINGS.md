@@ -110,6 +110,8 @@ Local follow-up after `3ecb793`: public refresh lacked authenticated ownership (
 
 ## SF-11 — Growing reads and incomplete pagination
 
+2026-11-27 partial local hardening: seat payment cleanup now uses an exact payer/intent/type/pending index with a 512-per-type bound, explicit overflow review and atomic rollback. It no longer reads all payer notifications for that cleanup. Six-case final run pending after five focused passes; TypeScript/security pass. Existing room join-request scan, bulk challenge repair, other history paths and actual deployment byte/billing evidence remain open. At most 1,024 notifications can be accepted by the two cleanup queries; this is a document-count bound, not a total transaction-cost guarantee. No deployed index change performed.
+
 - **Priority:** P0 where financial completion can fail; P1 reporting. **State:** NOT_STARTED. **Tasks:** PAY-019, PAY-016.
 - **Evidence:** `admin.ts:854–856` growing financial collections; `zoneWallet.ts:192` lifetime ledger collect; `matchrooms.ts:6541` user notification collect during confirmation; legacy challenge refund `teamChallenges.ts:383`; wallet page `300` merges fixed recent windows; admin page `1715` rescans offset windows capped at 1000 and filters Easypaisa.
 - **Remediation:** appropriate indexed cursor traversal/bounded joins/aggregates. Maintain exact financial totals and full traversable history; truncation is not correctness. Existing conflict helpers are bounded too; do not interpret a truncated set as proof of no reservation conflict.

@@ -4,6 +4,12 @@ The original documentation commit contains source-inspection evidence only. Actu
 
 ## Status and execution rules
 
+### Seat notification read boundary — 2026-11-27
+
+Final six-case suite passes in full Convex 23 files / 282 cases; TypeScript and security Jest 97 passes / 17 existing TODOs pass. Second-type overflow explicitly proves first-type, hold/roster/intent and schedule rollback. Current source writers supply string Convex IDs (`intentId` or `String(intentId)`); deployed historical shape inventory is still pending.
+
+`convex-test/seatNotificationBoundary.test.ts`: two pre-change local bound-assertion failures / two controls; after indexed bounded cleanup all five expanded focused cases passed, plus 38 adjacent funding cases. Controls preserve foreign payer, unrelated intent/type, terminal records, actual one hold/retry, 600 unrelated notifications and complete 512-row matching batch. A sixth second-type overflow case was added from excerpt review; snapshots include financial schedules to verify atomic rollback, final full Convex pending. TypeScript and security Jest 97 passes / 17 existing TODOs pass. These are local behavioral bounds, not measured deployed read/byte/billing acceptance; separate room notification scan remains open. Canonical current writers use Convex string IDs; malformed historical coercions are not silently canonicalized.
+
 ### Withdrawal decision execution — 2026-11-27
 
 Final verification supersedes pending results below: all 33 decision cases pass within full Convex 22 files / 276 passes; final TypeScript passes; full Jest 82 suites / 435 passes / 43 existing TODOs. No tests or timeouts were disabled/increased. Existing bank-proof and historical deployed-data acceptance remains pending.

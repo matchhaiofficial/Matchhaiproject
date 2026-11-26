@@ -13,6 +13,13 @@
 
 ## Update discipline
 
+## 2026-11-27 — Seat payment notification read boundary (PAY-005 / PAY-018 / PAY-019)
+
+- Final TypeScript, full Convex 23 files / 282 tests and security Jest 97 passes / 17 existing TODOs pass. Includes six notification tests and second-type/schedule rollback. Next: IPN URL network bounds, with amplification/authenticity gates retained separately.
+
+- Administrative withdrawal decisions committed locally as `8363115`. Seat payment notification cleanup now uses an additive exact owner/intent/type/status index and explicit bounded review, preserving atomic financial rollback.
+- Two pre-change bound assertions failed, then five focused and 38 adjacent cases passed; a sixth rollback control added after excerpt-only review. TypeScript/security Jest 97 passes / 17 existing TODOs pass; full Convex running. Actual deployed read/billing/index compatibility and other growing scans remain open. No provider or connected operation, public push or full-migration completion claim.
+
 ## 2026-11-27 — Administrative withdrawal reservation decisions (PAY-005 / PAY-015 / PAY-018)
 
 - Final local checks pass: TypeScript, Convex 22 files / 276 tests (33 decision cases), full Jest 82 suites / 435 passes / 43 existing TODOs. Security Jest 97 passes / 17 existing TODOs. No restricted operation or public push.

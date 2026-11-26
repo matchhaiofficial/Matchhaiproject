@@ -4,6 +4,8 @@ Milestone 08 establishes readiness and final legacy retirement; **Milestone 09 r
 
 ## Production release blockers
 
+Seat payment notification cleanup adds `notifications.by_toUid_and_data_intentId_and_type_and_status`. Historical writer IDs and index behavior require compatible deployment verification before enabling this code; no connected schema push was run. Preserve expanded index/schema on rollback; actual total read bytes/billing and separate room join-request scan remain unresolved SF-11 gates.
+
 Administrative withdrawal compatibility (DEC-024): verify actual historical writers and deployed pending rows before rollout. Existing source interprets missing `fundsReservedAt` as unreserved; local compatibility preserves this behavior but cannot prove an unknown historical writer never deducted funds. Contradictory reservation timestamp/status, malformed money/currency and orphan owners stop for review. Do not backfill a reservation marker from assumptions or treat internal approval/completion as bank-transfer confirmation. No connected inventory or backfill has been run.
 
 1. Written merchant operational approval and explicit direct-method entitlements, not commercial disclosure alone.

@@ -59,6 +59,10 @@ Historical audit documents contain previous test/deploy claims; preserve them as
 
 ## Change control
 
+### DEC-025 — Bound seat payment notification cleanup by exact identity (2026-11-27)
+
+Use canonical string intent identity, owner, one of the two existing payment notification types and pending status as indexed predicates. A local safety bound of 512 per type refuses excess history for review without silently dropping completion work; rollback includes finance and schedules. This is a resource guard, not payment/provider timing or commercial policy. Current server writers store string Convex IDs; malformed historical coercible arrays are not new identity authority. Historical schema/index compatibility and actual read-byte/billing measurements remain release gates. Separate room join-request cleanup still requires bounded work; do not claim complete SF-11 resolution or M01 completion.
+
 ### DEC-024 — Validate administrative reservation decisions without inventing bank evidence (2026-11-27)
 
 Use the same checked PKR cents arithmetic as wallet operations. Pending reservation release/capture must have a positive safe timestamp when present and no contradictory resolution status; preserve absent optional status for the existing writer. Reject malformed or orphan history for financial review before any financial/status/notification change. Existing finalized decisions remain no-op financial retries. Preserve legacy absent-marker behavior (unreserved approval debits, rejection never credits) for compatibility; confirm actual historical writers and deployed records before rollout, because absence alone cannot establish whether an unknown historical debit occurred. No fabricated reservation backfill, payout proof, eligibility, timing, fee or commercial-policy change. This is internal ledger correctness, not actual bank payout verification (SF-12 remains open).
