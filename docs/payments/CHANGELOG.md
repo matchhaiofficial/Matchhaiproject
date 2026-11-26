@@ -13,6 +13,14 @@
 
 ## Update discipline
 
+## 2026-11-27 — Administrative withdrawal reservation decisions (PAY-005 / PAY-015 / PAY-018)
+
+- Final local checks pass: TypeScript, Convex 22 files / 276 tests (33 decision cases), full Jest 82 suites / 435 passes / 43 existing TODOs. Security Jest 97 passes / 17 existing TODOs. No restricted operation or public push.
+
+- Team original-payment refunds committed locally as `64bb6b9` after TypeScript, full Convex 21 files / 243 passes and security Jest 97 passes / 17 existing TODOs.
+- Reproduced 15 independent decision failures / 3 controls, then corrected with shared unchanged wallet cents arithmetic and pending reservation evidence checks. Expanded 27 decision cases pass; six compatibility controls and final broad checks pending. No bank transfer, provider operation, connected configuration, deployment or push.
+- Excerpt-only independent review identified historical absent-marker semantics as a compatibility gate; retained existing behavior and documented actual writer/data inventory requirement. Next independent work: bounded notification reads during financial confirmation.
+
 ## 2026-11-26 — Team original-payment refund caller (PAY-005 / PAY-014 / PAY-018)
 
 - Inquiry slice committed locally as `0cc0d6d`. Team rejection/repair now uses exact original purchase evidence and the shared refund primitive; removed direct balance minting and historical ceiling. Indexed source history explicitly refuses overflow; unbounded bulk challenge scan remains open.

@@ -4,6 +4,8 @@ Milestone 08 establishes readiness and final legacy retirement; **Milestone 09 r
 
 ## Production release blockers
 
+Administrative withdrawal compatibility (DEC-024): verify actual historical writers and deployed pending rows before rollout. Existing source interprets missing `fundsReservedAt` as unreserved; local compatibility preserves this behavior but cannot prove an unknown historical writer never deducted funds. Contradictory reservation timestamp/status, malformed money/currency and orphan owners stop for review. Do not backfill a reservation marker from assumptions or treat internal approval/completion as bank-transfer confirmation. No connected inventory or backfill has been run.
+
 1. Written merchant operational approval and explicit direct-method entitlements, not commercial disclosure alone.
 2. Complete official versioned contract, approved endpoints/auth/signing and authoritative financial verification.
 3. P0 security findings fixed and behaviorally verified; no unresolved financial integrity regressions.

@@ -1,0 +1,15 @@
+// Pure monetary checks shared by wallet operations and reservation decisions.
+export function checkedMinorUnits(amount: number, allowZero = false): number {
+  const minor = Math.round(amount * 100);
+  if (!Number.isFinite(amount) || !Number.isSafeInteger(minor)
+    || amount !== minor / 100 || (allowZero ? amount < 0 : amount <= 0)) {
+    throw new Error("Wallet amount must be finite, within safe range and use at most two decimal places.");
+  }
+  return minor;
+}
+
+export function walletSum(balance: number, delta: number): number {
+  const result = checkedMinorUnits(balance, true) + Math.round(delta * 100);
+  if (!Number.isSafeInteger(result) || result < 0) throw new Error("Invalid resulting wallet balance.");
+  return result / 100;
+}

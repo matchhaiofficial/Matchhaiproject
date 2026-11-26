@@ -4,6 +4,12 @@ The original documentation commit contains source-inspection evidence only. Actu
 
 ## Status and execution rules
 
+### Withdrawal decision execution — 2026-11-27
+
+Final verification supersedes pending results below: all 33 decision cases pass within full Convex 22 files / 276 passes; final TypeScript passes; full Jest 82 suites / 435 passes / 43 existing TODOs. No tests or timeouts were disabled/increased. Existing bank-proof and historical deployed-data acceptance remains pending.
+
+`convex-test/withdrawalDecisionBoundary.test.ts`: initial coarse four-case run had three failures / one control; expanded independent anomaly cases reproduced 15 failures / 3 controls. Corrected decimal addition, invalid amount/currency/balance acceptance and contradictory pending reservation evidence. Expanded 27 cases pass, including concurrent opposite decisions, approval once/retry, legacy unreserved behavior, malformed timestamp, safe-result overflow and actual invalid admin session. Six historical currency, orphan and timestamp/status contradiction controls added; final TypeScript/full Convex pending. Adjacent wallet/reservation run: 55 passes before expansion. Security Jest: 19 suites / 97 passes / 17 existing TODOs. Reviewer assessed supplied excerpts only and could not inspect files or run tests; historical missing-marker semantics remain an explicit inventory gate, not assumed real-world evidence.
+
 ### Baseline execution started — 2026-11-26
 
 Team original-payment refunds: `convex-test/teamRefundBoundary.test.ts` 12/12 passes. Initial reproduction: seven failures / one valid control; later exact cumulative cents summary failed once and was corrected using integer minor units. Cases cover paid marker without source, amount conflict, ambiguous original, partial prior refund, foreign retry, unlinked time/reference fallback, exact historical cents, valid once/retry, historical completed retry and side-B/incomplete controls. TypeScript initially reported two fixture literal-widening errors; corrected without production casts, rerun passes. Security Jest 19 suites / 97 passes / 17 existing TODOs. Final full Convex 21 files / 243 passes. Reviewer assessed supplied excerpts only (no filesystem/test access); requested side-B/incomplete controls were added. Unbounded bulk challenge repair and operational historical exception recovery remain pending.

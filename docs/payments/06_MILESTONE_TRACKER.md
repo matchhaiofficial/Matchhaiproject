@@ -4,6 +4,12 @@ Original planning snapshot: November 26, 2026, documentation-only commit `db036d
 
 ## Rules, effort and evidence
 
+### Execution checkpoint — 2026-11-27 (Asia/Karachi)
+
+Withdrawal decision slice final local verification: TypeScript passes; full Convex 22 files / 276 cases; full Jest 82 suites / 435 passes / 43 existing TODOs; security Jest 97 passes / 17 existing TODOs. All 33 decision cases included. No further failures remain in this slice; M01/domain read bounds and provider-independent architecture remain open. Historical writer inventory and actual bank evidence are unchanged release gates.
+
+Team refund slice committed locally as `64bb6b9`. Administrative withdrawal decisions (PAY-005/PAY-015/PAY-018) reproduced 15 failures / 3 controls before correction. Both decisions now check exact safe positive PKR amount, valid available balance and compatible reservation timestamp/status; rejection returns actual cents once, unreserved approval subtracts exact cents, reserved approval does not debit again. Shared wallet arithmetic extracted unchanged to `convex/walletMoney.ts`. Initial expanded 27 decision cases pass; six historical currency/orphan/contradictory-marker controls added, final broad verification pending. Security Jest 97 passes / 17 existing TODOs. Existing unmarked legacy semantics are retained, not proof that all historical records were never deducted; historical writer/deployed data inventory remains a release gate. Approval still records the existing internal withdrawal decision, not bank-transfer evidence. Next: bounded notification reads in financial confirmation. No connected operation or push.
+
 ### Execution checkpoint — 2026-11-26 (Asia/Karachi)
 
 Legacy team refund slice (PAY-005/PAY-014/PAY-018): 12 focused behavioral cases, TypeScript and security Jest 97 passes / 17 existing TODOs pass; full Convex 21 files / 243 passes. Seven original refund failures and one later cents-summary failure were reproduced and corrected. Exact owned completed original payment is mandatory; shared refund primitive enforces currency, precision, remainder and immutable retry identity. Missing/ambiguous/partially refunded history requires financial review. Bulk rejected-challenge repair still has an unbounded challenge scan (SF-11 open). Inquiry work committed locally as `0cc0d6d`. Follow-up tracing found the broadcast refund helper has no callers; do not describe it as an active refund exploit. Next active boundary: administrative withdrawal reservation release. No push, deployment or provider operation.

@@ -5,6 +5,7 @@ import { Doc, Id } from "./_generated/dataModel";
 import { notifySuperAdminsWithdrawalReviewNeeded, notifyZoneAdminWithdrawalRequested } from "./withdrawalNotifications";
 import { requireCurrentUser, requireSelf } from "./authz";
 import { assertKycFullyVerified, KYC_VERIFICATION_REQUIRED_FOR_WITHDRAWAL } from "./kycGate";
+import { checkedMinorUnits, walletSum } from "./walletMoney";
 
 const WALLET_HISTORY_SCAN_LIMIT = 500;
 
@@ -28,21 +29,6 @@ function validateWalletBalances(user: Doc<"users">) {
   checkedMinorUnits(user.walletBalance ?? 0, true);
   checkedMinorUnits(user.walletHeldBalance ?? 0, true);
   return user;
-}
-
-function checkedMinorUnits(amount: number, allowZero = false): number {
-  const minor = Math.round(amount * 100);
-  if (!Number.isFinite(amount) || !Number.isSafeInteger(minor)
-    || amount !== minor / 100 || (allowZero ? amount < 0 : amount <= 0)) {
-    throw new Error("Wallet amount must be finite, within safe range and use at most two decimal places.");
-  }
-  return minor;
-}
-
-function walletSum(balance: number, delta: number): number {
-  const result = checkedMinorUnits(balance, true) + Math.round(delta * 100);
-  if (!Number.isSafeInteger(result) || result < 0) throw new Error("Invalid resulting wallet balance.");
-  return result / 100;
 }
 
 const FINANCIAL_IDENTITY_FIELDS = [

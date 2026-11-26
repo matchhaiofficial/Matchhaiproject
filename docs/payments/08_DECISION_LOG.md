@@ -59,6 +59,10 @@ Historical audit documents contain previous test/deploy claims; preserve them as
 
 ## Change control
 
+### DEC-024 — Validate administrative reservation decisions without inventing bank evidence (2026-11-27)
+
+Use the same checked PKR cents arithmetic as wallet operations. Pending reservation release/capture must have a positive safe timestamp when present and no contradictory resolution status; preserve absent optional status for the existing writer. Reject malformed or orphan history for financial review before any financial/status/notification change. Existing finalized decisions remain no-op financial retries. Preserve legacy absent-marker behavior (unreserved approval debits, rejection never credits) for compatibility; confirm actual historical writers and deployed records before rollout, because absence alone cannot establish whether an unknown historical debit occurred. No fabricated reservation backfill, payout proof, eligibility, timing, fee or commercial-policy change. This is internal ledger correctness, not actual bank payout verification (SF-12 remains open).
+
 ### DEC-023 — Bind team rejection refunds to exact original payment (2026-11-26)
 
 Applies DEC-017 to the legacy team caller. A paid marker, team reference prefix or timestamp proximity cannot prove a purchase. Require one owned completed side-A challenge debit, exact stored amount when present, and shared original-payment currency/precision/remainder/retry checks. Return actual historical cents without rounding; compute aggregate notification amount in integer cents. Missing/ambiguous/partially refunded evidence stops for financial review; automatic partial completion is not a newly approved policy. Existing valid completed refund identity is retained. Bounded indexed source history refuses overflow; bulk challenge scan remains a separate SF-11 task. No historical backfill, provider refund, commercial-policy change or connected operation.

@@ -6,6 +6,8 @@ See [plan](01_IMPLEMENTATION_PLAN.md), [security](03_SECURITY_FINDINGS.md), [ret
 
 ## 1. Traced core dependencies
 
+2026-11-27 local implementation addition: `convex/walletMoney.ts` holds the existing pure checked-cent arithmetic, extracted unchanged from `wallet.ts` and shared by administrative withdrawal decisions. `convex/admin.ts` validates pending reservation evidence before balance/status writes. This helper is provider-independent and must survive direct Easypaisa retirement. Behavioral regressions: `convex-test/withdrawalDecisionBoundary.test.ts`; no dependency or lockfile change.
+
 Current local M01 additions (supplement the immutable baseline; not deployed):
 
 | Current source | Responsibility / callers | Migration disposition |

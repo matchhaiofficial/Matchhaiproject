@@ -2,7 +2,7 @@ import { hashPassword } from "better-auth/crypto";
 import { v } from "convex/values";
 
 import { components, internal } from "./_generated/api";
-import { Id } from "./_generated/dataModel";
+import { Id, type Doc } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import { authComponent } from "./auth";
 import { migrateZoneBranchesInternal } from "./zoneBranchMigration";
@@ -14,6 +14,7 @@ import {
   isAccountSuspensionActive,
 } from "./accountStatusPolicy";
 import { interruptAccountDeletionForIncomingFunds } from "./wallet";
+import { checkedMinorUnits, walletSum } from "./walletMoney";
 import { safeProviderStatus, safePaymentMethod, safePaymentError, safeProviderDescription, safeProviderContext, safeProviderAnomaly } from "./paymentDiagnosticProjection";
 import { getSafeScheduleAt } from "./schedulingSafety";
 import { assertCanManuallyVerifyKyc } from "./adminKycPolicy";
@@ -428,6 +429,24 @@ function summarizeSupportTicketMetadata(metadata: any) {
 
 function isZoneWithdrawalRequest(row: any) {
   return row?.type === "withdrawal" && row?.metadata?.source === "zone_admin_withdrawal_request";
+}
+
+function withdrawalDecisionEvidence(withdrawal: Doc<"walletTransactions">, user: Doc<"users">) {
+  checkedMinorUnits(withdrawal.amount);
+  checkedMinorUnits(user.walletBalance ?? 0, true);
+  const metadata = withdrawal.metadata || {};
+  if (metadata.currency != null && metadata.currency !== "PKR") {
+    throw new Error("Withdrawal currency requires financial review.");
+  }
+  const fundsReserved = metadata.fundsReservedAt != null;
+  if (fundsReserved && (!Number.isSafeInteger(metadata.fundsReservedAt) || metadata.fundsReservedAt <= 0)) {
+    throw new Error("Withdrawal reservation evidence requires financial review.");
+  }
+  const reservationStatus = metadata.fundsReservationStatus;
+  if (reservationStatus != null && reservationStatus !== (fundsReserved ? "reserved" : "not_reserved")) {
+    throw new Error("Withdrawal reservation state conflicts with pending request; financial review required.");
+  }
+  return { amount: withdrawal.amount, currentBalance: user.walletBalance ?? 0, fundsReserved };
 }
 
 async function countUnreadSuperAdminNotifications(ctx: any, adminUserId: Id<"users">, limit = 300) {
@@ -2751,20 +2770,15 @@ export const approveZoneWithdrawal = mutation({
       throw new Error("Withdrawal owner not found.");
     }
 
-    const amount = Number(withdrawal.amount || 0);
-    const currentBalance = Number(user.walletBalance || 0);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      throw new Error("Invalid withdrawal amount.");
-    }
-    const fundsReserved = Boolean(withdrawal.metadata?.fundsReservedAt);
-    if (!fundsReserved && (!Number.isFinite(currentBalance) || currentBalance < amount)) {
+    const { amount, currentBalance, fundsReserved } = withdrawalDecisionEvidence(withdrawal, user);
+    if (!fundsReserved && currentBalance < amount) {
       throw new Error("Wallet balance is no longer sufficient for this withdrawal.");
     }
 
     const now = Date.now();
     if (!fundsReserved) {
       await ctx.db.patch(user._id, {
-        walletBalance: currentBalance - amount,
+        walletBalance: walletSum(currentBalance, -amount),
         updatedAt: now,
       });
     }
@@ -2844,15 +2858,17 @@ export const rejectZoneWithdrawal = mutation({
 
     const now = Date.now();
     const user = await ctx.db.get(withdrawal.userId);
-    if (withdrawal.metadata?.fundsReservedAt) {
-      if (!user) throw new Error("Withdrawal owner not found.");
+    if (!user) throw new Error("Withdrawal owner not found.");
+    const { amount, currentBalance, fundsReserved } = withdrawalDecisionEvidence(withdrawal, user);
+    if (fundsReserved) {
+      const newBalance = walletSum(currentBalance, amount);
       const deletionPatch = await interruptAccountDeletionForIncomingFunds(
         ctx,
         user,
         "a rejected withdrawal returned reserved funds",
       );
       await ctx.db.patch(user._id, {
-        walletBalance: Number(user.walletBalance || 0) + Number(withdrawal.amount || 0),
+        walletBalance: newBalance,
         ...deletionPatch,
         updatedAt: now,
       });
@@ -2866,7 +2882,7 @@ export const rejectZoneWithdrawal = mutation({
           now,
           rejectionReasonSafe: reason,
         }),
-        fundsReservationStatus: withdrawal.metadata?.fundsReservedAt ? "released" : "not_reserved",
+        fundsReservationStatus: fundsReserved ? "released" : "not_reserved",
       },
     });
 
