@@ -13,6 +13,12 @@
 
 ## Update discipline
 
+## 2026-11-26 — Admin payment diagnostic projections (PAY-005 / PAY-018)
+
+- Owner wallet projection committed locally at `1b69cee`. Added installed auth-component test harness; corrected page-export fixture typo before valid five-failure / three-control reproduction.
+- Shared display-only allowlists and runtime validators protect legacy/V2 lists, page, detail and debug. Raw provider bodies and free-form text omitted; safe codes, business references and amount-mismatch reconciliation retained. Duplicate detail references fail for review; authorization gates unchanged.
+- Eleven admin and eleven customer projection cases, TypeScript and 98 adjacent Jest cases pass (17 existing TODOs). Distinct self-review covers consumers and read-only behavior; provider authenticity and broader privacy review remain pending. No push/deployment/connected configuration.
+
 ## 2026-11-26 — Owner wallet data projections (PAY-005 / PAY-018 / PAY-019)
 
 - Matchroom authority committed locally as `fc42e02`. Reproduced two wallet DTO leaks; added explicit metadata/row return allowlists, safe display enums/masks and fixed error code diagnostics. Retained financial/support identity and native masked-phone display.

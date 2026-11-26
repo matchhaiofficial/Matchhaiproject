@@ -12,6 +12,7 @@ import {
   query,
 } from "./_generated/server";
 import { requireCurrentUser, requireSelf, requireSuperAdmin } from "./authz";
+import { safeProviderStatus, safePaymentMethod, safePaymentError, safeProviderDescription } from "./paymentDiagnosticProjection";
 import { EasypaisaTransactionType } from "./easypaisaRest";
 import { KYC_VERIFICATION_REQUIRED_MESSAGE, assertKycAccessAllowed } from "./kycGate";
 import { listSuperAdminNotificationRecipients } from "./superAdminAccess";
@@ -3707,6 +3708,12 @@ export const getLatestCheckoutDebug = query({
   args: {
     orderRefNum: v.optional(v.string()),
   },
+  returns: v.union(v.null(), v.object({
+    transactionId: v.id("paymentTransactions"), orderRefNum: v.string(), status: v.string(),
+    providerStatus: v.union(v.string(), v.null()), providerDescription: v.union(v.string(), v.null()),
+    paymentMethod: v.union(v.string(), v.null()), providerReference: v.union(v.string(), v.null()), lastError: v.union(v.string(), v.null()),
+    callbackCount: v.number(), createdAt: v.number(), updatedAt: v.number(),
+  })),
   handler: async (ctx, args) => {
     await requireSuperAdmin(ctx);
     const latest = args.orderRefNum
@@ -3721,11 +3728,11 @@ export const getLatestCheckoutDebug = query({
       transactionId: latest._id,
       orderRefNum: latest.orderRefNum,
       status: latest.status,
-      providerStatus: latest.providerStatus || null,
-      providerDescription: latest.providerDescription || null,
-      paymentMethod: latest.paymentMethod || null,
+      providerStatus: safeProviderStatus(latest.providerStatus),
+      providerDescription: safeProviderDescription(latest.providerDescription).text,
+      paymentMethod: safePaymentMethod(latest.paymentMethod),
       providerReference: latest.providerReference || null,
-      lastError: latest.lastError || null,
+      lastError: safePaymentError(latest.lastError),
       callbackCount: latest.callbackCount || 0,
       createdAt: latest.createdAt,
       updatedAt: latest.updatedAt,

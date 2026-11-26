@@ -14,6 +14,7 @@ import {
   isAccountSuspensionActive,
 } from "./accountStatusPolicy";
 import { interruptAccountDeletionForIncomingFunds } from "./wallet";
+import { safeProviderStatus, safePaymentMethod, safePaymentError, safeProviderDescription, safeProviderContext, safeProviderAnomaly } from "./paymentDiagnosticProjection";
 import { getSafeScheduleAt } from "./schedulingSafety";
 import { assertCanManuallyVerifyKyc } from "./adminKycPolicy";
 import {
@@ -142,11 +143,8 @@ function maskAdminEmail(email?: string | null) {
   return `${visible}${"*".repeat(Math.max(3, local.length - visible.length))}@${domain}`;
 }
 
-function truncateAdminProviderText(value?: string | null, maxLength = 180) {
-  const sanitized = redactSupportText(String(value || "").replace(/\s+/g, " ").trim());
-  if (!sanitized) return { text: null, truncated: false };
-  if (sanitized.length <= maxLength) return { text: sanitized, truncated: false };
-  return { text: `${sanitized.slice(0, maxLength - 3).trimEnd()}...`, truncated: true };
+function truncateAdminProviderText(value?: string | null) {
+  return safeProviderDescription(value);
 }
 
 async function notifySupportTicketStatusChanged(ctx: any, ticket: any, status: "open" | "in_review" | "resolved") {
@@ -1320,12 +1318,55 @@ export const getSuperAdminMatchroomById = query({
   },
 });
 
+const paymentDiagnosticString = v.union(v.string(), v.null());
+const paymentDiagnosticNumber = v.union(v.number(), v.null());
+const paymentProviderContextFields = {
+  flow: paymentDiagnosticString, lastSyncAt: paymentDiagnosticNumber, lastProviderStatus: paymentDiagnosticString,
+};
+const paymentListRowValidator = v.object({
+  id: v.id("paymentTransactions"), _id: v.id("paymentTransactions"), paymentTransactionId: v.optional(v.string()),
+  kind: v.string(), amount: v.number(), currency: v.string(), orderRefNum: v.string(), status: v.string(), accountOwnerName: v.string(),
+  providerStatus: paymentDiagnosticString, providerDescription: paymentDiagnosticString, providerReference: paymentDiagnosticString,
+  processedAt: paymentDiagnosticNumber, expiresAt: v.optional(paymentDiagnosticNumber), lastError: paymentDiagnosticString,
+  callbackCount: v.number(), createdAt: v.number(), updatedAt: v.number(), bookingIntentId: v.optional(paymentDiagnosticString),
+  providerPayload: v.object({ ipn: v.optional(v.null()), hosted: v.optional(v.null()), ...paymentProviderContextFields }),
+  reconciliation: v.optional(v.union(v.null(), v.object({
+    paidNoWalletTx: v.boolean(), walletTxWithoutPaid: v.boolean(), bookingIntentUnpaidButPaymentPaid: v.boolean(),
+    pendingPastExpiry: v.boolean(), failedButWalletTxExists: v.boolean(),
+  }))),
+});
+const paymentDetailValidator = v.object({
+  paymentTransaction: v.object({
+    _id: v.string(), orderRefNum: v.string(), kind: v.string(), status: v.string(), amount: v.number(), currency: v.string(), provider: v.string(),
+    paymentMethod: paymentDiagnosticString, providerReference: paymentDiagnosticString, providerStatus: paymentDiagnosticString,
+    providerDescription: paymentDiagnosticString, providerDescriptionTruncated: v.boolean(),
+    createdAt: v.number(), expiresAt: paymentDiagnosticNumber, processedAt: paymentDiagnosticNumber, updatedAt: v.number(),
+    callbackCount: v.number(), lastCallbackAt: paymentDiagnosticNumber, lastError: paymentDiagnosticString,
+  }),
+  providerContext: v.object({ ...paymentProviderContextFields, anomaly: v.union(v.null(), v.object({
+    reason: v.string(), source: paymentDiagnosticString, expectedOrderRefNum: paymentDiagnosticString, providerOrderRef: paymentDiagnosticString,
+    expectedAmount: paymentDiagnosticNumber, providerAmount: paymentDiagnosticNumber, detectedAt: paymentDiagnosticNumber,
+  })) }),
+  linkedWalletTransaction: v.union(v.null(), v.object({ _id: v.string(), type: v.string(), status: v.string(), amount: v.number(),
+    createdAt: v.number(), reference: paymentDiagnosticString, metadataSource: paymentDiagnosticString })),
+  linkedBookingIntent: v.union(v.null(), v.object({ _id: v.string(), matchroomId: v.string(), paymentStatus: v.string(),
+    pricingTotalCost: paymentDiagnosticNumber, createdAt: v.number() })),
+  linkedMatchroom: v.union(v.null(), v.object({ _id: v.string(), title: v.string(), status: v.string(), scheduledDate: paymentDiagnosticString,
+    scheduledTime: paymentDiagnosticString, scheduledStartAt: paymentDiagnosticNumber, createdAt: v.number() })),
+  linkedUser: v.union(v.null(), v.object({ _id: v.string(), displayName: v.string(), username: paymentDiagnosticString, emailMasked: paymentDiagnosticString })),
+  support: v.object({ orderRefNum: v.string(), paymentTransactionId: v.string(), walletTransactionId: paymentDiagnosticString,
+    bookingIntentId: paymentDiagnosticString, matchroomId: paymentDiagnosticString, userId: v.string() }),
+  reconciliation: v.object({ paymentPaidNoWalletTx: v.boolean(), walletTxWithoutPaid: v.boolean(), bookingIntentUnpaidButPaymentPaid: v.boolean(),
+    paymentFailedButWalletTxExists: v.boolean(), paymentPendingPastExpiry: v.boolean(), bookingIntentMissing: v.boolean(), matchroomMissing: v.boolean(), messages: v.array(v.string()) }),
+});
+
 export const listEasypaisaTransactions = query({
   args: {
     sessionToken: v.string(),
     orderRefNum: v.optional(v.string()),
     limit: v.optional(v.number()),
   },
+  returns: v.array(paymentListRowValidator),
   handler: async (ctx, args) => {
     await getAuthenticatedAdmin(ctx, args.sessionToken);
 
@@ -1379,20 +1420,18 @@ export const listEasypaisaTransactions = query({
         orderRefNum: row.orderRefNum,
         status: row.status,
         accountOwnerName: owner?.fullName || owner?.username || "Unknown user",
-        providerStatus: row.providerStatus || null,
-        providerDescription: row.providerDescription || null,
+        providerStatus: safeProviderStatus(row.providerStatus),
+        providerDescription: safeProviderDescription(row.providerDescription).text,
         providerReference: row.providerReference || null,
         processedAt: row.processedAt || null,
-        lastError: row.lastError || null,
+        lastError: safePaymentError(row.lastError),
         callbackCount: row.callbackCount || 0,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
         providerPayload: {
-          ipn: row.providerPayload?.ipn || null,
-          hosted: row.providerPayload?.hosted || null,
-          lastProviderStatus: row.providerPayload?.lastProviderStatus || null,
-          lastSyncAt: row.providerPayload?.lastSyncAt || null,
-          flow: row.providerPayload?.flow || null,
+          ipn: null,
+          hosted: null,
+          ...safeProviderContext(row.providerPayload),
         },
       };
     }));
@@ -1404,6 +1443,7 @@ export const getPaymentDetailByOrderRefNum = query({
     sessionToken: v.string(),
     orderRefNum: v.string(),
   },
+  returns: v.union(v.null(), paymentDetailValidator),
   handler: async (ctx, args) => {
     await getAuthenticatedAdmin(ctx, args.sessionToken);
 
@@ -1413,7 +1453,9 @@ export const getPaymentDetailByOrderRefNum = query({
     const paymentRows = await ctx.db
       .query("paymentTransactions")
       .withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", orderRefNum))
-      .collect();
+      .take(2);
+
+    if (paymentRows.length > 1) throw new Error("Ambiguous payment reference requires financial review.");
 
     const payment = paymentRows
       .filter((row) => row.provider === "easypaisa")
@@ -1428,7 +1470,8 @@ export const getPaymentDetailByOrderRefNum = query({
     const walletRows = await ctx.db
       .query("walletTransactions")
       .withIndex("by_reference", (q) => q.eq("reference", `easypaisa:${orderRefNum}`))
-      .collect();
+      .take(2);
+    if (walletRows.length > 1) throw new Error("Ambiguous wallet reference requires financial review.");
     const walletTransaction = walletRows
       .sort((left, right) => Number(right.createdAt || 0) - Number(left.createdAt || 0))[0] || null;
 
@@ -1441,7 +1484,7 @@ export const getPaymentDetailByOrderRefNum = query({
       : null;
 
     const providerDescription = truncateAdminProviderText(payment.providerDescription || null);
-    const providerAnomaly = payment.providerPayload?.anomaly || null;
+    const providerAnomaly = safeProviderAnomaly(payment.providerPayload?.anomaly);
     const paymentIsPaid = payment.status === "paid";
     const walletTxExists = Boolean(walletTransaction);
     const bookingIntentMissing = payment.kind === "booking_intent" && Boolean(payment.bookingIntentId) && !bookingIntent;
@@ -1473,9 +1516,9 @@ export const getPaymentDetailByOrderRefNum = query({
         amount: payment.amount,
         currency: payment.currency,
         provider: payment.provider,
-        paymentMethod: payment.paymentMethod || null,
+        paymentMethod: safePaymentMethod(payment.paymentMethod),
         providerReference: payment.providerReference || null,
-        providerStatus: payment.providerStatus || null,
+        providerStatus: safeProviderStatus(payment.providerStatus),
         providerDescription: providerDescription.text,
         providerDescriptionTruncated: providerDescription.truncated,
         createdAt: payment.createdAt,
@@ -1484,23 +1527,11 @@ export const getPaymentDetailByOrderRefNum = query({
         updatedAt: payment.updatedAt,
         callbackCount: payment.callbackCount || 0,
         lastCallbackAt: payment.lastCallbackAt || null,
-        lastError: payment.lastError || null,
+        lastError: safePaymentError(payment.lastError),
       },
       providerContext: {
-        flow: payment.providerPayload?.flow || null,
-        lastSyncAt: payment.providerPayload?.lastSyncAt || null,
-        lastProviderStatus: payment.providerPayload?.lastProviderStatus || null,
-        anomaly: providerAnomaly
-          ? {
-              reason: providerAnomaly.reason || null,
-              source: providerAnomaly.source || null,
-              expectedOrderRefNum: providerAnomaly.expectedOrderRefNum || null,
-              providerOrderRef: providerAnomaly.providerOrderRef || null,
-              expectedAmount: typeof providerAnomaly.expectedAmount === "number" ? providerAnomaly.expectedAmount : null,
-              providerAmount: typeof providerAnomaly.providerAmount === "number" ? providerAnomaly.providerAmount : null,
-              detectedAt: typeof providerAnomaly.detectedAt === "number" ? providerAnomaly.detectedAt : null,
-            }
-          : null,
+        ...safeProviderContext(payment.providerPayload),
+        anomaly: providerAnomaly,
       },
       linkedWalletTransaction: walletTransaction
         ? {
@@ -1594,6 +1625,7 @@ export const listPaymentsV2 = query({
     includeReconciliation: v.optional(v.boolean()),
     limit: v.optional(v.number()),
   },
+  returns: v.array(paymentListRowValidator),
   handler: async (ctx, args) => {
     await getAuthenticatedAdmin(ctx, args.sessionToken);
 
@@ -1663,7 +1695,7 @@ export const listPaymentsV2 = query({
           const walletRows = await ctx.db
             .query("walletTransactions")
             .withIndex("by_reference", (q) => q.eq("reference", `easypaisa:${row.orderRefNum}`))
-            .collect();
+            .take(2);
           const walletTxExists = walletRows.length > 0;
 
           const bookingIntent = row.bookingIntentId
@@ -1693,17 +1725,15 @@ export const listPaymentsV2 = query({
           updatedAt: row.updatedAt,
           processedAt: row.processedAt || null,
           expiresAt: row.expiresAt || null,
-          providerStatus: row.providerStatus || null,
+          providerStatus: safeProviderStatus(row.providerStatus),
           providerReference: row.providerReference || null,
           providerDescription: providerDescription.text,
           accountOwnerName: owner?.fullName || owner?.username || "Unknown user",
           bookingIntentId: row.bookingIntentId ? String(row.bookingIntentId) : null,
-          lastError: row.lastError || null,
+          lastError: safePaymentError(row.lastError),
           callbackCount: row.callbackCount || 0,
           providerPayload: {
-            lastProviderStatus: row.providerPayload?.lastProviderStatus || null,
-            lastSyncAt: row.providerPayload?.lastSyncAt || null,
-            flow: row.providerPayload?.flow || null,
+            ...safeProviderContext(row.providerPayload),
           },
           reconciliation,
         };
@@ -1735,6 +1765,7 @@ export const listPaymentsPageV2 = query({
     limit: v.optional(v.number()),
     cursor: v.optional(v.union(v.string(), v.null())),
   },
+  returns: v.object({ page: v.array(paymentListRowValidator), isDone: v.boolean(), continueCursor: paymentDiagnosticString, total: v.number(), capped: v.boolean() }),
   handler: async (ctx, args) => {
     await getAuthenticatedAdmin(ctx, args.sessionToken);
     const limit = Math.max(1, Math.min(args.limit || 50, 100));
@@ -1793,17 +1824,15 @@ export const listPaymentsPageV2 = query({
           updatedAt: row.updatedAt,
           processedAt: row.processedAt || null,
           expiresAt: row.expiresAt || null,
-          providerStatus: row.providerStatus || null,
+          providerStatus: safeProviderStatus(row.providerStatus),
           providerReference: row.providerReference || null,
           providerDescription: providerDescription.text,
           accountOwnerName: owner?.fullName || owner?.username || "Unknown user",
           bookingIntentId: row.bookingIntentId ? String(row.bookingIntentId) : null,
-          lastError: row.lastError || null,
+          lastError: safePaymentError(row.lastError),
           callbackCount: row.callbackCount || 0,
           providerPayload: {
-            lastProviderStatus: row.providerPayload?.lastProviderStatus || null,
-            lastSyncAt: row.providerPayload?.lastSyncAt || null,
-            flow: row.providerPayload?.flow || null,
+            ...safeProviderContext(row.providerPayload),
           },
           reconciliation: null,
         };

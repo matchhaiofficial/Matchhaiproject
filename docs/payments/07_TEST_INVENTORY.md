@@ -6,6 +6,8 @@ The original documentation commit contains source-inspection evidence only. Actu
 
 ### Baseline execution started — 2026-11-26
 
+Admin projection subset after `1b69cee`: actual locally registered Better Auth component verifies authorized sessions and denial, with no auth mocks. Initial page export typo corrected before valid baseline (5 failures / 3 denial controls passed). Expanded `adminPaymentProjection` 11/11 passes; customer suite 11/11; TypeScript passes and 20 adjacent Jest suites / 98 passes / 17 existing TODOs. Covers five read surfaces, role/expiry/identity denial, safe amount-mismatch evidence, support references and duplicate-reference review. No live account/session inspected. Provider verification, broader logs and full runtime/UI/device acceptance remain open.
+
 Owner wallet DTO slice after `fc42e02`: new projection cases initially 2 failed / 7 passed; expanded linked/unlinked history, masked-phone and oversized-ledger cases finish 11/11. Neighboring withdrawal 20/20, TypeScript pass, security Jest 19/19 suites / 97 passes / 17 existing TODOs. Earlier two source-string contract failures retained and corrected to assert current allowlist/bounded legacy behavior; execution checks verify data omission and valid display compatibility. Admin projections and complete historical pagination remain pending.
 
 Matchroom authority final verification: TypeScript passed with runtime seat result validators; focused Convex 4 files / 32 passes, adjacent security Jest 5 suites / 42 passes. Distinct source/caller self-review completed; independent tool-enabled review still unavailable. Broader domain acceptance remains open.
