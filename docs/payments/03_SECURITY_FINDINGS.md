@@ -85,6 +85,8 @@ Owner wallet follow-up after `fc42e02`: two leaks reproduced in expanded project
 
 ## SF-09 — Gateway/domain context and public external reference coupling
 
+Team follow-up after `f653512`: seven original provider-hold failures and one false-held-marker failure reproduced. Team finalization now shares exact legacy funding/deposit/purpose links with room/seat/walk-in, checks current KYC and stored challenge side, and requires original hold/capture evidence for idempotent success. Complete synthetic inquiry retains newly verified funds as wallet credit when fulfillment is denied. Twelve focused cases and adjacent compatibility controls pass; final expanded/full verification pending. This does not establish actual provider authenticity or complete new receipt architecture.
+
 Checkout isolation follow-up after local `ea17955`: reproduced nine failures with five controls (after correcting historical fixture skill setup). Multiple embedded purposes/invalid shapes were accepted; ambiguous history could automatically fulfill a room. Shared structural purpose checks now guard authenticated query, attempt mutation and stored domain finalizers; wallet-top-up cannot also name a booking intent. Complete verified ambiguous funds stay wallet credit; paid ledger/fulfilled history remains intact, and sticky review prevents automatic fulfillment after payload edits. Twenty local cases pass; final broad verification pending. This is purpose isolation, not fully typed intents/quotes or team-hold funding proof, which remain open.
 
 - **Priority:** P0 migration. **State:** IN_PROGRESS (public funding authority and legacy linkage locally hardened; typed intents/quotes pending). **Tasks:** PAY-003, PAY-005, PAY-010, PAY-011.

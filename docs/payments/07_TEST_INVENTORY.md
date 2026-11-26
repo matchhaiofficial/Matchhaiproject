@@ -6,6 +6,12 @@ The original documentation commit contains source-inspection evidence only. Actu
 
 ### Baseline execution started — 2026-11-26
 
+Team slice final checks passed: TypeScript, Convex 19 files / 201 cases, security Jest 19 suites / 97 passes / 17 existing TODOs. Final 16 team cases include conflicting resolution correction. New separate public refresh authority tests are prepared after this run and are not counted in those results.
+
+Team review expansion: first full Convex 19 files / 200 cases passed (15 team cases). Independent excerpt-only reviewer identified captured hold with conflicting alternate resolution; added test reproduced 1 failure / 15 controls. Captured replay now requires exactly the one canonical capture across original-hold resolution index; extra/duplicate/conflicting rows require review. Final focused team 16/16 passes; final TypeScript/full rerun pending. Reviewer could not inspect files/run tests; all execution parent-local.
+
+Team provider finalization after `f653512`: reproduced 7 failures / 1 valid control (missing funding; wrong side/plain/mixed purpose; USD; current KYC; fractional amount). Shared reader/domain checks then passed expanded 11 cases, including missing deposit and complete synthetic inquiry credit/hold once with revoked-KYC wallet retention. Added false-held-marker regression first failed (1 failure / 11 passes), then 12/12 and adjacent critical 5/5 passed. Shared room/seat/walk-in/checkout subset 78 passed before final hold-history expansion. TypeScript and security Jest 97 passes / 17 existing TODOs passed; three new release/missing-capture/valid-capture replay controls and full Convex currently running. CHAL-* remains IN_PROGRESS for full domain architecture/concurrency/provider acceptance.
+
 Checkout isolation full compatibility rerun passed: Jest 82 suites / 435 tests / 43 existing TODOs, TypeScript, full Convex 18 files / 185 cases. No new broad failure remains for this slice. Provider/team linkage and other pending cases remain open.
 
 Checkout isolation final backend checks passed: TypeScript and all Convex 18 files / 185 cases. Security Jest 19 suites / 97 passes / 17 existing TODOs; full Jest compatibility rerun underway. No timeout alterations or live/provider/native tests.

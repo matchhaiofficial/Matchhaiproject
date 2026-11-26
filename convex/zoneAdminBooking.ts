@@ -1,7 +1,7 @@
 import { internalMutation, query, mutation } from "./_generated/server";
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v } from "convex/values";
-import { assertLegacyCheckoutPurpose } from "./easypaisaCheckoutPurpose";
+import { readLegacyFundedPayment } from "./legacyPaymentFunding";
 import { Id } from "./_generated/dataModel";
 import { recordZoneAuditEvent } from "./zoneAudit";
 import { api, internal } from "./_generated/api";
@@ -3650,25 +3650,10 @@ export const finalizePaidWalkInCreateFromProvider = internalMutation({
   },
   returns: v.object({ ok: v.boolean(), matchroomId: v.id("matchrooms") }),
   handler: async (ctx, args) => {
-    const payments = await ctx.db.query("paymentTransactions")
-      .withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", args.orderRefNum)).take(2);
-    const payment = payments[0];
-    const credits = await ctx.db.query("walletTransactions")
-      .withIndex("by_reference", (q) => q.eq("reference", `easypaisa:${args.orderRefNum}`)).take(2);
-    const credit = credits[0];
-    if (payments.length !== 1 || credits.length !== 1 || payment.provider !== "easypaisa"
-      || payment.kind !== "wallet_topup" || payment.userId !== args.userId
-      || !Number.isFinite(args.amount) || args.amount <= 0 || payment.amount !== args.amount
-      || payment.currency !== "PKR" || credit.userId !== args.userId || credit.amount !== args.amount
-      || credit.type !== "deposit" || credit.status !== "completed"
-      || credit.metadata?.transactionId !== String(payment._id)
-      || credit.metadata?.orderRefNum !== args.orderRefNum || credit.metadata?.provider !== "easypaisa") {
-      throw new Error("Walk-in payment requires matching server funding evidence.");
-    }
+    const payment = await readLegacyFundedPayment(ctx, args.orderRefNum, args.userId, "wallet_topup");
+    if (!payment || payment.amount !== args.amount) throw new Error("Walk-in payment requires matching server funding evidence and purchase purpose.");
     // The persisted checkout purpose is authoritative. A caller cannot replace
     // a credited top-up's original zone, roster or create request with new args.
-    assertLegacyCheckoutPurpose({ ...payment.providerPayload?.checkoutContext, kind: payment.kind, bookingIntentId: payment.bookingIntentId,
-      reviewRequired: payment.providerPayload?.fulfillmentReview?.reason === "checkout_purpose_requires_review" });
     const createArgs = payment.providerPayload?.checkoutContext?.zoneWalkInCreateArgs;
     if (!createArgs || typeof createArgs !== "object") {
       throw new Error("Walk-in payment has no stored walk-in purpose.");

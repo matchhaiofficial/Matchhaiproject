@@ -5,6 +5,7 @@ import { api, internal } from "./_generated/api";
 import { mutation, query, internalMutation } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
 import { KYC_VERIFICATION_REQUIRED_MESSAGE, assertKycAccessAllowed } from "./kycGate";
+import { readLegacyFundedPayment } from "./legacyPaymentFunding";
 import { listSuperAdminNotificationRecipients } from "./superAdminAccess";
 import {
   CHALLENGE_ABANDON_TTL_MS,
@@ -2052,6 +2053,8 @@ export const holdSideFromProvider = internalMutation({
     amount: v.number(),
     orderRefNum: v.string(),
   },
+  returns: v.object({ held: v.boolean(), reason: v.optional(v.string()), amount: v.optional(v.number()),
+    amountDue: v.optional(v.number()), alreadyApplied: v.optional(v.boolean()) }),
   handler: async (ctx, args) => {
     const challenge = await ctx.db.get(args.challengeId);
     if (!challenge) {
@@ -2060,6 +2063,19 @@ export const holdSideFromProvider = internalMutation({
     const captainUid = sideCaptainUid(challenge, args.side);
     if (!captainUid || String(captainUid) !== String(args.userId)) {
       return { held: false as const, reason: "not_side_captain" };
+    }
+    const user = await ctx.db.get(args.userId);
+    try {
+      assertKycAccessAllowed(user, KYC_VERIFICATION_REQUIRED_MESSAGE);
+    } catch {
+      return { held: false as const, reason: "current_kyc_required" };
+    }
+    const payment = await readLegacyFundedPayment(ctx, args.orderRefNum, args.userId, "wallet_topup");
+    const purpose = payment?.providerPayload?.checkoutContext?.teamChallengeHold;
+    if (!payment || payment.amount !== args.amount || !purpose || purpose.challengeId !== String(args.challengeId)
+      || purpose.side !== args.side || (purpose.captainUid != null && purpose.captainUid !== args.userId)
+      || (purpose.amount != null && purpose.amount !== payment.amount)) {
+      return { held: false as const, reason: "funding_purpose_unverified" };
     }
     if (["rejected", "expired", "completed"].includes(String(challenge.status))) {
       await notifySuperAdminsChallengePayment(ctx, {
@@ -2078,7 +2094,37 @@ export const holdSideFromProvider = internalMutation({
     }
     const current = sideState(challenge, args.side);
     if (current === "held" || current === "captured") {
-      return { held: true as const, alreadyApplied: true, amount: sideAmountDue(challenge, args.side) };
+      const holdReference = sideHoldRef(challenge._id, args.side);
+      const holds = await ctx.db.query("walletTransactions").withIndex("by_reference", (q) => q.eq("reference", holdReference)).take(2);
+      const hold = holds[0];
+      const payer = sidePayerUid(challenge, args.side);
+      const storedAmount = sideAmountDue(challenge, args.side);
+      if (holds.length !== 1 || hold.userId !== args.userId || hold.type !== "hold" || hold.status !== "completed"
+        || !Number.isFinite(hold.amount) || hold.amount <= 0 || (storedAmount > 0 && storedAmount !== hold.amount)
+        || (payer && payer !== args.userId) || (hold.metadata?.currency != null && hold.metadata.currency !== "PKR")
+        || hold.metadata?.flow !== "team_challenge" || hold.metadata?.challengeId !== String(challenge._id) || hold.metadata?.side !== args.side) {
+        return { held: false as const, reason: "hold_history_requires_review" };
+      }
+      if (current === "held") {
+        const resolutions = await ctx.db.query("walletTransactions")
+          .withIndex("by_metadata_originalHoldReference", (q) => q.eq("metadata.originalHoldReference", holdReference)).take(1);
+        if (resolutions.length) return { held: false as const, reason: "hold_history_requires_review" };
+      } else {
+        const captures = await ctx.db.query("walletTransactions")
+          .withIndex("by_reference", (q) => q.eq("reference", sideCaptureRef(challenge._id, args.side))).take(2);
+        const capture = captures[0];
+        if (captures.length !== 1 || capture.userId !== args.userId || capture.type !== "hold_capture" || capture.status !== "completed"
+          || capture.amount !== hold.amount || capture.metadata?.originalHoldReference !== holdReference
+          || (capture.metadata?.currency != null && capture.metadata.currency !== "PKR")) {
+          return { held: false as const, reason: "hold_history_requires_review" };
+        }
+        const resolutions = await ctx.db.query("walletTransactions")
+          .withIndex("by_metadata_originalHoldReference", (q) => q.eq("metadata.originalHoldReference", holdReference)).take(2);
+        if (resolutions.length !== 1 || resolutions[0]._id !== capture._id) {
+          return { held: false as const, reason: "hold_history_requires_review" };
+        }
+      }
+      return { held: true as const, alreadyApplied: true, amount: hold.amount };
     }
 
     try {
@@ -2088,7 +2134,7 @@ export const holdSideFromProvider = internalMutation({
     }
 
     const amount = challengeSideAmount(challenge);
-    const paidAmount = Math.max(0, Math.ceil(Number(args.amount || 0)));
+    const paidAmount = args.amount;
     if (amount <= 0 || paidAmount !== amount) {
       await notifySuperAdminsChallengePayment(ctx, {
         challenge,

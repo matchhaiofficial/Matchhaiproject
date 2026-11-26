@@ -13,6 +13,16 @@
 
 ## Update discipline
 
+## 2026-11-26 — Team provider hold funding linkage (PAY-005 / PAY-010 / PAY-018)
+
+- Final checks passed: TypeScript, full Convex 19 files / 201 tests, security Jest 19 suites / 97 passes / 17 existing TODOs. Follow-up public refresh ownership investigation is a separate slice.
+
+- Full Convex 19 files / 200 tests passed before final independent excerpt review addition. Conflicting alternate capture/release history reproduced one failure / 15 controls, corrected with exact canonical resolution proof; team suite now 16/16 passes. Final broad checks pending; reviewer had no tools/filesystem.
+
+- Purpose isolation committed locally as `f653512`. Reproduced seven missing funding/purpose/currency/KYC/precision failures and a later false held-marker failure.
+- Shared indexed legacy reader consolidates room/seat/walk-in links; team checks the same exact completed owned deposit, stored purpose/current KYC and original hold/capture evidence. Genuine funds remain wallet credit on denied fulfillment.
+- Twelve focused cases, 78 adjacent cases and TypeScript/security Jest 97 passes / 17 existing TODOs passed before final three resolution controls. Final full verification running. No provider contract/provenance claim, policy change, connected operation or push.
+
 ## 2026-11-26 — Checkout purpose isolation (PAY-005 / PAY-008 / PAY-018)
 
 - Full compatibility rerun passed: Jest 82 suites / 435 passes / 43 existing TODOs. Final TypeScript and Convex 18 files / 185 tests also passed. Slice verified locally; next is team hold funding linkage/current KYC.
