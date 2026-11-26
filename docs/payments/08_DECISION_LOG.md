@@ -59,6 +59,10 @@ Historical audit documents contain previous test/deploy claims; preserve them as
 
 ## Change control
 
+### DEC-016 — Reset tools limited to explicit synthetic development (2026-11-26)
+
+Implements the founder directive's production financial retention boundary; no financial/commercial policy change. All reset orchestration and destructive helpers require explicit `MATCHHAI_SYNTHETIC_DATA_RESET_ENABLED=1`, `MATCHHAI_ENV` of test/local/dev/development, and a `dev:` binding in `CONVEX_DEPLOYMENT`. Production target or production marker is rejected regardless of reset token/flags. Unknown identity is refused. Existing confirmations/token checks remain. This is an implementation gate only: no connected configuration is authorized or changed, and historically live-enabled/shared QA must not be opted in. Actual synthetic environment setup remains separately authorized.
+
 ### DEC-014 — Implementation execution authorized (2026-11-26)
 
 Founder execution directive supplied in the implementation chat authorizes continuous M00–M08 source changes, safe local/mocked validation, documentation and reviewable commits on the dedicated migration branch. This resolves OPEN-001 and supersedes the documentation-only execution limit in DEC-011; all workspace and branch restrictions remain. Actual provider transactions, native builds, connected configuration/deployments, production operations and financial/commercial policy changes remain excluded. Existing provider and release gates remain open.

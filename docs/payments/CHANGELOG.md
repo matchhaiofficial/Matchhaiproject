@@ -13,6 +13,14 @@
 
 ## Update discipline
 
+## 2026-11-26 — Production reset retention safeguards (PAY-005 / PAY-018)
+
+- Final verification: TypeScript passed, Convex 13 files / 74 tests passed, Jest 82 suites / 435 tests passed / 43 existing TODOs. Reset suite expanded to nine cases; projection suite to six. Preserved earlier concurrent timeout/source-contract failures and confirmed clean separate reruns without changing timeout.
+
+- Customer DTO slice committed locally at `5b683d120ea36d7ecee797fd59742ec22ab5aa4b`.
+- Added shared fail-closed synthetic reset guard to orchestration, destructive batches and protected resource-reset helper. Production/unknown targets cannot be bypassed with reset flags or tokens. Added runtime returns and an off-by-default placeholder; no actual environment modified.
+- Eight local in-memory tests pass after seven original failures; typecheck pending. No actual database reset, migration, provider operation, deployment or push.
+
 ## 2026-11-26 — Customer payment DTOs (PAY-005 / PAY-018)
 
 - Walk-in slice committed locally at `845144a7ea22a4ad29e29f2ab3294ab60dbac4fc`.

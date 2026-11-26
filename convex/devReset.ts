@@ -1,6 +1,7 @@
 import { internalMutation } from "./_generated/server";
 import { v } from "convex/values";
 import { components } from "./_generated/api";
+import { assertSyntheticDataResetAllowed } from "./runtimeEnv";
 
 const APP_TABLES_IN_DELETE_ORDER = [
   "chatMessages",
@@ -41,7 +42,9 @@ const AUTH_DELETE_PAGINATION = {
 
 export const resetDevelopmentData = internalMutation({
   args: { confirm: v.string() },
+  returns: v.object({ ok: v.boolean(), deleted: v.record(v.string(), v.number()), authCleared: v.array(v.string()) }),
   handler: async (ctx, args) => {
+    assertSyntheticDataResetAllowed();
     // Hard guard to prevent accidental use from client code.
     if (args.confirm !== "DELETE_ALL_MATCHHAI_DEV_DATA") {
       throw new Error(

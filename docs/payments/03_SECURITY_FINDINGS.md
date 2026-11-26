@@ -104,7 +104,7 @@ Keep this evidence local under DEC-015 (public repository). SF-02 reservation gu
 
 ## SF-13 — Financial retention and destructive tools
 
-- **Priority:** P0. **State:** NOT_STARTED. **Tasks:** PAY-004, PAY-018, PAY-022.
+- **Priority:** P0. **State:** IN_PROGRESS (reset boundaries locally verified; new-obligation deletion/retention pending M02). **Tasks:** PAY-004, PAY-018, PAY-022.
 - **Evidence:** financial tables in `devReset.ts:20`, `devCleanup.ts:36`, `fullDataReset.ts:45`, `protectedDataReset.ts:59`; protected reset `376` supports explicit prod target behind flags/token. Existing account deletion `167` blocks financial work and anonymizes identity rather than deleting ledger records.
 - **Remediation:** production financial history/obligations must not be erased by reset authorization; isolated synthetic QA only. Extend account deletion for new pending/refund/dispute states and required retention. Actual identity retention/legal scope needs review.
 - **Acceptance:** production financial table reset is refused; new unresolved obligations block unsafe deletion; historical balances/records preserved. Tests MIG-005–007, SEC-010.

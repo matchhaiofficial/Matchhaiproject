@@ -282,7 +282,7 @@ describe("urgent server-authority regressions", () => {
 
     expect(backend).toContain('teamChallengeHoldStatus = "wallet_credit_only"');
     expect(backend).toContain('status: "wallet_credit_only"');
-    expect(backend).toContain("teamChallengeHoldStatus: latest.providerPayload?.teamChallengeHold?.status || null");
+    expect(backend).toContain('teamChallengeHoldStatus: ["held", "wallet_credit_only"].includes');
     expect(outcomeCopy.indexOf('if (decision === "wallet_credit_only")')).toBeLessThan(
       outcomeCopy.indexOf('if (kind === "wallet_topup")'),
     );

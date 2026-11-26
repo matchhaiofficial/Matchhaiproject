@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { components, internal } from "./_generated/api";
 import { internalAction, internalMutation } from "./_generated/server";
+import { assertSyntheticDataResetAllowed } from "./runtimeEnv";
 
 const CONFIRM_TOKEN = "DELETE_ALL_MATCHHAI_DEV_DATA";
 
@@ -55,7 +56,9 @@ export const deleteTableBatch = internalMutation({
     tableName: v.string(),
     limit: v.number(),
   },
+  returns: v.object({ deleted: v.number() }),
   handler: async (ctx, args) => {
+    assertSyntheticDataResetAllowed();
     assertAppTableName(args.tableName);
     const safeLimit = Math.max(1, Math.min(args.limit, 1000));
     const docs = await ctx.db.query(args.tableName).take(safeLimit);
@@ -76,7 +79,13 @@ export const wipeAllDevData = internalAction({
     confirm: v.string(),
     includeAuth: v.optional(v.boolean()),
   },
+  returns: v.object({
+    ok: v.boolean(), deployment: v.union(v.string(), v.null()),
+    deleted: v.record(v.string(), v.number()), skipped: v.record(v.string(), v.string()),
+    authCleared: v.optional(v.array(v.string())), storageDeleted: v.boolean(),
+  }),
   handler: async (ctx, args) => {
+    assertSyntheticDataResetAllowed();
     const deployment = process.env.CONVEX_DEPLOYMENT ?? null;
 
     if (deployment && /^prod:/i.test(deployment)) {

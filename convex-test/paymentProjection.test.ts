@@ -60,4 +60,11 @@ describe("customer payment projections", () => {
     const result = await actor.query(api.easypaisa.getCheckoutStatus, { userId, orderRefNum: "synthetic-projection-order" });
     expect(result).toMatchObject({ actionRequired: "approve_in_easypaisa", transactionType: "MA" });
   });
+
+  test.each(["held", "wallet_credit_only"])("retains the legitimate team hold outcome %s", async (status) => {
+    const { t, actor, userId, paymentId } = await fixture();
+    await t.run((ctx) => ctx.db.patch(paymentId, { providerPayload: { teamChallengeHold: { status } } }));
+    const result = await actor.query(api.easypaisa.getCheckoutStatus, { userId, orderRefNum: "synthetic-projection-order" });
+    expect(result?.teamChallengeHoldStatus).toBe(status);
+  });
 });

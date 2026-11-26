@@ -24,7 +24,8 @@ describe("critical server-side state-machine boundaries", () => {
     const admin = read("convex/admin.ts");
     const email = read("convex/zoneWithdrawals.ts");
 
-    expect(wallet).toContain("walletBalance: walletBalance - amount");
+    expect(wallet).toContain("const newBalance = walletSum(walletBalance, -amount)");
+    expect(wallet).toContain("walletBalance: newBalance");
     expect(wallet).toContain("fundsReservedAt: now");
     expect(admin).toContain("getZoneWithdrawalPayoutDetails");
     expect(email).toContain("Account number (masked)");

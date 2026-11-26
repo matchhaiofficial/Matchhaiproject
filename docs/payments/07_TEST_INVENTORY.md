@@ -6,6 +6,10 @@ The original documentation commit contains source-inspection evidence only. Actu
 
 ### Baseline execution started — 2026-11-26
 
+Reset final checkpoint: 9/9 reset cases, 6/6 customer projection cases, full Convex 13 files / 74 passes; TypeScript passed; full Jest 82 suites / 435 passes / 43 existing TODOs. Earlier concurrent cold-transform timeout and stale source-contract failures are retained as failed attempts, superseded by separate full passing runs without timeout changes. This is local synthetic acceptance only.
+
+SEC-010 reset subset: `financialResetBoundary.test.ts` reproduced 7 failures / 1 valid synthetic control, then 8/8 passed. Covers every deletion batch, production target even with matching reset tokens, conflicting production markers, missing/unknown environment, disabled opt-in and dev orchestrator bypass. Asserts untouched synthetic owner/ledger on refusal; actual connected deletion never run. Account anonymization/new receipt obligation checks remain separate pending work. Current source after `5b683d120ea36d7ecee797fd59742ec22ab5aa4b`; typecheck pending.
+
 Customer projection tests: `paymentProjection.test.ts` reproduced 2 failures / 2 controls, then 4/4 passed; with neighboring Easypaisa recovery 6/6 passed. Asserts exact history response keys, absence of synthetic private markers, access denial and preserved approved legacy instructions. SEC-005 IN_PROGRESS: customer list/status portion verified locally; other wallet/admin projections still pending. Runtime return validators added; no actual credentials used.
 
 Walk-in typecheck exit 0 after fixture literal typing correction. No runtime expectation weakened; focused 14 Convex / 34 Jest acceptance remains passing. Full integrated M01 regression will run after remaining boundary slices.
@@ -67,10 +71,10 @@ Responsible: Security. Environment/layer: Mock / local integration. Expected inv
 
 | Test ID | Scenario | Status | Blocker / retest condition | Completion evidence / actual result | Associated commit SHA |
 | --- | --- | --- | --- | --- | --- |
-| SEC-001 | Public arbitrary ledger reference cannot poison internal namespace | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
-| SEC-002 | Cross-user same reference cannot suppress deposit | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
-| SEC-003 | Cross-type/amount same reference fails instead of no-op | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
-| SEC-004 | Direct withdrawal mutation enforces full KYC/suspension/ownership | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
+| SEC-001 | Public arbitrary ledger reference cannot poison internal namespace | VERIFIED | Local primitive acceptance; rerun after dependent changes; provider/device acceptance remains separate | Local walletIntegrity 17/17 and broad Convex 39/39; exact ledger/balance snapshots; earlier failures retained above | 85be8b071fd760610cb26d48e1d640ee16834891 |
+| SEC-002 | Cross-user same reference cannot suppress deposit | VERIFIED | Local primitive acceptance; rerun after dependent changes; provider/device acceptance remains separate | Local walletIntegrity 17/17 and broad Convex 39/39; exact ledger/balance snapshots; earlier failures retained above | 85be8b071fd760610cb26d48e1d640ee16834891 |
+| SEC-003 | Cross-type/amount same reference fails instead of no-op | VERIFIED | Local primitive acceptance; rerun after dependent changes; provider/device acceptance remains separate | Local walletIntegrity 17/17 and broad Convex 39/39; exact ledger/balance snapshots; earlier failures retained above | 85be8b071fd760610cb26d48e1d640ee16834891 |
+| SEC-004 | Direct withdrawal mutation enforces full KYC/suspension/ownership | VERIFIED | Local primitive acceptance; rerun after dependent changes; provider/device acceptance remains separate | Local withdrawalBoundary 20/20; target/currency/precision and exact/concurrent retry snapshots; failure history above | 15973bdd15aee8635fdab6256b8237d8a498de86 |
 | SEC-005 | Public transaction/status/history DTO excludes internal tokens/payloads | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
 | SEC-006 | No merchant secrets or auth values in bundle/client config | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
 | SEC-007 | Logs/errors/analytics/support redact sensitive fields | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
@@ -85,16 +89,16 @@ Responsible: Fintech / Convex. Environment/layer: Local convex-test / mock. Expe
 | Test ID | Scenario | Status | Blocker / retest condition | Completion evidence / actual result | Associated commit SHA |
 | --- | --- | --- | --- | --- | --- |
 | FIN-001 | Exactly-once wallet credit under repeated receipt | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
-| FIN-002 | Exact retry succeeds idempotently; changed identity fails | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
+| FIN-002 | Exact retry succeeds idempotently; changed identity fails | VERIFIED | Local primitive acceptance; rerun after dependent changes; provider/device acceptance remains separate | Local walletIntegrity 17/17 and broad Convex 39/39; exact ledger/balance snapshots; earlier failures retained above | 85be8b071fd760610cb26d48e1d640ee16834891 |
 | FIN-003 | Hold requires funded balance and complete operation identity | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
-| FIN-004 | Capture validates original hold and remaining value | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
-| FIN-005 | Release validates original hold and cannot consume unrelated funds | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
+| FIN-004 | Capture validates original hold and remaining value | VERIFIED | Local primitive acceptance; rerun after dependent changes; provider/device acceptance remains separate | Local walletIntegrity 17/17 and broad Convex 39/39; exact ledger/balance snapshots; earlier failures retained above | 85be8b071fd760610cb26d48e1d640ee16834891 |
+| FIN-005 | Release validates original hold and cannot consume unrelated funds | VERIFIED | Local primitive acceptance; rerun after dependent changes; provider/device acceptance remains separate | Local walletIntegrity 17/17 and broad Convex 39/39; exact ledger/balance snapshots; earlier failures retained above | 85be8b071fd760610cb26d48e1d640ee16834891 |
 | FIN-006 | Distinct real second receipt recorded; one purpose fulfilled once | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
 | FIN-007 | Unexpected application error rolls back all financial effects | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
 | FIN-008 | Expected fulfillment failure credits wallet once without booking | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
-| FIN-009 | Reject NaN/infinity/negative/zero/unsafe amount | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
-| FIN-010 | Minor-unit comparison rejects invalid precision and wrong currency | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
-| FIN-011 | Preserve existing approved rounding and legacy valid numeric balances | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
+| FIN-009 | Reject NaN/infinity/negative/zero/unsafe amount | VERIFIED | Local primitive acceptance; rerun after dependent changes; provider/device acceptance remains separate | Local walletIntegrity 17/17 and broad Convex 39/39; exact ledger/balance snapshots; earlier failures retained above | 85be8b071fd760610cb26d48e1d640ee16834891 |
+| FIN-010 | Minor-unit comparison rejects invalid precision and wrong currency | VERIFIED | Local primitive acceptance; rerun after dependent changes; provider/device acceptance remains separate | Local walletIntegrity 17/17 and broad Convex 39/39; exact ledger/balance snapshots; earlier failures retained above | 85be8b071fd760610cb26d48e1d640ee16834891 |
+| FIN-011 | Preserve existing approved rounding and legacy valid numeric balances | VERIFIED | Local primitive acceptance; rerun after dependent changes; provider/device acceptance remains separate | Local walletIntegrity 17/17 and broad Convex 39/39; exact ledger/balance snapshots; earlier failures retained above | 85be8b071fd760610cb26d48e1d640ee16834891 |
 
 ### VER ? M02/04
 
@@ -182,10 +186,10 @@ Responsible: Domain / Security. Environment/layer: Local integration and mock. E
 
 | Test ID | Scenario | Status | Blocker / retest condition | Completion evidence / actual result | Associated commit SHA |
 | --- | --- | --- | --- | --- | --- |
-| WALK-001 | Public source reference cannot bypass wallet debit | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
+| WALK-001 | Public source reference cannot bypass wallet debit | VERIFIED | Local primitive acceptance; rerun after dependent changes; provider/device acceptance remains separate | Local walkInFundingBoundary 7/7 plus recovery/critical 14/14; source rejection and free/venue/guest controls | 845144a7ea22a4ad29e29f2ab3294ab60dbac4fc |
 | WALK-002 | Reused/unrelated provider receipt cannot fund create | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
 | WALK-003 | Verified owner/KYC/quote/capacity creates and charges once | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
-| WALK-004 | Free/venue-pay/guest-pay legitimate behavior preserved | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
+| WALK-004 | Free/venue-pay/guest-pay legitimate behavior preserved | VERIFIED | Local primitive acceptance; rerun after dependent changes; provider/device acceptance remains separate | Local walkInFundingBoundary 7/7 plus recovery/critical 14/14; source rejection and free/venue/guest controls | 845144a7ea22a4ad29e29f2ab3294ab60dbac4fc |
 
 ### REF ? M01/06
 
@@ -208,7 +212,7 @@ Responsible: Convex / QA. Environment/layer: Local integration. Expected invaria
 | Test ID | Scenario | Status | Blocker / retest condition | Completion evidence / actual result | Associated commit SHA |
 | --- | --- | --- | --- | --- | --- |
 | WD-001 | KYC/nonowner/branch rejection through action and mutation | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
-| WD-002 | Concurrent duplicate request reserves funds once | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
+| WD-002 | Concurrent duplicate request reserves funds once | VERIFIED | Local primitive acceptance; rerun after dependent changes; provider/device acceptance remains separate | Local withdrawalBoundary 20/20; target/currency/precision and exact/concurrent retry snapshots; failure history above | 15973bdd15aee8635fdab6256b8237d8a498de86 |
 | WD-003 | Approval/rejection race cannot consume or return twice | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
 | WD-004 | Approval marker does not claim confirmed bank transfer; evidence access audited | NOT_STARTED | Not run; execute at implementing milestone in isolated environment | None; no test executed | ? |
 

@@ -8,7 +8,7 @@ import {
   internalQuery,
   type ActionCtx,
 } from "./_generated/server";
-import { getRuntimeEnv } from "./runtimeEnv";
+import { assertSyntheticDataResetAllowed, getRuntimeEnv } from "./runtimeEnv";
 
 const REQUIRED_CONFIRMATION = "WIPE_ALL_MATCHHAI_DATA";
 const RESET_ENABLED_ENV = "MATCHHAI_FULL_RESET_ENABLED";
@@ -298,7 +298,9 @@ export const deleteApplicationTableBatch = internalMutation({
     protectedOwnerIds: v.array(v.string()),
     paginationOpts: paginationOptsValidator,
   },
+  returns: v.object({ deleted: v.number(), preserved: v.number(), storageDeleted: v.number(), isDone: v.boolean(), continueCursor: v.string() }),
   handler: async (ctx, args) => {
+    assertSyntheticDataResetAllowed();
     assertAppTableName(args.tableName);
     const protectedZoneIds = new Set(args.protectedZoneIds);
     const protectedOwnerIds = new Set(args.protectedOwnerIds);
@@ -347,7 +349,9 @@ export const resetProtectedZoneResourcesPage = internalMutation({
     zoneId: v.id("zones"),
     paginationOpts: paginationOptsValidator,
   },
+  returns: v.object({ reset: v.number(), isDone: v.boolean(), continueCursor: v.string() }),
   handler: async (ctx, args) => {
+    assertSyntheticDataResetAllowed();
     const result = await ctx.db
       .query("zoneResources")
       .withIndex("by_zoneId", (query) => query.eq("zoneId", args.zoneId))
@@ -380,7 +384,15 @@ export const wipeAllData = action({
     target: v.union(v.literal("dev"), v.literal("prod")),
     includeAuth: v.boolean(),
   },
+  returns: v.object({
+    ok: v.boolean(), target: v.union(v.literal("dev"), v.literal("prod")),
+    applicationDeleted: v.record(v.string(), v.number()), applicationPreserved: v.record(v.string(), v.number()),
+    authDeleted: v.record(v.string(), v.number()), storageDeleted: v.number(), protectedResourcesReset: v.number(),
+    protectedZones: v.array(v.object({ name: v.string(), zoneId: v.string(), ownerUserId: v.string() })),
+    preservedAuthInfrastructure: v.array(v.string()),
+  }),
   handler: async (ctx, args) => {
+    assertSyntheticDataResetAllowed(args.target);
     if (getRuntimeEnv(RESET_ENABLED_ENV) !== "1") {
       throw new Error(`${RESET_ENABLED_ENV} must be set to "1" before wiping data.`);
     }

@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { action, internalMutation } from "./_generated/server";
-import { getRuntimeEnv } from "./runtimeEnv";
+import { assertSyntheticDataResetAllowed, getRuntimeEnv } from "./runtimeEnv";
 
 const REQUIRED_CONFIRMATION = "WIPE_ALL_MATCHHAI_DATA";
 const RESET_ENABLED_ENV = "MATCHHAI_FULL_RESET_ENABLED";
@@ -115,7 +115,9 @@ export const deleteApplicationTableBatch = internalMutation({
     tableName: v.string(),
     limit: v.number(),
   },
+  returns: v.object({ deleted: v.number(), storageDeleted: v.number() }),
   handler: async (ctx, args) => {
+    assertSyntheticDataResetAllowed();
     assertAppTableName(args.tableName);
     const safeLimit = Math.max(1, Math.min(Math.floor(args.limit), 250));
     const documents = await ctx.db.query(args.tableName).take(safeLimit);
@@ -143,7 +145,13 @@ export const wipeAllData = action({
     target: v.union(v.literal("dev"), v.literal("prod")),
     includeAuth: v.boolean(),
   },
+  returns: v.object({
+    ok: v.boolean(), target: v.union(v.literal("dev"), v.literal("prod")),
+    applicationDeleted: v.record(v.string(), v.number()), authDeleted: v.record(v.string(), v.number()),
+    storageDeleted: v.number(), preservedAuthInfrastructure: v.array(v.string()),
+  }),
   handler: async (ctx, args) => {
+    assertSyntheticDataResetAllowed(args.target);
     if (getRuntimeEnv(LEGACY_RESET_ENABLED_ENV) !== "1") {
       throw new Error(
         "This unprotected reset is disabled. Use protectedDataReset:wipeAllData instead.",
