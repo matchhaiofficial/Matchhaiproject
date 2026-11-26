@@ -6,6 +6,8 @@ Local implementation boundary: M01 now has legacy funding/purpose/evidence guard
 
 ## 1. Layers and trust
 
+2026-11-27 M02 implementation starts with a limited synthetic intent foundation: `payments.createIntent/getStatus/getCapabilities`, typed wallet-topup purpose and immutable integer-minor-unit quote, additive `paymentIntents/paymentEvents`, owner/environment/request identity and transactional creation audit. Both explicit synthetic flags, a known development environment and `dev:` deployment are required for writes. Initiation remains explicitly unavailable; no attempt, receipt, financial application, native interface or PayFast method is represented as implemented. Legacy attempt/ledger schemas, balances and provider identity remain unchanged. Receipt/application, history/cancellation, retention/obligation guards and method-specific contracts remain later work. This supersedes only the unimplemented intent-creation portion of the original target-design statement.
+
 ```mermaid
 flowchart TD
  A[Native Matchhai UX] --> B[payments API: auth / purpose / quote / capability]

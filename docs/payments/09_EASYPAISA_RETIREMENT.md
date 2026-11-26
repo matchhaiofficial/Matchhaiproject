@@ -6,6 +6,8 @@ Canonical per-file/line/function/caller evidence, including the complete identif
 
 ## 1. Phased dependency disposition
 
+M02 synthetic quote foundation (`payments.ts`, `paymentModel.ts`, `paymentIntents/paymentEvents`) is provider-independent and remains after legacy gateway retirement. It currently neither creates attempts/receipts nor credits wallets; do not treat it as a replacement for servicing existing Easypaisa obligations. Existing attempt schema, active legacy callers and all retirement gates remain intact.
+
 M01 additions are temporary legacy compatibility dependencies: `convex/legacyPaymentFunding.ts` centralizes old payment/deposit/purpose linkage, `convex/easypaisaCheckoutPurpose.ts` isolates old embedded purposes, and `easypaisaConfig.ts` now also owns legacy inquiry backpressure/timeout configuration. M05 must replace active domain linkage with neutral receipt authority before M08 removes these helpers. Optional legacy inquiry/scheduled-job fields may remain on historical records; never delete or relabel history to remove active gateway code. New claim/rearm functions and existing HTTP/scheduler callers must be included in final retirement search and obligation drain.
 
 | Dependency | Earlier replacement | Temporary requirement | Final M08 disposition |

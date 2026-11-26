@@ -13,6 +13,14 @@
 
 ## Update discipline
 
+## 2026-11-27 — Provider-independent synthetic intent foundation (PAY-003 / PAY-004 / PAY-006 / PAY-018)
+
+- Full Jest compatibility rerun: 82 suites / 435 passes / 43 existing TODOs. Intent-only foundation verified locally; remaining core/mock/real/native milestones remain open.
+
+- IPN network bounds committed locally as `dae347b`. Added typed synthetic topup quote/status/capability APIs and additive intent/creation-event tables with bounded owner/environment/key identity. No attempt/receipt/application, native flow, wallet write or method transport yet; initiation explicitly unavailable.
+- Twenty-seven focused cases and final TypeScript/full Convex 25 files / 324 cases/security Jest 97 passes / 17 existing TODOs pass; global network denial and legacy balance/history preservation checked. No pre-change defect claim for this new feature. Independent reviewer assessed excerpts only.
+- Offline API template generation preserved existing component declarations; full CLI helper import first failed on absent `@sentry/node` without writes. No package/lockfile upgrade, connected codegen/configuration, provider transaction, deployment or push. New synthetic example flags default disabled. Receipt/application and new-obligation retention are next; M01/M02 remain IN_PROGRESS.
+
 ## 2026-11-27 — Optional IPN URL network bounds (PAY-005 / PAY-008 / PAY-018 / PAY-019)
 
 - Final TypeScript/full Convex 24 files / 297 passes (all 15 lookup cases) and security Jest 97 passes / 17 existing TODOs pass. No actual provider request. Remaining callback authenticity, pre-claim amplification and provider compatibility gates retained.

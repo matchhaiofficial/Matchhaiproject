@@ -6,6 +6,12 @@ Original planning snapshot: November 26, 2026, documentation-only commit `db036d
 
 ### Execution checkpoint — 2026-11-27 (Asia/Karachi)
 
+Synthetic foundation full compatibility rerun: Jest 82 suites / 435 passes / 43 existing TODOs. Together with TypeScript and Convex 25 files / 324 passes, intent-only slice is locally verified. No transport/receipt/application/native acceptance is implied. Next bounded owned intent history can proceed independently while attempt/receipt compatibility and retention are prepared.
+
+Synthetic intent foundation final verification: TypeScript, full Convex 25 files / 324 cases, security Jest 97 passes / 17 existing TODOs. All 27 new intent cases included; balances/holds/legacy records unchanged and network denied. M02/PAY-003/PAY-004/PAY-006 are IN_PROGRESS for this limited foundation, not complete. M01 remains IN_PROGRESS independently; real providers, receipt/application, native flow, obligation retention and connected/device acceptance remain pending.
+
+M02 synthetic intent foundation (PAY-003/PAY-004/PAY-006/PAY-018): IPN slice committed locally as `dae347b`. New typed wallet-topup quote persists safe integer PKR cents, authenticated/KYC owner and immutable request identity; concurrent exact retry creates one intent and one creation audit event. Creation requires two explicit synthetic flags, a known development environment and `dev:` binding. Safe owned status remains readable after disable. Capabilities explicitly report initiation unavailable: no attempt/receipt, wallet credit, native mock flow or provider method yet. Twenty-seven focused cases and TypeScript pass; security Jest 97 passes / 17 existing TODOs; full Convex running. API declaration generated offline using installed template and existing module set plus two new modules, preserving component declarations. Initial CLI-helper import failed on missing `@sentry/node` before writes; no dependency change or connected codegen. Retention/obligation integration must precede receipt application. Next: synthetic receipt/attempt/application vertical slice, preserving all M01/provider/device gates.
+
 IPN URL slice final verification: TypeScript passes; full Convex 24 files / 297 tests, including all 15 lookup cases; security Jest 97 passes / 17 existing TODOs. Read/cancellation errors stop before inquiry or financial writes. URL authenticity, pre-claim amplification and actual provider compatibility remain open. Next: independent synthetic intent/immutable quote foundation; no real provider activation or transaction.
 
 IPN URL network-bound slice (PAY-005/PAY-008/PAY-018/PAY-019, SF-10): seat cleanup committed locally as `55e207c`. Reproduced seven callback lookup failures / two controls; now refuses credential-bearing/nonstandard-port URLs, redirects and oversized declared/streamed bodies, checks status before reading and cancels/refuses beyond 64 KiB actual decoded response bytes. Thirteen focused plus 30 neighboring inquiry cases passed before adding read/cancellation-error controls from excerpt review. TypeScript/full Convex pending; security Jest 97 passes / 17 existing TODOs. No actual network request: HTTP fetch and Node inquiry both mocked. Pre-lookup amplification, authenticated callback/path/allowlist contract, provider compatibility with refusal and actual usage remain OPEN; local limit is not provider SLA. Next safe independent work: provider-independent synthetic intent foundation; real method transport remains disabled/gated.
@@ -104,10 +110,10 @@ Every record below carries the requested fields. Exact source paths/functions an
 | --- | --- | --- | --- |
 | PAY-001 | M00 | Repository audit and implementation baseline validation | VERIFIED |
 | PAY-002 | M04 | Provider capability and official contract closure | BLOCKED |
-| PAY-003 | M02 | Provider-independent service and typed contracts | NOT_STARTED |
-| PAY-004 | M02 | Incremental additive schema and compatibility | NOT_STARTED |
+| PAY-003 | M02 | Provider-independent service and typed contracts | IN_PROGRESS |
+| PAY-004 | M02 | Incremental additive schema and compatibility | IN_PROGRESS |
 | PAY-005 | M01 | Financial hardening and processing extraction | IN_PROGRESS |
-| PAY-006 | M02 | Secure configuration and isolated migration QA | NOT_STARTED |
+| PAY-006 | M02 | Secure configuration and isolated migration QA | IN_PROGRESS |
 | PAY-007 | M03 | Native shared interface and mock integration | NOT_STARTED |
 | PAY-008 | M02 | Verification, callback intake and atomic application | NOT_STARTED |
 | PAY-009 | M03 | Wallet top-up vertical slice first | NOT_STARTED |
@@ -169,9 +175,9 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Security considerations: Failed integrity stops dependent work.
 - Rollback strategy: B/D as defined above and in rollout runbook.
 - Current status: `IN_PROGRESS`.
-- Blockers: Shared inquiry amplification, remaining domain/numeric acceptance and official provider contracts/provenance remain open. New-obligation retention extends with M02. No deployed-state verification or release approval.
+- Blockers: Optional pre-lookup IPN URL amplification, remaining domain/numeric acceptance and official provider contracts/provenance remain open. New-obligation retention extends with M02. No deployed-state verification or release approval.
 - Completion evidence: Local wallet/KYC, withdrawal, walk-in, refund, reset, customer/admin DTO and conservative legacy evidence tests/commits recorded in current checkpoints; M01 is not complete.
-- Associated commit SHA: `1214ae0`, `85be8b0`, `15973bd`, `845144a`, `5b683d1`, `7b726c7`, `033865e`, `fc42e02`, `1b69cee`, `135acb6`, `22f4b5e` (all local; current create follow-up uncommitted).
+- Associated commit SHA: `1214ae0`, `85be8b0`, `15973bd`, `845144a`, `5b683d1`, `7b726c7`, `033865e`, `fc42e02`, `1b69cee`, `135acb6`, `22f4b5e`, `ea17955`, `f653512`, `3ecb793`, `0cc0d6d`, `64bb6b9`, `8363115`, `55e207c`, `dae347b` (all local).
 
 ### M02 — Provider-independent payment infrastructure
 
@@ -187,9 +193,9 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Required tests: AUTH-*; FIN-*; VER-*; MIG-*; PERF-*; exact scenarios in test inventory.
 - Security considerations: No undocumented provider transport.
 - Rollback strategy: B as defined above and in rollout runbook.
-- Current status: `NOT_STARTED`.
-- Blockers: Connected child work conditional; core independent.
-- Completion evidence: None for implementation; planning/source inspection only. No application tests executed.
+- Current status: `IN_PROGRESS`.
+- Blockers: Connected child work conditional; core independent. Receipt/application, attempt linkage, recovery/history and new-obligation retention still pending.
+- Completion evidence: Synthetic intent/quote/creation-event foundation: 27 local focused passes and TypeScript/security checks; current verification checkpoint above. No financial application or real method claim.
 - Associated commit SHA: — (no implementation commit).
 
 ### M03 — Native payment interfaces and mock integration
@@ -385,9 +391,9 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Required tests: AUTH-*; SEC-005–009; LIFE-*; cases/evidence in `07_TEST_INVENTORY.md`.
 - Security considerations: Centralized actor/KYC and explicit environment.
 - Rollback strategy: A/B as defined above; retain records and no duplicate financial recovery.
-- Current status: `NOT_STARTED`.
-- Blockers: Independent core can proceed after implementation authorization.
-- Completion evidence: None for implementation. Existing planning/source evidence is in this package; no runtime pass claimed.
+- Current status: `IN_PROGRESS`.
+- Blockers: Remaining attempt/receipt/application/status/history/cancel contracts pending; actual provider capabilities remain separately gated.
+- Completion evidence: Typed owned synthetic intent creation/immutable quote/status/capability DTO and 27 local focused cases; current verification checkpoint above.
 - Associated commit SHA: — (no implementation commit).
 
 ### PAY-004 — Incremental additive schema and compatibility
@@ -406,9 +412,9 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Required tests: MIG-*; FIN-009–011; PERF-004; cases/evidence in `07_TEST_INVENTORY.md`.
 - Security considerations: Retention; no destructive import or false evidence backfill.
 - Rollback strategy: B as defined above; retain records and no duplicate financial recovery.
-- Current status: `NOT_STARTED`.
-- Blockers: Historical runtime inventory and actual migration execution pending.
-- Completion evidence: None for implementation. Existing planning/source evidence is in this package; no runtime pass claimed.
+- Current status: `IN_PROGRESS`.
+- Blockers: Historical runtime inventory and actual migration execution pending; receipt/attempt and obligation-retention expansion still pending.
+- Completion evidence: Additive synthetic intent/event schema and legacy record/balance preservation tests. No existing financial rows/attempt schema rewritten or connected migration executed.
 - Associated commit SHA: — (no implementation commit).
 
 ### PAY-005 — Financial hardening and processing extraction
@@ -448,9 +454,9 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Required tests: AUTH-004–010; SEC-005–008; PERF-001; cases/evidence in `07_TEST_INVENTORY.md`.
 - Security considerations: No EXPO_PUBLIC secrets or silent reuse of historic live-enabled QA.
 - Rollback strategy: B/C as defined above; retain records and no duplicate financial recovery.
-- Current status: `NOT_STARTED`.
-- Blockers: Actual environment/credentials configuration requires explicit nonproduction scope.
-- Completion evidence: None for implementation. Existing planning/source evidence is in this package; no runtime pass claimed.
+- Current status: `IN_PROGRESS`.
+- Blockers: Actual environment/credentials configuration requires explicit nonproduction scope; PayFast method/merchant configuration remains unimplemented.
+- Completion evidence: Explicit synthetic-only write gate, fail-closed environment tests and disabled example flags; initiation remains unavailable. No connected configuration changed.
 - Associated commit SHA: — (no implementation commit).
 
 ### PAY-007 — Native shared interface and mock integration

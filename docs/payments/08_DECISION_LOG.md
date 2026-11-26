@@ -59,6 +59,10 @@ Historical audit documents contain previous test/deploy claims; preserve them as
 
 ## Change control
 
+### DEC-027 — Begin provider-independent synthetic intent quotes without funds (2026-11-27)
+
+Incrementally add only typed wallet-topup intents and creation events now. Immutable quote and request identity bind the authenticated owner, synthetic environment, PKR amount in safe integer minor units and version. A bounded duplicate lookup plus mutation atomicity enforces exact retry; no unique-index assumption. Two explicit synthetic flags, a known development environment and `dev:` deployment are required; examples default disabled. Status inspection remains owner-bound when initiation is disabled. Capabilities explicitly report initiation unavailable. No fake hosted fields, provider/attempt relabel, verified receipt, money credit, method entitlement or native success is created. Expand attempt/receipt/application and obligation retention before enabling mock finances. New intent/event tables do not justify rewriting or deleting old financial rows. Offline API generation uses installed Convex template and preserves existing component declarations; actual component/deployment codegen compatibility remains an authorized deployment check.
+
 ### DEC-026 — Bound optional legacy IPN network lookup (2026-11-27)
 
 Retain lookup as an untrusted order-location hint, never payment evidence. Enforce existing HTTPS/exact hostname plus no credentials/non443, disable redirects, reject error status before body read and enforce a 64 KiB actual decoded-response-byte budget with cancellation. This is a local resource boundary, not an official provider payload limit/redirect contract; actual compatibility is a release gate. Existing 10-second timeout unchanged. URL lookup still precedes payment lookup/inquiry claim, so callback authenticity and amplification remain open; no invented callback acknowledgement policy or PayFast contract. Independent inquiry remains required for financial facts.

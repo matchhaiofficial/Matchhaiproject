@@ -4,6 +4,12 @@ The original documentation commit contains source-inspection evidence only. Actu
 
 ## Status and execution rules
 
+### Synthetic intent foundation — 2026-11-27
+
+Full compatibility rerun passes: Jest 82 suites / 435 cases / 43 existing TODOs, in addition to TypeScript/full Convex 25 files / 324 cases and security Jest. No TODO removed or failure suppressed.
+
+`convex-test/paymentIntentFoundation.test.ts`: 27/27 first implementation cases pass; no pre-existing defect reproduction attributed to this new feature. Full Convex 25 files / 324 passes, TypeScript and security Jest 97 passes / 17 existing TODOs pass. Covers immutable exact-cent quote/event, eight concurrent retries, changed-input collision, duplicate stored identity review, owner separation, anonymous/foreign status denial, KYC/suspension, money/key validation, production/unknown/non-synthetic fail-closed gates, disabled-history recovery and runtime unsupported purpose/currency denial. Explicit global network-denial assertion and unchanged user balances/holds/legacy rows prove no transport or financial application in this slice. Review assessed supplied excerpt only; parent executed tests. Attempt/receipt/application/native/provider/end-to-end acceptance remains pending.
+
 ### IPN lookup network bounds — 2026-11-27
 
 Final full Convex: 24 files / 297 passes, including all 15 lookup cases and read/cancellation error controls. TypeScript and security Jest 97 passes / 17 existing TODOs pass. No request went to a real provider; mock lookup and inquiry implementations are explicit. Remaining connected compatibility/authenticity/amplification acceptance is unchanged.

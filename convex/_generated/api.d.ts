@@ -8,6 +8,11 @@
  * @module
  */
 
+import type {
+  ApiFromModules,
+  FilterApi,
+  FunctionReference,
+} from "convex/server";
 import type * as accountDeletion from "../accountDeletion.js";
 import type * as accountStatusPolicy from "../accountStatusPolicy.js";
 import type * as admin from "../admin.js";
@@ -52,6 +57,8 @@ import type * as matchroomPricing from "../matchroomPricing.js";
 import type * as matchrooms from "../matchrooms.js";
 import type * as migrations from "../migrations.js";
 import type * as notifications from "../notifications.js";
+import type * as paymentModel from "../paymentModel.js";
+import type * as payments from "../payments.js";
 import type * as phoneOtp from "../phoneOtp.js";
 import type * as posthog from "../posthog.js";
 import type * as presence from "../presence.js";
@@ -92,12 +99,14 @@ import type * as zoneWallet from "../zoneWallet.js";
 import type * as zoneWithdrawals from "../zoneWithdrawals.js";
 import type * as zones from "../zones.js";
 
-import type {
-  ApiFromModules,
-  FilterApi,
-  FunctionReference,
-} from "convex/server";
-
+/**
+ * A utility for referencing Convex functions in your app's API.
+ *
+ * Usage:
+ * ```js
+ * const myFunctionReference = api.myModule.myFunction;
+ * ```
+ */
 declare const fullApi: ApiFromModules<{
   accountDeletion: typeof accountDeletion;
   accountStatusPolicy: typeof accountStatusPolicy;
@@ -143,6 +152,8 @@ declare const fullApi: ApiFromModules<{
   matchrooms: typeof matchrooms;
   migrations: typeof migrations;
   notifications: typeof notifications;
+  paymentModel: typeof paymentModel;
+  payments: typeof payments;
   phoneOtp: typeof phoneOtp;
   posthog: typeof posthog;
   presence: typeof presence;
@@ -183,28 +194,10 @@ declare const fullApi: ApiFromModules<{
   zoneWithdrawals: typeof zoneWithdrawals;
   zones: typeof zones;
 }>;
-
-/**
- * A utility for referencing Convex functions in your app's public API.
- *
- * Usage:
- * ```js
- * const myFunctionReference = api.myModule.myFunction;
- * ```
- */
 export declare const api: FilterApi<
   typeof fullApi,
   FunctionReference<any, "public">
 >;
-
-/**
- * A utility for referencing Convex functions in your app's internal API.
- *
- * Usage:
- * ```js
- * const myFunctionReference = internal.myModule.myFunction;
- * ```
- */
 export declare const internal: FilterApi<
   typeof fullApi,
   FunctionReference<any, "internal">

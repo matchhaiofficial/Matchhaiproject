@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { paymentPurposeValidator, paymentQuoteValidator } from "./paymentModel";
 
 // Skill score validator (reusable)
 const skillScoreValidator = v.object({
@@ -547,6 +548,19 @@ export default defineSchema({
     .index("by_userId", ["userId"])
     .index("by_phoneHash_and_createdAt", ["phoneHash", "createdAt"])
     .index("by_phoneHash_and_status_and_updatedAt", ["phoneHash", "status", "updatedAt"]),
+
+  paymentIntents: defineTable({
+    userId: v.id("users"), environment: v.literal("synthetic"), purpose: paymentPurposeValidator,
+    quote: paymentQuoteValidator, state: v.literal("created"), requestKey: v.string(), requestIdentity: v.string(),
+    createdAt: v.number(), updatedAt: v.number(),
+  })
+    .index("by_userId_and_environment_and_requestKey", ["userId", "environment", "requestKey"])
+    .index("by_userId", ["userId"]),
+
+  paymentEvents: defineTable({
+    intentId: v.id("paymentIntents"), actorId: v.id("users"), kind: v.literal("intent_created"),
+    environment: v.literal("synthetic"), createdAt: v.number(),
+  }).index("by_intentId", ["intentId"]),
 
   paymentTransactions: defineTable({
     provider: v.union(v.literal("easypaisa")),

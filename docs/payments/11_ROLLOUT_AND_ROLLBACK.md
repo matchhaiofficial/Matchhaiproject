@@ -4,6 +4,8 @@ Milestone 08 establishes readiness and final legacy retirement; **Milestone 09 r
 
 ## Production release blockers
 
+Synthetic intent foundation (DEC-027) is not enabled by this change: both example flags default zero; creation additionally requires known development `MATCHHAI_ENV` and `dev:` deployment. No actual configuration changed. Preserve new `paymentIntents/paymentEvents` and their schema/indexes on rollback. Safe owned quote reads can continue after disable. No receipt/application/attempt or bank success is available yet; extend retention/account-deletion/new-obligation safeguards and verify real component/deployment codegen before future mock finances. Offline API declaration generation does not establish connected deployment compatibility.
+
 Legacy optional IPN URL lookup (DEC-026): confirm authorized hostname/path, no-redirect/default-HTTPS-port compatibility and response sizes against complete official legacy contracts before rollout. Current local 64 KiB decoded-byte budget is a defensive resource bound, not provider documentation. Failed statuses no longer read provider bodies; callback acknowledgement/retry compatibility remains unverified. Pre-lookup URL request amplification and callback authenticity are still release blockers. Do not treat local mocked tests as provider acceptance.
 
 Seat payment notification cleanup adds `notifications.by_toUid_and_data_intentId_and_type_and_status`. Historical writer IDs and index behavior require compatible deployment verification before enabling this code; no connected schema push was run. Preserve expanded index/schema on rollback; actual total read bytes/billing and separate room join-request scan remain unresolved SF-11 gates.
