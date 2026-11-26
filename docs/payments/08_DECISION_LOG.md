@@ -59,6 +59,10 @@ Historical audit documents contain previous test/deploy claims; preserve them as
 
 ## Change control
 
+### DEC-019 — Bind existing create totals and replay the persisted server charge (2026-11-26)
+
+Enforces existing native `ceil(pricePerPlayer * captainSeatsPaid)` calculation and server pricing-cap policy, traced at `app/matchrooms/create/index.tsx` and `convex/matchroomPricing.ts`; no new fee/pricing formula. Public/provider create inputs must be finite, PKR, consistent and within seat capacity. Fractional computed unit prices retain existing whole-PKR total rounding. New rooms store an optional original financial request identity; no historical rewrite/backfill. Exact retry uses stored server charge even if current venue price changes. Provider top-up excess remains wallet credit; room creation/debit are atomic inside the finalizer. Historical ambiguous identities require review. This is financial replay binding, not full typed domain/receipt architecture or proof of unresolved venue pricing; those remain later acceptance.
+
 ### DEC-018 — Missing provider facts cannot be replaced with expected values (2026-11-26)
 
 Enforces founder no-fabricated-financial-evidence requirements (SF-04/05, PAY-008/PAY-018). The local legacy transport may credit only with complete matching direct facts from a successful server inquiry response; request/snapshot/inbound hints cannot fill gaps. This is a conservative refusal boundary, not an assertion that any live provider response has these fields or a new official API/receipt contract. Missing/unknown response shapes and possible cross-merchant/environment receipt collisions require review; exact official contracts remain unresolved release gates. Existing paid history/balances stay intact; no fake backfill. A provider/reference index conservatively quarantines reuse and changing applied receipt identity; actual provider uniqueness scope must be modeled separately in the new receipt architecture. Actual response compatibility and entitlement evidence are required before deployment. No settlement, fee, refund entitlement, payout or clearing rule changes.

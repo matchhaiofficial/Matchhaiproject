@@ -747,6 +747,7 @@ export default defineSchema({
     // existing room (instead of inserting a duplicate + double-debiting the
     // wallet) when the same attempt is retried (double-tap, network retry).
     clientCreateRequestId: v.optional(v.string()),
+    createFinancialIdentity: v.optional(v.string()),
     merchantSettlementStatus: v.optional(v.union(v.literal("pending"), v.literal("captured"))),
     merchantSettlementAt: v.optional(v.number()),
     merchantSettlementAmount: v.optional(v.number()),

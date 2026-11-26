@@ -65,6 +65,8 @@ Keep this evidence local under DEC-015 (public repository). SF-02 reservation gu
 
 ## SF-07 — Incomplete numeric validation
 
+Create follow-up after `22f4b5e`: 12 new assertions failed (11 accepted inconsistent create inputs; Infinity already returned an insufficient-balance failure with no write). Added exact consistency with existing `ceil(unit price * paid seats)` formula, finite/range/PKR/seat-count checks, preserving free and fractional unit pricing and captain coverage. Separate priced-zone tests reproduced capped-quote retry failure and provider overcharge (15 charged versus stored server price 10). Persisted optional original financial request identity now binds retries; both direct/provider creation charge the stored server total. Internal provider room create and debit share a nested mutation; redundant gateway-side room debits removed. Twenty-seven domain cases plus two recovery controls pass; final typecheck/security checks pending. Full typed server quote coverage remains M02/M05 work.
+
 - **Priority:** P0. **State:** IN_PROGRESS (wallet primitives and withdrawal inputs locally verified; other monetary boundaries pending). **Tasks:** PAY-005, PAY-004, PAY-018.
 - **Evidence:** monetary functions accept `v.number()` with several `amount <= 0` checks; that is not a complete finite/precision/range policy. `amountsMatch:953` uses float difference, while create/challenge paths have existing whole-rupee rounding.
 - **Remediation:** checked finite positive safe minor-unit comparison for new payments; preserve approved domain rounding and historical numeric records. Audit/flag incompatible historic precision, never silently adjust balances.

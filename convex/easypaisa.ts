@@ -2743,22 +2743,6 @@ export const applyProviderUpdate = internalMutation({
         });
         const matchroomId = finalizeResult?.matchroomId;
         if (matchroomId) {
-          await ctx.runMutation(internal.wallet.deductFundsInternal, {
-            amount: row.amount,
-            metadata: {
-              flow:
-                String(matchroomCreateArgs.locationMode || "") === "broadcast"
-                  ? "broadcast_matchroom_create"
-                  : "zone_matchroom_create",
-              matchroomId: String(matchroomId),
-              provider: "easypaisa",
-              orderRefNum: row.orderRefNum,
-              transactionId: String(row._id),
-            },
-            reference: `matchroom_create:${String(matchroomId)}`,
-            source: "matchroom_create",
-            userId: row.userId,
-          });
           sourcePayload = {
             ...sourcePayload,
             matchroomCreate: {
@@ -3008,22 +2992,6 @@ export const applyProviderUpdate = internalMutation({
         const matchroomId = finalizeResult?.matchroomId;
         if (matchroomId) {
           createdWalletTopupMatchroomId = String(matchroomId);
-          await ctx.runMutation(internal.wallet.deductFundsInternal, {
-            amount: row.amount,
-            metadata: {
-              flow:
-                String(walletTopupMatchroomCreateArgs.locationMode || "") === "broadcast"
-                  ? "broadcast_matchroom_create"
-                  : "zone_matchroom_create",
-              matchroomId: String(matchroomId),
-              provider: "easypaisa",
-              orderRefNum: row.orderRefNum,
-              transactionId: String(row._id),
-            },
-            reference: `matchroom_create:${String(matchroomId)}`,
-            source: "matchroom_create",
-            userId: row.userId,
-          });
           sourcePayload = {
             ...sourcePayload,
             matchroomCreate: {

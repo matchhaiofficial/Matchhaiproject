@@ -6,6 +6,10 @@ Original planning snapshot: November 26, 2026, documentation-only commit `db036d
 
 ### Execution checkpoint — 2026-11-26 (Asia/Karachi)
 
+Create slice final verification: TypeScript passed; full Convex 17 files / 165 passes; security Jest 19 suites / 97 passes / 17 existing TODOs. Expanded 38 domain cases cover independent excerpt review findings (legacy fields/free defaults: six original failures), exact-balance capped quote and a final self-review team-mode omission (one original failure). All corrected, with no historical backfill. Four resumed test fixture type errors were corrected using validated IDs before the final passing TypeScript run. Reviewer could assess supplied excerpts only; parent ran tests. M01 remains IN_PROGRESS. Next actionable: checkout purpose isolation and inquiry claims; no push under DEC-015.
+
+Latest legacy evidence commit `22f4b5e` (local only). Create totals/quote replay slice IN_PROGRESS: 12 assertions initially failed (11 inconsistent inputs accepted; Infinity already safely rejected as insufficient balance), then two independent priced-zone cases reproduced capped-quote replay conflict/provider overcharge. Existing whole-PKR rounding formula and pricing-cap policy preserved. New optional request financial identity records original inputs only for new rooms; retries bind original context and charge persisted server total. Internal provider creation/debit now atomic; genuine excess remains wallet credit. Expanded 27 domain + 2 recovery cases pass, including changed live venue price on retry and rollback after prior funding was spent. Typecheck/security checks running. No historical backfill or provider operation.
+
 Legacy evidence final checks: TypeScript passed; full Convex rerun alone passed 17 files / 135 tests; security Jest 19 suites / 97 passes / 17 existing TODOs. Prior full run alongside TypeScript: 134 passes / one first-admin cold-transform timeout; retained as failed, no timeout change. Distinct self-review traced every provider-update caller, removed expected-value substitutions, checked direct-response provenance, exact amounts, alias consistency, independent receipt identity, indexed atomic reuse checks and paid-history preservation. This remains a local conservative refusal boundary; actual contracts and deployed applicability unverified. Next: inquiry claim amplification, safe diagnostics/logging, remaining M01 numeric/domain constraints, then independent payment core.
 
 Latest admin diagnostic commit `135acb6` (local only). Legacy verification slice IN_PROGRESS: original 12 failures / 1 control; two receipt identity regressions separately reproduced. Added conservative direct server-inquiry evidence gate, exact amount/PKR/order/final status/independent transaction ID, successful HTTP requirement and atomic provider/reference collision quarantine. Expected snapshot/request/inbound values cannot supply financial proof; finalize/IPN substitutions removed. Twenty expanded cases pass; neighboring late-payment/walk-in recovery passed with explicit complete synthetic facts. Security Jest 19 suites / 97 passes / 17 existing TODOs passed. Full regression/typecheck pending after final changes. Actual field/merchant/environment/receipt contracts remain blocked, unknown responses require review (DEC-018). No provider transaction/deployment/history rewrite.
@@ -129,9 +133,9 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Security considerations: Failed integrity stops dependent work.
 - Rollback strategy: B/D as defined above and in rollout runbook.
 - Current status: `IN_PROGRESS`.
-- Blockers: Remaining walk-in authority, refund remainder, projection, reset and broader M01 acceptance pending; validated wallet/KYC slices are recorded above.
-- Completion evidence: None for implementation; planning/source inspection only. No application tests executed.
-- Associated commit SHA: — (no implementation commit).
+- Blockers: Shared inquiry amplification, remaining domain/numeric acceptance and official provider contracts/provenance remain open. New-obligation retention extends with M02. No deployed-state verification or release approval.
+- Completion evidence: Local wallet/KYC, withdrawal, walk-in, refund, reset, customer/admin DTO and conservative legacy evidence tests/commits recorded in current checkpoints; M01 is not complete.
+- Associated commit SHA: `1214ae0`, `85be8b0`, `15973bd`, `845144a`, `5b683d1`, `7b726c7`, `033865e`, `fc42e02`, `1b69cee`, `135acb6`, `22f4b5e` (all local; current create follow-up uncommitted).
 
 ### M02 — Provider-independent payment infrastructure
 

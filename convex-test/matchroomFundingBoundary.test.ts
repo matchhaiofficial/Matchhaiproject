@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "../convex/test.setup";
+import { syntheticLegacyInquiryEvidence } from "../__tests__/fixtures/legacyInquiry";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -28,6 +29,119 @@ async function fixture() {
 }
 
 describe("matchroom funding authority", () => {
+  async function cappedZoneFixture() {
+    const f = await fixture();
+    const zoneId = await f.t.run(async (ctx) => {
+      const id = await ctx.db.insert("zones", {
+        ownerUid: f.userId, name: "Synthetic Priced Venue", status: "active", games: ["cs2"],
+        branches: [{ id: "b1", name: "Synthetic Branch" }], pricing: { pc: { standard: { price: 10 } } }, createdAt: 1, updatedAt: 1,
+      });
+      for (let i = 0; i < 10; i++) await ctx.db.insert("zoneResources", {
+        zoneId: id, branchId: "b1", kind: "pc", assetType: "pc", tier: "standard", name: `Synthetic PC ${i}`,
+        lifecycleStatus: "available", createdAt: 1, updatedAt: 1,
+      });
+      return id;
+    });
+    return { ...f, zoneId, args: { ...f.args, locationMode: "zone", zoneId: String(zoneId), branchId: "b1", requestedResourceAssetType: "pc", requestedResourceTier: "standard" } };
+  }
+
+  test.each([100, 10])("server-capped quote replays its charge with starting balance %s", async (balance) => {
+    const { t, userId, zoneId, actor, args, state } = await cappedZoneFixture();
+    await t.run((ctx) => ctx.db.patch(userId, { walletBalance: balance }));
+    const roomId = await actor.mutation(api.matchrooms.create, args);
+    const first = await state();
+    expect(first.user?.walletBalance).toBe(balance - 10);
+    expect(first.rooms[0].paymentAmount).toBe(10);
+    await t.run((ctx) => ctx.db.patch(zoneId, { pricing: { pc: { standard: { price: 20 } } } }));
+    expect(await actor.mutation(api.matchrooms.create, args)).toBe(roomId);
+    expect(await state()).toEqual(first);
+  });
+
+  test("equivalent explicit defaults preserve a new request identity", async () => {
+    const { actor, args, state } = await cappedZoneFixture();
+    const { requestedResourceAssetType, ...implicitDefault } = args;
+    const roomId = await actor.mutation(api.matchrooms.create, implicitDefault);
+    const first = await state();
+    expect(await actor.mutation(api.matchrooms.create, { ...args, durationMinutes: 999 })).toBe(roomId);
+    expect(await state()).toEqual(first);
+  });
+
+  test("a legacy capped quote without original identity requires review", async () => {
+    const { t, actor, args, state } = await cappedZoneFixture();
+    const roomId = await actor.mutation(api.matchrooms.create, args);
+    if (typeof roomId !== "string") throw new Error("Missing synthetic room");
+    await t.run(async (ctx) => {
+      const id = ctx.db.normalizeId("matchrooms", roomId);
+      if (!id) throw new Error("Invalid synthetic room ID");
+      await ctx.db.patch(id, { createFinancialIdentity: undefined });
+    });
+    const before = await state();
+    await expect(actor.mutation(api.matchrooms.create, args)).rejects.toThrow(/identity|review/i);
+    expect(await state()).toEqual(before);
+  });
+
+  test("legacy free amount omission and explicit zero are compatible without backfill", async () => {
+    const { t, actor, args, state } = await fixture();
+    const freeArgs = { ...args, pricing: { perPlayer: 0, currency: "PKR" }, paymentAmount: 0 };
+    const roomId = await actor.mutation(api.matchrooms.create, freeArgs);
+    if (typeof roomId !== "string") throw new Error("Missing synthetic room");
+    await t.run(async (ctx) => {
+      const id = ctx.db.normalizeId("matchrooms", roomId);
+      if (!id) throw new Error("Invalid synthetic room ID");
+      await ctx.db.patch(id, { createFinancialIdentity: undefined, paymentAmount: undefined });
+    });
+    const before = await state();
+    expect(await actor.mutation(api.matchrooms.create, freeArgs)).toBe(roomId);
+    expect(await state()).toEqual(before);
+    expect(before.rooms[0].createFinancialIdentity).toBeUndefined();
+  });
+
+  test("exact legacy paid request replays without a second charge or identity backfill", async () => {
+    const { t, actor, args, state } = await fixture();
+    const roomId = await actor.mutation(api.matchrooms.create, args);
+    if (typeof roomId !== "string") throw new Error("Missing synthetic room");
+    await t.run(async (ctx) => {
+      const id = ctx.db.normalizeId("matchrooms", roomId);
+      if (!id) throw new Error("Invalid synthetic room ID");
+      await ctx.db.patch(id, { createFinancialIdentity: undefined });
+    });
+    const before = await state();
+    expect(await actor.mutation(api.matchrooms.create, args)).toBe(roomId);
+    expect(await state()).toEqual(before);
+  });
+
+  test.each([{ seriesType: "BO3" }, { requestedResourceTier: "premium" }, { reservedSlots: 2 }, { teamPaymentMode: "captain_pays_all" }, { branchId: "different-branch" }])("legacy replay rejects changed persisted or unknown intent fields %j", async (change) => {
+    const { t, actor, args, state } = await fixture();
+    const roomId = await actor.mutation(api.matchrooms.create, args);
+    if (typeof roomId !== "string") throw new Error("Missing synthetic room");
+    await t.run(async (ctx) => {
+      const id = ctx.db.normalizeId("matchrooms", roomId);
+      if (!id) throw new Error("Invalid synthetic room ID");
+      await ctx.db.patch(id, { createFinancialIdentity: undefined });
+    });
+    const before = await state();
+    await expect(actor.mutation(api.matchrooms.create, { ...args, ...change })).rejects.toThrow(/identity|review/i);
+    expect(await state()).toEqual(before);
+  });
+
+  test("server-capped provider purchase retains the genuine excess as wallet credit", async () => {
+    const { t, userId, args, state } = await cappedZoneFixture();
+    await t.run((ctx) => ctx.db.insert("paymentTransactions", {
+      provider: "easypaisa", kind: "wallet_topup", status: "pending", userId, amount: 15, currency: "PKR", orderRefNum: "synthetic-capped-order",
+      checkoutToken: "synthetic-capped-token", appReturnUrl: "matchhai://wallet", providerPayload: { checkoutContext: { matchroomCreateArgs: args } }, createdAt: 1, updatedAt: 1,
+    }));
+    const update = { orderRefNum: "synthetic-capped-order", source: "inquiry" as const, snapshot: {
+      transactionStatus: "SUCCESS", responseCode: "0000", paymentMode: "MA", rawPayload: syntheticLegacyInquiryEvidence("synthetic-capped-order", 15, "synthetic-capped-receipt"),
+    } };
+    await t.mutation(internal.easypaisa.applyProviderUpdate, update);
+    const first = await state();
+    expect(first.rooms[0].paymentAmount).toBe(10);
+    expect(first.ledger.filter((row) => row.type === "withdrawal").map((row) => row.amount)).toEqual([10]);
+    expect(first.user?.walletBalance).toBe(105);
+    await t.mutation(internal.easypaisa.applyProviderUpdate, update);
+    expect(await state()).toEqual(first);
+  });
+
   async function fundedSeatFixture() {
     const f = await fixture();
     const roomId = await f.t.run((ctx) => ctx.db.insert("matchrooms", {
@@ -104,6 +218,61 @@ describe("matchroom funding authority", () => {
     expect(result.user?.walletBalance).toBe(85);
     expect(result.rooms).toHaveLength(1);
     expect(result.ledger).toHaveLength(1);
+  });
+
+  test("same create key cannot change covered seats while retaining the same total", async () => {
+    const { actor, args, state } = await fixture();
+    await actor.mutation(api.matchrooms.create, args);
+    const first = await state();
+    await expect(actor.mutation(api.matchrooms.create, { ...args, pricing: { perPlayer: 7.5, currency: "PKR" }, paymentReservedSlots: 2 })).rejects.toThrow(/identity/i);
+    expect(await state()).toEqual(first);
+  });
+
+  test("same create key cannot change team mode", async () => {
+    const { actor, args, state } = await fixture();
+    await actor.mutation(api.matchrooms.create, args);
+    const before = await state();
+    await expect(actor.mutation(api.matchrooms.create, { ...args, teamMode: "team" })).rejects.toThrow(/identity/i);
+    expect(await state()).toEqual(before);
+  });
+
+  test("failed funded creation rolls back room writes without altering earlier credit/spend", async () => {
+    const { t, userId, args, state } = await fixture();
+    const paymentId = await t.run((ctx) => ctx.db.insert("paymentTransactions", {
+      provider: "easypaisa", kind: "wallet_topup", status: "pending", userId, amount: 15, currency: "PKR", orderRefNum: "synthetic-spent-order",
+      checkoutToken: "synthetic-spent-token", appReturnUrl: "matchhai://wallet", providerPayload: { checkoutContext: { matchroomCreateArgs: args } }, createdAt: 1, updatedAt: 1,
+    }));
+    await t.mutation(internal.wallet.addFunds, { userId, amount: 15, reference: "easypaisa:synthetic-spent-order", metadata: {
+      provider: "easypaisa", transactionId: String(paymentId), orderRefNum: "synthetic-spent-order", source: "wallet_topup",
+    } });
+    await t.mutation(internal.wallet.deductFundsInternal, { userId, amount: 115, reference: "synthetic-prior-spend" });
+    const before = await state();
+    await expect(t.mutation(internal.matchrooms.finalizePaidCreateFromProvider, { userId, amount: 15, orderRefNum: "synthetic-spent-order", matchroomCreateArgs: args })).rejects.toThrow(/insufficient/i);
+    expect(await state()).toEqual(before);
+    expect(before.rooms).toHaveLength(0);
+  });
+
+  test.each([
+    { paymentAmount: 0 }, { paymentAmount: 1 }, { paymentAmount: 15.01 }, { paymentAmount: NaN }, { paymentAmount: Infinity },
+    { paymentReservedSlots: 0 }, { paymentReservedSlots: -1 }, { paymentReservedSlots: 1.5 }, { paymentReservedSlots: 3 },
+    { paymentStatus: "unpaid" }, { paymentCurrency: "USD" }, { pricing: { perPlayer: NaN, currency: "PKR" } },
+  ])("public create rejects inconsistent monetary inputs %j without effects", async (change) => {
+    const { actor, args, state } = await fixture();
+    const before = await state();
+    await expect(actor.mutation(api.matchrooms.create, { ...args, ...change })).rejects.toThrow();
+    expect(await state()).toEqual(before);
+  });
+
+  test.each([
+    { pricing: { perPlayer: 0, currency: "PKR" }, paymentAmount: 0, paymentReservedSlots: 1, remaining: 100 },
+    { pricing: { perPlayer: 12.5, currency: "PKR" }, paymentAmount: 13, paymentReservedSlots: 1, remaining: 87 },
+    { pricing: { perPlayer: 15, currency: "PKR" }, paymentAmount: 30, paymentReservedSlots: 2, remaining: 70 },
+  ])("preserves existing free, rounded and captain-covered totals %j", async ({ remaining, ...change }) => {
+    const { actor, args, state } = await fixture();
+    await actor.mutation(api.matchrooms.create, { ...args, ...change });
+    const result = await state();
+    expect(result.user?.walletBalance).toBe(remaining);
+    expect(result.rooms).toHaveLength(1);
   });
 
   test("legacy internal creation requires stored funding evidence", async () => {

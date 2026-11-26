@@ -13,6 +13,16 @@
 
 ## Update discipline
 
+## 2026-11-26 — Create totals and capped-quote replay (PAY-005 / PAY-011 / PAY-018)
+
+- Final checks passed: TypeScript, full Convex 17 files / 165 cases, security Jest 19 suites / 97 passes / 17 existing TODOs. Four resumed fixture ID type errors corrected with database ID validation. Next: checkout purpose isolation; M01 and migration remain IN_PROGRESS.
+
+- Review expanded coverage to 38 domain cases; full Convex 17 files / 165 passes. Independent excerpt review found legacy field/default gaps (six reproduced failures); final self-review found omitted new-room team mode (one reproduced failure). Both corrected; exact legacy/free replay, ambiguous historical refusal and exact-balance price-cap controls pass. Reviewer had no filesystem/test tools; execution is parent-verified.
+
+- Legacy evidence committed locally at `22f4b5e`. Reproduced 11 accepted inconsistent create inputs plus one already-safe Infinity response classified poorly; new consistency/range/currency/seat checks preserve existing rounded/free/captain totals.
+- Priced-zone controls separately reproduced quote-cap retry conflict and provider overcharge. Optional original request identity binds new rooms; charge uses persisted server total. Internal provider creation/debit now atomic; redundant gateway room debits removed. Real excess remains wallet credit.
+- Twenty-seven domain cases and two recovery controls pass, including venue repricing retry and spent-funding rollback. Final TypeScript/security checks pending. No pricing policy change, historical rewrite, provider transaction, deployment or push.
+
 ## 2026-11-26 — Legacy provider evidence refusal boundary (PAY-008 / PAY-018)
 
 - Final checks: TypeScript passed; full Convex 17 files / 135 passes; security Jest 97 passes / 17 existing TODOs. Earlier concurrent first-admin timeout retained (134 passes / one timeout); separate full run passes without timeout changes. Distinct caller/provenance/identity self-review completed.

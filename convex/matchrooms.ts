@@ -3977,6 +3977,85 @@ const createMatchroomArgsValidator = {
     sourcePaymentOrderRefNum: v.optional(v.string()),
 };
 
+function assertCreatePaymentInputs(args: {
+  maxPlayers: number; pricing: { perPlayer: number; currency: string };
+  paymentAmount?: number; paymentReservedSlots?: number; paymentCurrency?: string; paymentStatus?: string;
+}) {
+  const seats = args.paymentReservedSlots ?? 1;
+  const unitPrice = args.pricing.perPlayer;
+  if (!Number.isSafeInteger(args.maxPlayers) || args.maxPlayers <= 0
+    || !Number.isSafeInteger(seats) || seats < 1 || seats > args.maxPlayers) {
+    throw new Error("Payment seat count must be a whole number within the matchroom capacity.");
+  }
+  if (!Number.isFinite(unitPrice) || unitPrice < 0 || args.pricing.currency !== "PKR"
+    || (args.paymentCurrency !== undefined && args.paymentCurrency !== "PKR")) {
+    throw new Error("Matchroom pricing must use a finite nonnegative PKR amount.");
+  }
+  // Preserve the existing client/domain formula: ceil(unit price * paid seats).
+  // Fractional computed unit prices remain valid; the charged total is whole PKR.
+  const expectedTotal = Math.ceil(unitPrice * seats);
+  const amount = args.paymentAmount ?? 0;
+  if (!Number.isSafeInteger(expectedTotal * 100) || !Number.isSafeInteger(amount * 100)
+    || amount !== expectedTotal || (expectedTotal > 0 && args.paymentStatus !== "paid")) {
+    throw new Error("Payment total does not match the quoted price and covered seats. Refresh pricing and try again.");
+  }
+}
+
+function getCreateFinancialIdentity(args: any): string {
+  return JSON.stringify([
+    args.hostUid, args.game, args.maxPlayers, args.locationMode ?? null, args.zoneId ?? null, args.branchId ?? null,
+    args.scheduledStartAt ?? null, args.durationMinutes ?? null, args.pricing.perPlayer, args.pricing.currency,
+    args.paymentAmount ?? 0, args.paymentReservedSlots ?? 1, args.paymentCurrency ?? args.pricing.currency,
+    args.paymentStatus ?? null, args.teamMode ?? null, args.teamPaymentMode ?? null, args.reservedSlots ?? null,
+    args.requestedResourceAssetType ?? null, args.requestedResourceTier ?? null, args.requestedResourceSurface ?? null,
+    args.selectedZoneRateKey ?? null,
+  ]);
+}
+
+function assertExistingCreateFinancialIdentity(room: Doc<"matchrooms">, args: any, identity: string) {
+  const legacyDuration = room.durationMinutes ?? getAuthoritativeMatchDurationMinutes({
+    game: room.game, seriesType: room.seriesType, overs: room.overs, durationHours: room.durationHours,
+  });
+  const legacyAsset = room.requestedResourceAssetType
+    ?? (room.locationMode === "zone" && room.zoneId ? getDefaultResourceAssetType(room.game) : null);
+  const legacyMatches = (room.paymentAmount ?? 0) === (args.paymentAmount ?? 0) && room.pricing.perPlayer === args.pricing.perPlayer
+    && room.pricing.currency === args.pricing.currency && (room.paymentReservedSlots ?? 1) === (args.paymentReservedSlots ?? 1)
+    && room.game === args.game && room.zoneId === args.zoneId && room.locationMode === args.locationMode
+    && room.maxPlayers === args.maxPlayers && room.scheduledStartAt === args.scheduledStartAt
+    && legacyDuration === args.durationMinutes && legacyAsset === (args.requestedResourceAssetType ?? null)
+    && (room.branchId ?? null) === (args.branchId ?? null)
+    && (room.requestedResourceTier ?? null) === (args.requestedResourceTier ?? null)
+    && (room.requestedResourceSurface ?? null) === (args.requestedResourceSurface ?? null)
+    && (room.selectedZoneRateKey ?? null) === (args.selectedZoneRateKey ?? null)
+    && (room.reservedSlots ?? null) === (args.reservedSlots ?? null)
+    && (room.teamMode ?? null) === (args.teamMode ?? null)
+    && (room.teamPaymentMode ?? null) === (args.teamPaymentMode ?? null)
+    && (room.paymentCurrency ?? room.pricing.currency) === (args.paymentCurrency ?? args.pricing.currency)
+    && ((room.paymentAmount ?? 0) === 0 || room.paymentStatus === args.paymentStatus);
+  if (room.hostUid !== args.hostUid || (room.createFinancialIdentity
+    ? room.createFinancialIdentity !== identity : !legacyMatches)) {
+    throw new Error("Create request conflicts with an existing purchase identity; financial review may be required.");
+  }
+}
+
+async function chargeCreatedMatchroom(
+  ctx: MutationCtx, matchroomId: Id<"matchrooms">, userId: Id<"users">,
+  providerTrace?: { provider: string; orderRefNum: string; transactionId: string },
+) {
+  const room = await ctx.db.get(matchroomId);
+  if (!room || room.hostUid !== String(userId)) throw new Error("Matchroom payment owner mismatch.");
+  assertCreatePaymentInputs(room);
+  const amount = room.paymentAmount ?? 0;
+  if (room.paymentStatus === "paid" && amount > 0) {
+    await deductWalletFunds(ctx, {
+      userId, amount, reference: `matchroom_create:${String(matchroomId)}`, source: "matchroom_create",
+      metadata: { flow: room.locationMode === "broadcast" ? "broadcast_matchroom_create" : "zone_matchroom_create",
+        matchroomId: String(matchroomId), ...providerTrace },
+    }, providerTrace ? { allowInternalUserId: true } : undefined);
+  }
+  return amount;
+}
+
 async function createMatchroomFromValidatedArgs(ctx: any, args: any, options?: {
   trustedHostUid?: boolean;
   verifiedActor?: any;
@@ -4020,6 +4099,7 @@ async function createMatchroomFromValidatedArgs(ctx: any, args: any, options?: {
   if (args.locationMode === "zone" && args.zoneId && !args.requestedResourceAssetType) {
     args.requestedResourceAssetType = getDefaultResourceAssetType(args.game);
   }
+  const createFinancialIdentity = getCreateFinancialIdentity(args);
 
   const sourcePaymentOrderRefNum = String(options?.sourcePaymentOrderRefNum || "").trim();
   if (sourcePaymentOrderRefNum) {
@@ -4028,10 +4108,7 @@ async function createMatchroomFromValidatedArgs(ctx: any, args: any, options?: {
       .withIndex("by_sourcePaymentOrderRefNum", (q: any) => q.eq("sourcePaymentOrderRefNum", sourcePaymentOrderRefNum))
       .unique();
     if (existing) {
-      if (existing.hostUid !== actorUid || existing.paymentAmount !== args.paymentAmount
-        || existing.pricing.currency !== args.pricing.currency) {
-        throw new Error("Payment source conflicts with an existing matchroom purchase.");
-      }
+      assertExistingCreateFinancialIdentity(existing, args, createFinancialIdentity);
       return existing._id;
     }
   }
@@ -4052,9 +4129,11 @@ async function createMatchroomFromValidatedArgs(ctx: any, args: any, options?: {
       .withIndex("by_hostUid_and_clientCreateRequestId", (q: any) =>
         q.eq("hostUid", actorUid).eq("clientCreateRequestId", clientCreateRequestId),
       )
-      .first();
-    if (existingByRequest) {
-      return existingByRequest._id;
+      .take(2);
+    if (existingByRequest.length > 1) throw new Error("Duplicate create request history requires financial review.");
+    if (existingByRequest.length) {
+      assertExistingCreateFinancialIdentity(existingByRequest[0], args, createFinancialIdentity);
+      return existingByRequest[0]._id;
     }
   }
 
@@ -4267,6 +4346,7 @@ async function createMatchroomFromValidatedArgs(ctx: any, args: any, options?: {
     paymentCurrency: args.paymentCurrency,
     sourcePaymentOrderRefNum: sourcePaymentOrderRefNum || undefined,
     clientCreateRequestId: clientCreateRequestId || undefined,
+    createFinancialIdentity,
     zoneAdminApproved: args.zoneAdminApproved,
     createdAt: now,
     updatedAt: now,
@@ -4300,11 +4380,13 @@ async function createMatchroomFromValidatedArgs(ctx: any, args: any, options?: {
 // Create a new matchroom
 export const create = mutation({
   args: createMatchroomArgsValidator,
+  returns: v.union(v.id("matchrooms"), v.object({ ok: v.literal(false), message: v.string(), code: v.string() })),
   handler: async (ctx, args) => {
     const actor = await requireVerifiedActor(ctx, args.hostUid);
     if (args.sourcePaymentOrderRefNum !== undefined) {
       throw new Error("Provider funding references are controlled by the payment service.");
     }
+    assertCreatePaymentInputs(args);
     const actorUid = String(actor.convexUser._id);
     if (actorUid !== args.hostUid) {
       return matchroomCreateFailure(
@@ -4322,30 +4404,8 @@ export const create = mutation({
     }
     const matchroomId = createResult;
 
-    // Charge the host's wallet inside the same authenticated transaction so
-    // creation and payment succeed or fail together. If the deduction throws
-    // (insufficient funds or auth), the whole mutation rolls back and we never
-    // leave an unpaid matchroom behind. This replaces the previous fragile
-    // two-step client flow (create, then a separate deductFunds mutation that
-    // could fail with "Authentication required"). The Easypaisa-funded flow
-    // goes through finalizePaidCreateFromProvider and deducts on its own, so it
-    // is unaffected by this public-create deduction.
-    const paymentAmount = Math.max(0, Math.ceil(Number(args.paymentAmount || 0)));
-    if (String(args.paymentStatus || "") === "paid" && paymentAmount > 0) {
-      await deductWalletFunds(ctx, {
-        amount: paymentAmount,
-        metadata: {
-          flow:
-            args.locationMode === "broadcast"
-              ? "broadcast_matchroom_create"
-              : "zone_matchroom_create",
-          matchroomId: String(matchroomId),
-        },
-        reference: `matchroom_create:${String(matchroomId)}`,
-        source: "matchroom_create",
-        userId: args.hostUid as Id<"users">,
-      });
-    }
+    // Persisted server pricing controls both first charge and exact retries.
+    await chargeCreatedMatchroom(ctx, matchroomId, actor.convexUser._id);
 
     return matchroomId;
   },
@@ -4397,11 +4457,15 @@ export const finalizePaidCreateFromProvider = internalMutation({
     const user = await ctx.db.get(args.userId);
     if (!user) throw new Error("Payment user not found.");
     assertKycAccessAllowed(user, KYC_VERIFICATION_REQUIRED_MESSAGE);
+    assertCreatePaymentInputs({ ...storedArgs, paymentStatus: "paid", paymentAmount: payment.amount });
     const matchroomId = await createMatchroomFromValidatedArgs(ctx, {
       ...storedArgs, paymentStatus: "paid", paymentAmount: payment.amount,
     }, {
       trustedHostUid: true,
       sourcePaymentOrderRefNum: args.orderRefNum,
+    });
+    await chargeCreatedMatchroom(ctx, matchroomId, args.userId, {
+      provider: "easypaisa", orderRefNum: payment.orderRefNum, transactionId: String(payment._id),
     });
     return { ok: true, matchroomId };
   },
