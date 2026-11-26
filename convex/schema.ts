@@ -580,6 +580,10 @@ export default defineSchema({
     processedAt: v.optional(v.number()),
     expiresAt: v.optional(v.number()),
     nextReconcileAt: v.optional(v.number()),
+    inquiryClaimGeneration: v.optional(v.number()),
+    inquiryClaimExpiresAt: v.optional(v.number()),
+    nextInquiryAt: v.optional(v.number()),
+    reconcileScheduledAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

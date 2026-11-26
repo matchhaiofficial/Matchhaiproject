@@ -4,6 +4,7 @@ import { createCipheriv } from "node:crypto";
 import { v } from "convex/values";
 
 import { internalAction } from "./_generated/server";
+import { legacyRequestTimeoutMs } from "./easypaisaConfig";
 import {
   buildCredentialsHeader,
   getEasypaisaRestBaseUrl,
@@ -55,7 +56,7 @@ const EASYPAISA_REST_BASE_URL = String(process.env.EASYPAISA_REST_BASE_URL || ""
 const EASYPAISA_API_USERNAME = String(process.env.EASYPAISA_API_USERNAME || "").trim();
 const EASYPAISA_API_PASSWORD = String(process.env.EASYPAISA_API_PASSWORD || "").trim();
 const EASYPAISA_ACCOUNT_NUM = String(process.env.EASYPAISA_ACCOUNT_NUM || "").trim();
-const EASYPAISA_REQUEST_TIMEOUT_MS = Number(process.env.EASYPAISA_REQUEST_TIMEOUT_MS || 25_000);
+const EASYPAISA_REQUEST_TIMEOUT_MS = legacyRequestTimeoutMs(process.env);
 
 function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));

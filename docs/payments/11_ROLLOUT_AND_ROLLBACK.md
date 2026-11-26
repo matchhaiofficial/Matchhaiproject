@@ -58,6 +58,8 @@ Circuit breaker also limits provider-outage amplification. It must not destroy a
 
 ## Rollback procedure
 
+Local legacy hardening compatibility gate (not deployed): validate `EASYPAISA_REQUEST_TIMEOUT_MS` as an integer 1..120000 before any authorized release; default remains25000. The same value controls Node transport and inquiry lease. Four optional payment fields (`inquiryClaimGeneration`, `inquiryClaimExpiresAt`, `nextInquiryAt`, `reconcileScheduledAt`) support shared backpressure and one future recovery job; old records without them remain readable. Rollback must accept these fields and expected-due scheduled arguments, preserve paid evidence and maintain pending obligations. Do not deploy the original unauthenticated refresh or duplicate inquiry behavior as a recovery shortcut. Actual provider URL callback contracts, entitlement and deployed-client checks remain prerequisites.
+
 1. Preserve safe incident evidence and select the smallest trustworthy initiation kill switch.
 2. Keep receipt intake, existing accepted-attempt recovery and refund/dispute operations active where safe.
 3. Record impacted intents/attempts/receipts by immutable references; no blind resend after timeout.

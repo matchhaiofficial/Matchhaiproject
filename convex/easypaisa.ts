@@ -16,7 +16,7 @@ import { safeProviderStatus, safePaymentMethod, safePaymentError, safeProviderDe
 import { readLegacyInquiryFinancialFacts } from "./easypaisaEvidence";
 import { assertLegacyCheckoutPurpose, hasInvalidLegacyCheckoutPurpose } from "./easypaisaCheckoutPurpose";
 import type { Doc } from "./_generated/dataModel";
-import type { MutationCtx } from "./_generated/server";
+import type { ActionCtx, MutationCtx } from "./_generated/server";
 import { EasypaisaTransactionType } from "./easypaisaRest";
 import { KYC_VERIFICATION_REQUIRED_MESSAGE, assertKycAccessAllowed } from "./kycGate";
 import { listSuperAdminNotificationRecipients } from "./superAdminAccess";
@@ -30,7 +30,7 @@ import {
 } from "./maintenanceDue";
 import { isMaintenanceJobEnabled } from "./runtimeEnv";
 import { captureServerAnalytics } from "./posthog";
-import { resolveEasypaisaCapability } from "./easypaisaConfig";
+import { resolveEasypaisaCapability, legacyRequestTimeoutMs, LEGACY_INQUIRY_COOLDOWN_MS, LEGACY_INQUIRY_LEASE_MARGIN_MS } from "./easypaisaConfig";
 
 const EASYPAISA_CAPABILITY = resolveEasypaisaCapability(process.env);
 const EASYPAISA_ENV = String(process.env.EASYPAISA_ENV || "")
@@ -1576,9 +1576,7 @@ export const createCheckoutTransactionWithLock = internalMutation({
       throw new Error("Could not start the payment attempt.");
     }
     if (typeof transaction.nextReconcileAt === "number") {
-      await ctx.scheduler.runAt(transaction.nextReconcileAt, internal.easypaisa.reconcilePaymentByOrderRef, {
-        orderRefNum: transaction.orderRefNum,
-      });
+      await ensureLegacyReconciliationScheduled(ctx, transaction, 0, transaction.nextReconcileAt);
     }
 
     if (args.kind === "booking_intent" && args.bookingIntentId) {
@@ -1728,8 +1726,10 @@ export const getTransactionByOrderRef = internalQuery({
   args: {
     orderRefNum: v.string(),
     userId: v.optional(v.id("users")),
+    requireOwner: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
+    const owner = args.requireOwner ? await getPaymentUserWithFallback(ctx, args.userId) : null;
     const row = await ctx.db
       .query("paymentTransactions")
       .withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", args.orderRefNum))
@@ -1738,6 +1738,7 @@ export const getTransactionByOrderRef = internalQuery({
     if (args.userId && String(row.userId) !== String(args.userId)) {
       throw new Error("Transaction not found.");
     }
+    if (owner && row.userId !== owner._id) throw new Error("Transaction not found.");
     return row;
   },
 });
@@ -2077,55 +2078,102 @@ export const startCheckout = action({
 // Server-to-server reconcile for a single transaction row: perform the REST
 // inquiry then apply the result via the inquiry-sourced provider update (the
 // only source allowed to resurrect a terminal-not-paid row to paid). Shared by
-// the client-driven sync action and the stale-payment reconciler cron so both
-// go through the identical, audited safe path.
-async function performProviderInquiryAndApply(ctx: any, row: any) {
+// refresh, callbacks and scheduled recovery. A generation prevents stale worker
+// cleanup from releasing a newer claim. Legacy timing is never a PayFast policy.
+export const claimProviderInquiry = internalMutation({
+  args: { orderRefNum: v.string() },
+  returns: v.union(v.null(), v.object({ claimed: v.boolean(), generation: v.number(), transaction: v.any(), reason: v.string() })),
+  handler: async (ctx, args) => {
+    const row = await ctx.db.query("paymentTransactions").withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", args.orderRefNum)).unique();
+    if (!row || row.provider !== "easypaisa") return null;
+    const generation = row.inquiryClaimGeneration ?? 0;
+    if (!Number.isSafeInteger(generation) || generation < 0 || generation >= Number.MAX_SAFE_INTEGER) throw new Error("Inquiry claim history requires review.");
+    if (row.processedAt || row.status === "paid") return { claimed: false, generation, transaction: row, reason: "already_applied" };
+    const now = Date.now();
+    if ((row.inquiryClaimExpiresAt ?? 0) > now || (row.nextInquiryAt ?? 0) > now) {
+      return { claimed: false, generation, transaction: row, reason: "inquiry_in_progress_or_cooldown" };
+    }
+    const inquiryClaimGeneration = generation + 1;
+    const inquiryClaimExpiresAt = now + legacyRequestTimeoutMs(process.env) + LEGACY_INQUIRY_LEASE_MARGIN_MS;
+    if (!Number.isSafeInteger(inquiryClaimExpiresAt)) throw new Error("Invalid inquiry claim expiry.");
+    await ctx.db.patch(row._id, { inquiryClaimGeneration, inquiryClaimExpiresAt, nextInquiryAt: now + LEGACY_INQUIRY_COOLDOWN_MS });
+    return { claimed: true, generation: inquiryClaimGeneration, transaction: row, reason: "claimed" };
+  },
+});
+
+export const finishProviderInquiry = internalMutation({
+  args: { orderRefNum: v.string(), generation: v.number() },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const row = await ctx.db.query("paymentTransactions").withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", args.orderRefNum)).unique();
+    if (!row || row.inquiryClaimGeneration !== args.generation) return false;
+    await ctx.db.patch(row._id, { inquiryClaimExpiresAt: undefined, nextInquiryAt: Date.now() + LEGACY_INQUIRY_COOLDOWN_MS });
+    return true;
+  },
+});
+
+async function performProviderInquiryAndApply(ctx: ActionCtx, originalRow: Doc<"paymentTransactions">) {
   ensureEasypaisaAvailable();
-  const inquiryResult: any = await ctx.runAction((internal as any).easypaisaNode.inquireRestTransaction, {
-    orderId: row.orderRefNum,
-    storeId: EASYPAISA_STORE_ID,
-  });
-  const inquiryBody = inquiryResult?.body || {};
-  const inquiryDescription =
-    String(inquiryBody?.transactionStatus || "").toUpperCase() === "FAILED"
-      ? inquiryBody?.errorReason || inquiryBody?.responseDesc
-      : inquiryBody?.responseDesc || inquiryBody?.errorReason;
-  const storedTransactionType =
-    row.providerPayload?.rest?.initiate?.request?.transactionType ||
-    row.providerPayload?.rest?.initiate?.response?.paymentMode ||
-    row.paymentMethod ||
-    null;
-  const applyResult: any = await ctx.runMutation((internal as any).easypaisa.applyProviderUpdate, {
-    orderRefNum: row.orderRefNum,
-    source: "inquiry",
-    snapshot: {
-      responseCode: inquiryBody?.responseCode || inquiryBody?.errorCode || null,
-      responseDesc: inquiryDescription || null,
-      transactionStatus: inquiryBody?.transactionStatus || null,
-      transactionId: inquiryBody?.transactionId || null,
-      paymentToken: inquiryBody?.paymentToken || null,
-      paymentTokenExpiryDateTime: inquiryBody?.paymentTokenExpiryDateTime || null,
-      transactionDateTime: inquiryBody?.transactionDateTime || null,
-      paymentMode: inquiryBody?.paymentMode || storedTransactionType || null,
-      paymentMethod: inquiryBody?.paymentMethod || inquiryBody?.paymentMode || storedTransactionType || null,
-      providerReference: inquiryBody?.transactionId || inquiryBody?.paymentToken || row.orderRefNum,
-      rawPayload: {
-        rest: {
-          inquiry: {
-            request: inquiryResult?.requestPayload || {
-              orderId: row.orderRefNum,
-              storeId: EASYPAISA_STORE_ID,
+  const claim: { claimed: boolean; generation: number; transaction: Doc<"paymentTransactions">; reason: string } | null = await ctx.runMutation(
+    internal.easypaisa.claimProviderInquiry, { orderRefNum: originalRow.orderRefNum },
+  );
+  if (!claim) throw new Error("Transaction not found.");
+  const row = claim.transaction;
+  if (!claim.claimed) return {
+    appReturnUrl: row.appReturnUrl, orderRefNum: row.orderRefNum, ok: true, status: row.status, shouldRetry: false,
+    message: claim.reason === "already_applied" ? undefined : "Payment verification is already running or was just refreshed.",
+    teamChallengeHoldStatus: ["held", "wallet_credit_only"].includes(row.providerPayload?.teamChallengeHold?.status)
+      ? row.providerPayload.teamChallengeHold.status : undefined,
+  };
+  try {
+    const inquiryResult: any = await ctx.runAction((internal as any).easypaisaNode.inquireRestTransaction, {
+      orderId: row.orderRefNum,
+      storeId: EASYPAISA_STORE_ID,
+    });
+    const inquiryBody = inquiryResult?.body || {};
+    const inquiryDescription =
+      String(inquiryBody?.transactionStatus || "").toUpperCase() === "FAILED"
+        ? inquiryBody?.errorReason || inquiryBody?.responseDesc
+        : inquiryBody?.responseDesc || inquiryBody?.errorReason;
+    const storedTransactionType =
+      row.providerPayload?.rest?.initiate?.request?.transactionType ||
+      row.providerPayload?.rest?.initiate?.response?.paymentMode ||
+      row.paymentMethod ||
+      null;
+    const applyResult: any = await ctx.runMutation((internal as any).easypaisa.applyProviderUpdate, {
+      orderRefNum: row.orderRefNum,
+      source: "inquiry",
+      snapshot: {
+        responseCode: inquiryBody?.responseCode || inquiryBody?.errorCode || null,
+        responseDesc: inquiryDescription || null,
+        transactionStatus: inquiryBody?.transactionStatus || inquiryBody?.status || null,
+        transactionId: inquiryBody?.transactionId || inquiryBody?.txnId || null,
+        paymentToken: inquiryBody?.paymentToken || null,
+        paymentTokenExpiryDateTime: inquiryBody?.paymentTokenExpiryDateTime || null,
+        transactionDateTime: inquiryBody?.transactionDateTime || null,
+        paymentMode: inquiryBody?.paymentMode || storedTransactionType || null,
+        paymentMethod: inquiryBody?.paymentMethod || inquiryBody?.paymentMode || storedTransactionType || null,
+        providerReference: inquiryBody?.transactionId || inquiryBody?.paymentToken || row.orderRefNum,
+        rawPayload: {
+          rest: {
+            inquiry: {
+              request: inquiryResult?.requestPayload || {
+                orderId: row.orderRefNum,
+                storeId: EASYPAISA_STORE_ID,
+              },
+              response: inquiryBody,
+              httpStatus: inquiryResult?.status,
+              ok: inquiryResult?.ok,
+              lastSyncAt: Date.now(),
             },
-            response: inquiryBody,
-            httpStatus: inquiryResult?.status,
-            ok: inquiryResult?.ok,
-            lastSyncAt: Date.now(),
           },
         },
       },
-    },
-  });
-  return applyResult;
+    });
+    return applyResult;
+  } finally {
+    await ctx.runMutation(internal.easypaisa.finishProviderInquiry, { orderRefNum: row.orderRefNum, generation: claim.generation });
+  }
 }
 
 export const syncTransactionStatus = action({
@@ -2138,6 +2186,7 @@ export const syncTransactionStatus = action({
     const row: any = await ctx.runQuery((internal as any).easypaisa.getTransactionByOrderRef, {
       orderRefNum: args.orderRefNum,
       userId: args.userId,
+      requireOwner: true,
     });
     if (!row) {
       throw new Error("Transaction not found.");
@@ -2205,14 +2254,46 @@ export const listStaleActivePaymentTransactions = internalQuery({
   },
 });
 
-export const claimPaymentForReconciliation = internalMutation({
-  args: { orderRefNum: v.string() },
+async function ensureLegacyReconciliationScheduled(ctx: MutationCtx, row: Doc<"paymentTransactions">, attempt: number, dueAt: number) {
+  const now = Date.now();
+  if (row.processedAt || !ACTIVE_PAYMENT_STATUSES.includes(row.status)
+    || now >= row.createdAt + STALE_PAYMENT_RECONCILE_MAX_AGE_MS || dueAt >= row.createdAt + STALE_PAYMENT_RECONCILE_MAX_AGE_MS) return false;
+  // One future job per row. An older early job will rearm at the latest due
+  // time, rather than creating parallel chains after foreground reconciliation.
+  if ((row.reconcileScheduledAt ?? 0) > now) return false;
+  const scheduledAt = Math.max(now, dueAt);
+  await ctx.scheduler.runAt(scheduledAt, internal.easypaisa.reconcilePaymentByOrderRef, {
+    orderRefNum: row.orderRefNum, attempt, expectedDueAt: scheduledAt,
+  });
+  await ctx.db.patch(row._id, { reconcileScheduledAt: scheduledAt });
+  return true;
+}
+
+export const scheduleNextPaymentInquiry = internalMutation({
+  args: { orderRefNum: v.string(), attempt: v.number() },
+  returns: v.boolean(),
   handler: async (ctx, args) => {
-    const row = await ctx.db
+    if (!Number.isSafeInteger(args.attempt) || args.attempt < 0 || args.attempt > MAX_SCHEDULED_RECONCILE_RETRIES) return false;
+    const row = await ctx.db.query("paymentTransactions").withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", args.orderRefNum)).unique();
+    if (!row) return false;
+    return await ensureLegacyReconciliationScheduled(ctx, row, args.attempt,
+      Math.max(Date.now() + STALE_PAYMENT_RECONCILE_COOLDOWN_MS, row.nextReconcileAt ?? 0));
+  },
+});
+
+export const claimPaymentForReconciliation = internalMutation({
+  args: { orderRefNum: v.string(), scheduledAttempt: v.optional(v.number()), expectedDueAt: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    let row = await ctx.db
       .query("paymentTransactions")
       .withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", args.orderRefNum))
       .unique();
     if (!row || row.provider !== "easypaisa") return null;
+    if (args.expectedDueAt !== undefined) {
+      if (row.reconcileScheduledAt !== args.expectedDueAt) return null;
+      await ctx.db.patch(row._id, { reconcileScheduledAt: undefined });
+      row = { ...row, reconcileScheduledAt: undefined };
+    }
     if (!["created", "redirected", "token_received", "pending"].includes(String(row.status))) return null;
 
     const now = Date.now();
@@ -2225,7 +2306,14 @@ export const claimPaymentForReconciliation = internalMutation({
     }
 
     const dueAt = row.nextReconcileAt ?? getPaymentNextReconcileAt(row, now);
-    if (typeof dueAt !== "number" || dueAt > now) return null;
+    if (typeof dueAt !== "number") return null;
+    if (dueAt > now) {
+      if (args.scheduledAttempt !== undefined && Number.isSafeInteger(args.scheduledAttempt)
+        && args.scheduledAttempt >= 0 && args.scheduledAttempt <= MAX_SCHEDULED_RECONCILE_RETRIES) {
+        await ensureLegacyReconciliationScheduled(ctx, row, args.scheduledAttempt, dueAt);
+      }
+      return null;
+    }
 
     const nextReconcileAt = now + STALE_PAYMENT_RECONCILE_COOLDOWN_MS;
     await ctx.db.patch(row._id, { nextReconcileAt });
@@ -2237,37 +2325,36 @@ export const reconcilePaymentByOrderRef = internalAction({
   args: {
     orderRefNum: v.string(),
     attempt: v.optional(v.number()),
+    expectedDueAt: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     if (!EASYPAISA_CAPABILITY.available) {
       return { ok: true, skipped: true, reason: "provider_disabled" };
     }
-    const attempt = Math.max(0, Math.floor(Number(args.attempt || 0)));
+    const attempt = args.attempt ?? 0;
+    if (!Number.isSafeInteger(attempt) || attempt < 0 || attempt > MAX_SCHEDULED_RECONCILE_RETRIES) {
+      throw new Error("Invalid scheduled payment inquiry attempt.");
+    }
     const row: any = await ctx.runMutation((internal as any).easypaisa.claimPaymentForReconciliation, {
       orderRefNum: args.orderRefNum,
+      scheduledAttempt: attempt,
+      expectedDueAt: args.expectedDueAt,
     });
     if (!row) return { ok: true, skipped: true };
     try {
       const result: any = await performProviderInquiryAndApply(ctx, row);
-      if (result?.shouldRetry && attempt < MAX_SCHEDULED_RECONCILE_RETRIES) {
-        await ctx.scheduler.runAfter(
-          STALE_PAYMENT_RECONCILE_COOLDOWN_MS,
-          internal.easypaisa.reconcilePaymentByOrderRef,
-          { orderRefNum: args.orderRefNum, attempt: attempt + 1 },
-        );
+      const needsContinuation = Boolean(result?.shouldRetry) || ACTIVE_PAYMENT_STATUSES.includes(result?.status);
+      if (needsContinuation && attempt < MAX_SCHEDULED_RECONCILE_RETRIES) {
+        await ctx.runMutation(internal.easypaisa.scheduleNextPaymentInquiry, { orderRefNum: args.orderRefNum, attempt: attempt + 1 });
       }
       return {
         ok: true,
         status: result?.status || null,
-        retryExhausted: Boolean(result?.shouldRetry) && attempt >= MAX_SCHEDULED_RECONCILE_RETRIES,
+        retryExhausted: needsContinuation && attempt >= MAX_SCHEDULED_RECONCILE_RETRIES,
       };
     } catch (error) {
       if (attempt < MAX_SCHEDULED_RECONCILE_RETRIES) {
-        await ctx.scheduler.runAfter(
-          STALE_PAYMENT_RECONCILE_COOLDOWN_MS,
-          internal.easypaisa.reconcilePaymentByOrderRef,
-          { orderRefNum: args.orderRefNum, attempt: attempt + 1 },
-        );
+        await ctx.runMutation(internal.easypaisa.scheduleNextPaymentInquiry, { orderRefNum: args.orderRefNum, attempt: attempt + 1 });
       }
       return {
         ok: false,
@@ -2568,6 +2655,14 @@ export const applyProviderUpdate = internalMutation({
     const now = Date.now();
     const snapshot = args.snapshot as ProviderSnapshot;
     const normalized = normalizeProviderUpdate(args.source, snapshot);
+    // A response from an older overlapping inquiry (or initiation) cannot
+    // replace the receipt/evidence already applied by a newer worker. Reversals
+    // require their own verified event workflow, never a paid-row overwrite.
+    if ((row.processedAt || row.status === "paid") && normalized.resolvedStatus !== "paid") {
+      const holdStatus = row.providerPayload?.teamChallengeHold?.status;
+      return { appReturnUrl: row.appReturnUrl, orderRefNum: row.orderRefNum, ok: true, shouldRetry: false, status: row.status,
+        teamChallengeHoldStatus: holdStatus === "held" || holdStatus === "wallet_credit_only" ? holdStatus : undefined };
+    }
     const keepMaNoResponsePending = isMaNoResponseFailure(args.source, snapshot, normalized);
     const keepInvalidOrderInquiryPending =
       isInvalidOrderInquiryFailure(args.source, snapshot, normalized) && Number(row.expiresAt || 0) > now;
@@ -3466,14 +3561,11 @@ export const easypaisaFinalizeHandler = httpAction(async (ctx, request) => {
     return new Response("Transaction not found.", { status: 404 });
   }
 
-  const inboundStatus = url.searchParams.get("status") || String(formData?.get?.("status") || "");
-  const inboundDesc = url.searchParams.get("desc") || String(formData?.get?.("desc") || "");
   const orderRefNumber =
     url.searchParams.get("orderRefNumber") ||
     url.searchParams.get("orderRefNum") ||
     String(formData?.get?.("orderRefNumber") || formData?.get?.("orderRefNum") || "") ||
     session.transaction.orderRefNum;
-  const authToken = url.searchParams.get("auth_token") || String(formData?.get?.("auth_token") || "");
   if (orderRefNumber !== session.transaction.orderRefNum) {
     return new Response("Payment reference mismatch.", { status: 400 });
   }
@@ -3483,66 +3575,19 @@ export const easypaisaFinalizeHandler = httpAction(async (ctx, request) => {
   // by POSTing status=SUCCESS. The hosted return is only a TRIGGER to verify with
   // the provider: resolve the real payment state through the same server-to-server
   // REST inquiry used by IPN/polling, then apply it via the idempotent
-  // applyProviderUpdate("inquiry") path. The inbound status/desc are retained only
-  // as diagnostics inside rawPayload and never drive the resolved status.
+  // applyProviderUpdate("inquiry") path. Inbound status, descriptions and tokens
+  // never enter the verification evidence or stored inquiry payload.
   let result: any;
   try {
-    const inquiryResult: any = await ctx.runAction((internal as any).easypaisaNode.inquireRestTransaction, {
-      orderId: session.transaction.orderRefNum,
-      storeId: EASYPAISA_STORE_ID,
-    });
-    const inquiryBody = inquiryResult?.body || {};
-    result = await ctx.runMutation((internal as any).easypaisa.applyProviderUpdate, {
-      orderRefNum: session.transaction.orderRefNum,
-      source: "inquiry",
-      snapshot: {
-        responseCode: inquiryBody?.responseCode || inquiryBody?.errorCode || null,
-        responseDesc: inquiryBody?.responseDesc || inquiryBody?.errorReason || null,
-        transactionStatus: inquiryBody?.transactionStatus || inquiryBody?.status || null,
-        transactionId: inquiryBody?.transactionId || inquiryBody?.txnId || null,
-        paymentToken: inquiryBody?.paymentToken || null,
-        transactionDateTime: inquiryBody?.transactionDateTime || null,
-        paymentMode: inquiryBody?.paymentMode || null,
-        paymentMethod:
-          inquiryBody?.paymentMethod ||
-          inquiryBody?.paymentMode ||
-          session.transaction.paymentMethod ||
-          EASYPAISA_PAYMENT_METHOD ||
-          null,
-        authToken: inquiryBody?.auth_token || inquiryBody?.authToken || authToken || null,
-        providerReference:
-          inquiryBody?.transactionId ||
-          inquiryBody?.txnId ||
-          inquiryBody?.paymentToken ||
-          session.transaction.orderRefNum,
-        rawPayload: {
-          rest: {
-            inquiry: {
-              status: inquiryResult?.status || null,
-              response: inquiryBody,
-              request: inquiryResult?.requestPayload || null,
-            },
-          },
-          finalize: {
-            receivedAt: Date.now(),
-            inboundStatus,
-            inboundDesc,
-            requestUrl: request.url,
-            requestMethod: request.method,
-          },
-          token: token || null,
-        },
-      },
-    });
+    result = await performProviderInquiryAndApply(ctx, session.transaction);
   } catch (error) {
     // Provider inquiry failed (unreachable / transient). Do NOT credit on the
     // strength of the inbound status. Leave the transaction in its current state
     // and show a pending page; the IPN handler and the stuck-pending reconciler
     // cron will settle it once the provider is reachable.
     logGatewayDebug("finalize.inquiry_failed", {
-      token,
+      transactionId: String(session.transaction._id),
       orderRefNumber,
-      inboundStatus,
       message: error instanceof Error ? error.message : String(error),
     });
     const appReturnUrl = String(session.transaction.appReturnUrl || "");
@@ -3566,9 +3611,8 @@ export const easypaisaFinalizeHandler = httpAction(async (ctx, request) => {
   }
 
   logGatewayDebug("finalize.received", {
-    token,
+    transactionId: String(session.transaction._id),
     orderRefNumber,
-    inboundStatus,
     resultStatus: result.status,
     requestMethod: request.method,
   });
@@ -3659,46 +3703,7 @@ export const easypaisaIpnHandler = httpAction(async (ctx, request) => {
       return new Response("Transaction not found.", { status: 404 });
     }
 
-    const inquiryResult: any = await ctx.runAction((internal as any).easypaisaNode.inquireRestTransaction, {
-      orderId: row.orderRefNum,
-      storeId: EASYPAISA_STORE_ID,
-    });
-    const inquiryBody = inquiryResult?.body || {};
-    const result = await ctx.runMutation((internal as any).easypaisa.applyProviderUpdate, {
-      orderRefNum: row.orderRefNum,
-      source: "inquiry",
-      snapshot: {
-        responseCode: inquiryBody?.responseCode || inquiryBody?.errorCode || null,
-        responseDesc: inquiryBody?.responseDesc || inquiryBody?.errorReason || null,
-        transactionStatus: inquiryBody?.transactionStatus || inquiryBody?.status || null,
-        transactionId: inquiryBody?.transactionId || inquiryBody?.txnId || null,
-        paymentToken: inquiryBody?.paymentToken || null,
-        paymentTokenExpiryDateTime: parsedPayload?.paymentTokenExpiryDateTime || null,
-        transactionDateTime: inquiryBody?.transactionDateTime || null,
-        paymentMode: inquiryBody?.paymentMode || null,
-        paymentMethod: inquiryBody?.paymentMethod || inquiryBody?.paymentMode || null,
-        authToken: inquiryBody?.auth_token || inquiryBody?.authToken || null,
-        providerReference:
-          inquiryBody?.transactionId || inquiryBody?.txnId || inquiryBody?.paymentToken || row.orderRefNum,
-        rawPayload: {
-          rest: {
-            inquiry: {
-              status: inquiryResult?.status || null,
-              response: inquiryBody,
-              request: inquiryResult?.requestPayload || null,
-            },
-          },
-          ipn: {
-            receivedAt: Date.now(),
-            source: ipnUrl ? "provider_url" : "direct",
-          },
-          ...(ipnUrl ? { ipnUrl } : {}),
-          payload: parsedPayload,
-          directPayload: Object.keys(formEntries).length > 0 ? directPayload.rawPayload : null,
-          token: token || null,
-        },
-      },
-    });
+    const result = await performProviderInquiryAndApply(ctx, row);
 
     if (!result.ok && result.shouldRetry) {
       return new Response(result.message || "Retrying reconciliation.", {

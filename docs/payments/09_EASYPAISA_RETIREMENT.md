@@ -6,6 +6,8 @@ Canonical per-file/line/function/caller evidence, including the complete identif
 
 ## 1. Phased dependency disposition
 
+M01 additions are temporary legacy compatibility dependencies: `convex/legacyPaymentFunding.ts` centralizes old payment/deposit/purpose linkage, `convex/easypaisaCheckoutPurpose.ts` isolates old embedded purposes, and `easypaisaConfig.ts` now also owns legacy inquiry backpressure/timeout configuration. M05 must replace active domain linkage with neutral receipt authority before M08 removes these helpers. Optional legacy inquiry/scheduled-job fields may remain on historical records; never delete or relabel history to remove active gateway code. New claim/rearm functions and existing HTTP/scheduler callers must be included in final retirement search and obligation drain.
+
 | Dependency | Earlier replacement | Temporary requirement | Final M08 disposition |
 | --- | --- | --- | --- |
 | `convex/easypaisa.ts` orchestration | M02 neutral service; M04 PayFast adapter; M05 purpose integration | Existing-attempt lookup/inquiry/application/late events | Remove module only after no legacy obligations/callers |

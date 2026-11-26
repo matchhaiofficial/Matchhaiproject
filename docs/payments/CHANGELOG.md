@@ -13,6 +13,19 @@
 
 ## Update discipline
 
+## 2026-11-26 — Owner refresh and shared legacy inquiry claims (PAY-005 / PAY-008 / PAY-018 / PAY-019)
+
+- Full compatibility rerun passed: Jest 82 suites / 435 passes / 43 existing TODOs, TypeScript and Convex 20 files / 231 passes. Inquiry slice verified locally; remaining URL/provider/device gates stay open.
+
+- Final backend checks pass: TypeScript, full Convex 20 files / 231 tests, security Jest 19 suites / 97 passes / 17 existing TODOs. Full Jest compatibility rerun running. Next: reproduce legacy team refund bypass of original-payment guard; optional provider-URL fetch remains open.
+
+- First broad checks passed (TypeScript; Convex 20 files / 216 tests). Review then reproduced older pending response overwriting paid evidence, and self-review reproduced lost continuation when foreground moved a scheduled deadline; corrected both. Timeout is locally bounded to120000ms; optional scheduled reservation deduplicates/rearms one future job.
+- Expanded focused suite 30/30 and security Jest 97 passes / 17 existing TODOs pass; final broad rerun pending. Independent reviewer assessed excerpts only.
+
+- Team linkage committed locally as `3ecb793`. Reproduced four refresh ownership failures, three inquiry amplification/paid-retry failures and two pending-job continuation/exhaustion failures.
+- Owner-bound public refresh, shared atomic generation lease/cooldown, one inquiry parser and bounded pending continuation implemented. Old optional-field records, late expired verified funds and stale-worker cleanup covered.
+- Fifteen fully mocked cases pass, including HTTP callback/return coalescing; global network-denial assertion passes. Security Jest 97 passes / 17 existing TODOs. Final TypeScript/full verification pending. Provider-URL lookup amplification remains open; no actual provider operation, connected change or push.
+
 ## 2026-11-26 — Team provider hold funding linkage (PAY-005 / PAY-010 / PAY-018)
 
 - Final checks passed: TypeScript, full Convex 19 files / 201 tests, security Jest 19 suites / 97 passes / 17 existing TODOs. Follow-up public refresh ownership investigation is a separate slice.

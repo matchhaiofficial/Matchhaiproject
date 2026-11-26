@@ -6,6 +6,19 @@ See [plan](01_IMPLEMENTATION_PLAN.md), [security](03_SECURITY_FINDINGS.md), [ret
 
 ## 1. Traced core dependencies
 
+Current local M01 additions (supplement the immutable baseline; not deployed):
+
+| Current source | Responsibility / callers | Migration disposition |
+| --- | --- | --- |
+| `convex/easypaisaEvidence.ts` | Conservative direct legacy inquiry facts; `applyProviderUpdate` | Replace active authority with verified neutral receipts; retain necessary historical evidence |
+| `convex/easypaisaCheckoutPurpose.ts` | Exclusive old embedded purpose and sticky review; checkout and funded finalizers | Temporary compatibility; replace in M05, retire active use in M08 |
+| `convex/legacyPaymentFunding.ts` | Unique completed owned legacy payment/deposit linkage; room, seat, walk-in, team | Temporary legacy linkage, not PayFast proof; M05 neutral receipt authority |
+| `convex/paymentDiagnosticProjection.ts` | Safe display-only provider/admin diagnostics | Keep safe historical projection until reader retirement; never financial authority |
+| `convex/easypaisa.ts`: `claimProviderInquiry`, `finishProviderInquiry`, `scheduleNextPaymentInquiry` | Shared inquiry generations and future-job reservation; refresh, HTTP callbacks, workers | Legacy-specific timing; M02/M06 neutral replacements, M08 obligation-gated retirement |
+| `convex/easypaisaConfig.ts`: timeout/backpressure constants | Same local bounded REST timeout for claim/Node; five-second cooldown | Legacy only; never default PayFast method timing |
+
+Four optional legacy claim/scheduled fields and the new-room create request identity preserve older schema rows. Source line anchors below remain historical baseline evidence and must not be used as current line numbers. Current executed checks/commits live in the milestone/test trackers.
+
 | Source anchor | Functions / responsibility | Callers / role | Classification / action |
 | --- | --- | --- | --- |
 | [`convex/easypaisa.ts:1043,1369,1738`](https://github.com/matchhaiofficial/Matchhaiproject/blob/ed173e603ed6a9cca9a7a9b934411821bc78f589/convex/easypaisa.ts#L1043) | getStartCheckoutContext / createCheckoutTransactionWithLock / startCheckout | Wallet/pay/create/challenge native callers; actor, quote, active-attempt reuse and provider initiate | Active gateway; M02/M04 extract, M08 remove |

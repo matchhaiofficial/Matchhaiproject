@@ -5,6 +5,19 @@ export type EasypaisaCapability = {
   reason: string;
 };
 
+// Local legacy backpressure, independent of any future PayFast method policy.
+export const LEGACY_INQUIRY_COOLDOWN_MS = 5_000;
+export const LEGACY_INQUIRY_LEASE_MARGIN_MS = 10_000;
+export const MAX_LEGACY_REQUEST_TIMEOUT_MS = 120_000;
+
+export function legacyRequestTimeoutMs(env: Record<string, string | undefined>): number {
+  const value = Number(env.EASYPAISA_REQUEST_TIMEOUT_MS || 25_000);
+  if (!Number.isSafeInteger(value) || value <= 0 || value > MAX_LEGACY_REQUEST_TIMEOUT_MS) {
+    throw new Error("Invalid Easypaisa request timeout configuration.");
+  }
+  return value;
+}
+
 /**
  * Resolve provider readiness without exposing credentials. An environment is
  * never inferred: callers must explicitly configure production or staging.

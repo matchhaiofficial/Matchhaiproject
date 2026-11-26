@@ -97,7 +97,9 @@ Checkout isolation follow-up after local `ea17955`: reproduced nine failures wit
 
 ## SF-10 — Inquiry amplification and scheduler policy
 
-- **Priority:** P0 resource safety. **State:** NOT_STARTED. **Tasks:** PAY-019, PAY-008.
+Local follow-up after `3ecb793`: public refresh lacked authenticated ownership (4 reproduced failures). Shared claim regression measured 8 concurrent requests -> 8 inquiries, immediate repeat -> 2 and paid retry -> 1. Owner-only refresh and shared generation lease/cooldown now coalesce mock calls; all direct inquiry entrypoints use one helper. Two scheduled pending continuation/exhaustion failures corrected within existing six-retry chain/timing. Fifteen mocked behavioral cases pass, including HTTP callback/return coalescing and late expired verified funds. Optional provider-URL lookup fetch, legacy callback authenticity/ack contracts and broader performance/device measurements remain open; no PayFast timing inferred.
+
+- **Priority:** P0 resource safety. **State:** IN_PROGRESS (owner refresh/shared inquiry locally tested; callback URL lookup and broader acceptance pending). **Tasks:** PAY-019, PAY-008, PAY-018.
 - **Evidence:** wallet `743` and booking status `96` inquire every five seconds; shared creation hook `1180` and challenge `502` use two seconds. Public `syncTransactionStatus:2124` inquires without scheduled worker's shared claim. Scheduled worker has a six-retry cap; due-time constants are ten minutes/30 minutes/seven days, and cron is optional every 15 minutes.
 - **Remediation:** shared server throttle/claim across all entrypoints, focused reactive state, bounded jobs and explicit exhaustion. Do not transplant Easypaisa timings to PayFast.
 - **Acceptance:** duplicate refreshes/callbacks cannot amplify provider calls; no idle traffic; terminal retries stop. Tests PERF-001–007, LIFE-001–012.
