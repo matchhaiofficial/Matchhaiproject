@@ -1,10 +1,14 @@
 # Persistent test inventory
 
-Baseline/source inspection only; **no application tests have been executed for this migration**. The documentation phase validates Markdown/Git scope, not these test cases. Do not copy historical pass claims from older audit documents.
+The original documentation commit contains source-inspection evidence only. Actual implementation-chat execution begins below; no historical audit pass is adopted as current verification. Individual pending cases remain open until their own acceptance is observed.
 
 ## Status and execution rules
 
 ### Baseline execution started — 2026-11-26
+
+Latest wallet-slice broad result (20:44 PKT): TypeScript passed; all 82 Jest suites (435 pass, 43 todo); all 10 Convex files (39 pass), including 17 wallet primitive cases. Self-review distinct from implementation; independent agent unavailable. Native/provider/connected measurement cases remain unexecuted. Refund remainder is not covered by this wallet pass and remains pending.
+
+Implementation commit `1214ae0c7741282d94973788aff7d9cf03f4daba` contains withdrawal KYC and baseline portability. Current wallet slice regression `walletIntegrity.test.ts`: 9 failed / 3 passed before changes, then 12/12 passed; neighboring recovery initially failed on two genuine payments sharing one purchase, corrected by separating credit attempt identity from purchase identity; recovery+wallet 14/14 passed. Added concurrent exact credit, competing resolution, legacy source links, precision preservation and foreign-source/currency cases: 17/17 passed. Full current-tree verification pending. New hold history bound fails closed for review above 512 linked rows; never computes remainder from a truncated subset. No database rows migrated or adjusted.
 
 Broad verification after KYC/portability fixes (2026-11-26 20:38 PKT): TypeScript passed; Jest 82 suites / 435 passing tests / 43 todo; Convex 9 files / 22 passing tests. Current working tree, implementation SHA pending. Next-slice wallet regression added afterward: 9 failures / 3 passes on original wallet primitives; SEC-001–003 / FIN-002–005,009–011 remain TESTING pending implementation. The broad pass above does not include that new suite. Numeric/source-target/hold/retry failures are isolated local synthetic evidence only.
 

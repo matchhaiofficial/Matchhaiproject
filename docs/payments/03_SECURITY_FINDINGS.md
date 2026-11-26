@@ -1,6 +1,16 @@
 # Financial security findings and threat model
 
-Baseline: `ed173e603ed6a9cca9a7a9b934411821bc78f589`. Findings are static source observations, not live exploit execution or proven production loss. **No fixes or security tests have been executed.** Prioritize Milestone 01 before PayFast activation. Full caller map: [02_DEPENDENCY_INVENTORY.md](02_DEPENDENCY_INVENTORY.md). Target controls: [05_ARCHITECTURE.md](05_ARCHITECTURE.md). Test IDs: [07_TEST_INVENTORY.md](07_TEST_INVENTORY.md).
+Baseline: `ed173e603ed6a9cca9a7a9b934411821bc78f589`. Original findings are source observations, not live exploit execution or proven production loss. Implementation-chat local verification is recorded below; deployed state remains unknown. Prioritize Milestone 01 before PayFast activation. Full caller map: [02_DEPENDENCY_INVENTORY.md](02_DEPENDENCY_INVENTORY.md). Target controls: [05_ARCHITECTURE.md](05_ARCHITECTURE.md). Test IDs: [07_TEST_INVENTORY.md](07_TEST_INVENTORY.md).
+
+## Local execution evidence — 2026-11-26
+
+Keep this evidence local under DEC-015 (public repository). SF-02 reservation guard and seven behavioral tests are committed at `1214ae0c7741282d94973788aff7d9cf03f4daba`. Current wallet slice adds operation identity, checked amounts, original-hold remainders and explicit internal recipients; 17 wallet tests pass. Neighboring recovery preserved two genuine payments and one room charge after correcting charge-versus-deposit identity. Broad latest run: Jest 82 suites / 435 passes / 43 todo; Convex 10 files / 39 passes. No production exploit/test/deployment performed. Refund remainder and other unaddressed findings remain open; these local results do not close M01 or authorize activation.
+
+### SF-15 — Internal recipient could be overridden by inherited actor identity
+
+- Priority P0; PAY-005 / PAY-018. Current source originally resolved authenticated user before explicit internal `userId` in `getWalletUserRecord`. A local regression calling internal credit with a different recipient under an inherited actor reproduced credit to the actor instead of the target.
+- Internal-only explicit recipient now resolves first; missing target fails closed. Public mutations still use authenticated canonical actor checks. `walletIntegrity.test.ts` verifies both users' balances and actual ledger owner; no historical records relabeled or adjusted.
+- State: VERIFIED for local primitive behavior; deployed relevance unknown. Include in production hotfix assessment with SF-01/02/03; deployment requires separate authorization.
 
 ## SF-01 — Caller-selected ledger reference and incomplete idempotency identity
 

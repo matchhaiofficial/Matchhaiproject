@@ -1,10 +1,14 @@
 # Milestone and PAY task tracker
 
-Prepared November 26, 2026. **Application implementation has not started.** Completed planning/source inspection is evidence in this package, not a passed test or completed implementation. Administrative clone is complete; M00 baseline application testing remains unexecuted. This phase changes documentation only.
+Original planning snapshot: November 26, 2026, documentation-only commit `db036d6be3769a0367901f7ce28b7a13df24d908`. Implementation is now authorized and in progress; current execution evidence below supersedes original unstarted fields as each record is updated. Planning evidence remains distinct from executed tests.
 
 ## Rules, effort and evidence
 
 ### Execution checkpoint — 2026-11-26 (Asia/Karachi)
+
+Wallet slice verification at 20:44 PKT: TypeScript exit 0; Jest 82/82 suites, 435 passes, 43 todo; Convex 10/10 files, 39/39 passes. Distinct self-review traced all financial primitive callers, target precedence, historical resolution metadata, duplicate references, bounded remainder rejection and multiple genuine payments against one purchase. No actual provider/connected operations. Next actionable work: extend withdrawal immutable-request/whole-balance retry tests, then walk-in authority, refund remainder, safe projections and production reset safeguards. M01 remains IN_PROGRESS; no full migration completion claim.
+
+Current implementation commit: `1214ae0c7741282d94973788aff7d9cf03f4daba` (baseline portability and withdrawal KYC). Local only under DEC-015; no push/deployment. Next wallet slice IN_PROGRESS: operation identity, explicit internal target, finite checked PKR amounts, exact cent arithmetic, original hold remainder and safe generic-debit compatibility rejection. One additive nested metadata index preserves old hold links without rewriting rows. Original regression 9 failed / 3 passed; first neighboring run exposed separate real payments sharing one room charge. Corrected charge identity to domain purchase while retaining strict deposit attempt identity; 14/14 recovery/wallet tests then passed. Expanded adversarial suite 17/17 passed (concurrency, historical source, anomaly preservation). Full checks running; refund remainder, walk-in, projections, reset protections and other M01 acceptance still pending.
 
 2026-11-26 20:38 PKT verification: TypeScript passed after explicitly handling nullable test date conversion; Jest 82/82 suites, 435 passed, 43 todo; Convex 9/9 files, 22/22 tests. These runs include KYC hardening and baseline test portability. M00 baseline validation VERIFIED (dependency audit failed and retained, rather than waived); M01 remains IN_PROGRESS. New next-slice wallet regression `walletIntegrity.test.ts` independently reproduced 9 failures / 3 passes before wallet invariant changes; it was added after the 22-test broad run and is not represented by that pass. No downstream financial work proceeds on these failing primitives.
 
@@ -28,11 +32,11 @@ Every record below carries the requested fields. Exact source paths/functions an
 
 | Task ID | Primary milestone | Description | Current status |
 | --- | --- | --- | --- |
-| PAY-001 | M00 | Repository audit and implementation baseline validation | NOT_STARTED |
+| PAY-001 | M00 | Repository audit and implementation baseline validation | VERIFIED |
 | PAY-002 | M04 | Provider capability and official contract closure | BLOCKED |
 | PAY-003 | M02 | Provider-independent service and typed contracts | NOT_STARTED |
 | PAY-004 | M02 | Incremental additive schema and compatibility | NOT_STARTED |
-| PAY-005 | M01 | Financial hardening and processing extraction | NOT_STARTED |
+| PAY-005 | M01 | Financial hardening and processing extraction | IN_PROGRESS |
 | PAY-006 | M02 | Secure configuration and isolated migration QA | NOT_STARTED |
 | PAY-007 | M03 | Native shared interface and mock integration | NOT_STARTED |
 | PAY-008 | M02 | Verification, callback intake and atomic application | NOT_STARTED |
@@ -50,10 +54,10 @@ Every record below carries the requested fields. Exact source paths/functions an
 | PAY-015 | M05 | Zone finance and withdrawal compatibility | NOT_STARTED |
 | PAY-016 | M06 | Super Admin financial investigation | NOT_STARTED |
 | PAY-017 | M08 | Final complete direct Easypaisa retirement | NOT_STARTED |
-| PAY-018 | M01 | Continuous security and financial integrity validation | NOT_STARTED |
+| PAY-018 | M01 | Continuous security and financial integrity validation | IN_PROGRESS |
 | PAY-019 | M02 | Convex usage controls and measurement | NOT_STARTED |
 | PAY-020 | M07 | Actual sandbox UAT and Test Order ID | BLOCKED |
-| PAY-021 | M00 | Continuous app regression validation | NOT_STARTED |
+| PAY-021 | M00 | Continuous app regression validation | IN_PROGRESS |
 | PAY-022 | M08 | Production migration and rollback readiness | NOT_STARTED |
 | PAY-023 | M08 | Founder approval and release readiness | NOT_STARTED |
 

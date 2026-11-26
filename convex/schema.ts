@@ -515,7 +515,8 @@ export default defineSchema({
     .index("by_type", ["type"])
     .index("by_type_and_status", ["type", "status"])
     .index("by_type_and_status_and_createdAt", ["type", "status", "createdAt"])
-    .index("by_reference", ["reference"]),
+    .index("by_reference", ["reference"])
+    .index("by_metadata_originalHoldReference", ["metadata.originalHoldReference"]),
 
   phoneVerifications: defineTable({
     userId: v.optional(v.id("users")),

@@ -13,6 +13,12 @@
 
 ## Update discipline
 
+## 2026-11-26 — Wallet primitive hardening in progress (PAY-005 / PAY-018)
+
+- Previous verified implementation: `1214ae0c7741282d94973788aff7d9cf03f4daba`, local only. Broad evidence at that slice: TypeScript pass; Jest 82 suites / 435 passes / 43 todo; Convex 9 files / 22 passes.
+- Wallet regressions reproduced reference, target, numeric and hold defects. Implemented source identity checks, explicit internal recipients, checked cent arithmetic and original hold remainder. Preserved two genuine credits with one room purchase after neighboring recovery caught a stricter-than-domain identity.
+- Expanded local wallet suite passed 17/17; full verification pending. Refund remainder and other M01 work remain open. No provider transaction, build, connected migration/configuration, deployment or push.
+
 ## 2026-11-26 — Implementation orientation started (PAY-001 / PAY-021)
 
 - Baseline install completed with unchanged dependencies. TypeScript passed; initial Jest/Convex failures and dependency audit results retained in trackers. Fixed only source-reader CRLF portability and stale dated test fixture; focused reruns passed 27 Jest / 5 Convex tests.

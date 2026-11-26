@@ -1,7 +1,7 @@
 import { query, mutation, internalMutation } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
-import { authComponent } from "./auth";
-import { Id } from "./_generated/dataModel";
+import { Doc, Id } from "./_generated/dataModel";
 import { notifySuperAdminsWithdrawalReviewNeeded, notifyZoneAdminWithdrawalRequested } from "./withdrawalNotifications";
 import { requireCurrentUser, requireSelf } from "./authz";
 import { assertKycFullyVerified, KYC_VERIFICATION_REQUIRED_FOR_WITHDRAWAL } from "./kycGate";
@@ -9,58 +9,102 @@ import { assertKycFullyVerified, KYC_VERIFICATION_REQUIRED_FOR_WITHDRAWAL } from
 const WALLET_HISTORY_SCAN_LIMIT = 500;
 
 async function getWalletUserRecord(
-  ctx: any,
+  ctx: MutationCtx,
   userId?: Id<"users">,
   options?: { allowInternalUserId?: boolean },
 ) {
-  // Primary: Better Auth session lookup.
-  let authUser: Awaited<ReturnType<typeof authComponent.getAuthUser>> | null = null;
-  try {
-    authUser = await authComponent.getAuthUser(ctx);
-  } catch {
-    authUser = null;
-  }
-
-  if (authUser?.userId) {
-    const user = await ctx.db
-      .query("users")
-      .withIndex("by_authId", (q: any) => q.eq("authId", authUser.userId))
-      .unique();
-    if (user) return user;
-  }
-
-  // Fallback: Convex JWT identity with normalized candidates.
-  // Handles both stored forms: full "https://issuer|shortId" and plain "shortId".
-  // Required when Better Auth getAuthUser returns null but ctx.auth has a valid token.
-  const identity = await ctx.auth.getUserIdentity();
-  if (identity) {
-    const candidates = new Set<string>();
-    for (const raw of [identity.subject, identity.tokenIdentifier]) {
-      if (!raw) continue;
-      candidates.add(raw);
-      // tokenIdentifier is typically "https://issuer|shortId"; also try the shortId alone.
-      if (raw.includes("|")) {
-        const suffix = raw.split("|").pop();
-        if (suffix) candidates.add(suffix);
-      }
-    }
-    for (const candidate of candidates) {
-      const user = await ctx.db
-        .query("users")
-        .withIndex("by_authId", (q: any) => q.eq("authId", candidate))
-        .unique();
-      if (user) return user;
-    }
-  }
-
-  // Internal server calls: allow direct userId lookup when the caller has already
-  // verified the actor via requireCurrentUser / requireVerifiedActor.
+  // Internal financial effects name their recipient explicitly. Inherited actor
+  // identity must never redirect a provider credit or venue payout to the caller.
   if (userId && options?.allowInternalUserId) {
     const user = await ctx.db.get(userId);
-    if (user) return user;
+    if (user) return validateWalletBalances(user);
+    throw new Error("Wallet user not found.");
   }
+  const actor = userId ? await requireSelf(ctx, userId) : await requireCurrentUser(ctx);
+  return validateWalletBalances(actor.user);
+}
 
-  throw new Error("Authentication required.");
+function validateWalletBalances(user: Doc<"users">) {
+  checkedMinorUnits(user.walletBalance ?? 0, true);
+  checkedMinorUnits(user.walletHeldBalance ?? 0, true);
+  return user;
+}
+
+function checkedMinorUnits(amount: number, allowZero = false): number {
+  const minor = Math.round(amount * 100);
+  if (!Number.isFinite(amount) || !Number.isSafeInteger(minor)
+    || amount !== minor / 100 || (allowZero ? amount < 0 : amount <= 0)) {
+    throw new Error("Wallet amount must be finite, within safe range and use at most two decimal places.");
+  }
+  return minor;
+}
+
+function walletSum(balance: number, delta: number): number {
+  const result = checkedMinorUnits(balance, true) + Math.round(delta * 100);
+  if (!Number.isSafeInteger(result) || result < 0) throw new Error("Invalid resulting wallet balance.");
+  return result / 100;
+}
+
+const FINANCIAL_IDENTITY_FIELDS = [
+  "source", "flow", "provider", "environment", "transactionId", "receiptId", "orderRefNum", "orderRef",
+  "intentId", "matchroomId", "challengeId", "side", "zoneId", "branchId",
+  "bookingIntentId", "paymentIntentId", "paymentReceiptId", "merchantConfigVersion", "paymentPurpose",
+  "originalHoldReference", "originalCaptureReference", "originalReference", "originalTransactionId",
+] as const;
+
+function operationIdentity(metadata: unknown, type: Doc<"walletTransactions">["type"], reference: string): string {
+  const value = metadata && typeof metadata === "object" && !Array.isArray(metadata)
+    ? metadata as Record<string, unknown> : {};
+  // A room charge purchases the domain object once, irrespective of which
+  // genuine top-up funded the wallet. Every provider deposit still retains its
+  // own strict attempt identity. A second real receipt is a separate credit.
+  const isRoomCharge = type === "withdrawal" && typeof value.matchroomId === "string"
+    && reference === `matchroom_create:${value.matchroomId}`;
+  const fields = FINANCIAL_IDENTITY_FIELDS.filter((key) => !isRoomCharge
+    || !["provider", "transactionId", "orderRefNum", "orderRef", "receiptId", "paymentReceiptId"].includes(key));
+  return JSON.stringify([value.currency ?? "PKR", ...fields.map((key) => value[key] ?? null)]);
+}
+
+async function findMatchingWalletOperation(
+  ctx: MutationCtx, userId: Id<"users">, type: Doc<"walletTransactions">["type"],
+  amount: number, reference: string, metadata: unknown,
+) {
+  if (!reference.trim()) throw new Error("Wallet operation requires a deterministic reference.");
+  if (metadata && typeof metadata === "object" && "currency" in metadata
+    && metadata.currency !== undefined && metadata.currency !== "PKR") {
+    throw new Error("Wallet operations require PKR currency.");
+  }
+  const rows = await ctx.db.query("walletTransactions")
+    .withIndex("by_reference", (q) => q.eq("reference", reference)).take(2);
+  if (!rows.length) return null;
+  const existing = rows[0];
+  if (rows.length !== 1 || existing.userId !== userId || existing.type !== type
+    || existing.status !== "completed" || existing.amount !== amount
+    || operationIdentity(existing.metadata, type, reference) !== operationIdentity(metadata, type, reference)) {
+    throw new Error("Wallet operation reference conflicts with an existing financial identity.");
+  }
+  return existing;
+}
+
+async function assertHoldRemainder(ctx: MutationCtx, userId: Id<"users">, reference: string, amount: number) {
+  const holds = await ctx.db.query("walletTransactions")
+    .withIndex("by_reference", (q) => q.eq("reference", reference)).take(2);
+  const hold = holds[0];
+  if (holds.length !== 1 || hold.userId !== userId || hold.type !== "hold" || hold.status !== "completed") {
+    throw new Error("Original wallet hold is missing or does not belong to this user.");
+  }
+  let remaining = checkedMinorUnits(hold.amount);
+  // The nested-field index also covers historical rows, without a financial backfill.
+  const resolutions = await ctx.db.query("walletTransactions")
+    .withIndex("by_metadata_originalHoldReference", (q) => q.eq("metadata.originalHoldReference", reference))
+    .take(513);
+  if (resolutions.length > 512) throw new Error("Wallet hold resolution history requires financial review.");
+  for (const row of resolutions) {
+    if (row.type !== "hold_capture" && row.type !== "hold_release") continue;
+    if (row.userId !== userId || row.status !== "completed") throw new Error("Inconsistent wallet hold history.");
+    remaining -= checkedMinorUnits(row.amount);
+  }
+  if (remaining < checkedMinorUnits(amount)) throw new Error("Amount exceeds the original wallet hold remainder.");
 }
 
 export async function interruptAccountDeletionForIncomingFunds(ctx: any, user: any, reason: string) {
@@ -567,10 +611,9 @@ export const addFunds = internalMutation({
     reference: v.string(),
     metadata: v.optional(v.any()),
   },
+  returns: v.object({ newBalance: v.number() }),
   handler: async (ctx, args) => {
-    if (args.amount <= 0) {
-      throw new Error("Amount must be positive");
-    }
+    checkedMinorUnits(args.amount);
 
     const reference = String(args.reference || "").trim();
     if (!reference) {
@@ -578,22 +621,20 @@ export const addFunds = internalMutation({
     }
 
     const user = await getWalletUserRecord(ctx, args.userId, { allowInternalUserId: true });
-    const existing = await ctx.db
-      .query("walletTransactions")
-      .withIndex("by_reference", (q) => q.eq("reference", reference))
-      .take(1);
-    if (existing.length > 0) {
+    const existing = await findMatchingWalletOperation(ctx, user._id, "deposit", args.amount, reference, args.metadata);
+    if (existing) {
       // Idempotent no-op: this credit was already applied under the same reference.
       return { newBalance: user.walletBalance ?? 0 };
     }
 
     const currentBalance = user.walletBalance ?? 0;
+    const newBalance = walletSum(currentBalance, args.amount);
     const now = Date.now();
     const deletionPatch = await interruptAccountDeletionForIncomingFunds(ctx, user, "new wallet funds arrived");
 
     // Update user wallet balance
     await ctx.db.patch(user._id, {
-      walletBalance: currentBalance + args.amount,
+      walletBalance: newBalance,
       ...deletionPatch,
       updatedAt: now,
     });
@@ -609,7 +650,7 @@ export const addFunds = internalMutation({
       createdAt: now,
     });
 
-    return { newBalance: currentBalance + args.amount };
+    return { newBalance };
   },
 });
 
@@ -620,17 +661,13 @@ export const holdFunds = internalMutation({
     reference: v.string(),
     metadata: v.optional(v.any()),
   },
+  returns: v.object({ newBalance: v.number(), heldBalance: v.number(), alreadyApplied: v.boolean() }),
   handler: async (ctx, args) => {
-    if (args.amount <= 0) {
-      throw new Error("Amount must be positive");
-    }
+    checkedMinorUnits(args.amount);
 
     const user = await getWalletUserRecord(ctx, args.userId, { allowInternalUserId: true });
-    const existing = await ctx.db
-      .query("walletTransactions")
-      .withIndex("by_reference", (q) => q.eq("reference", args.reference))
-      .take(1);
-    if (existing.length > 0) {
+    const existing = await findMatchingWalletOperation(ctx, user._id, "hold", args.amount, args.reference, args.metadata);
+    if (existing) {
       return {
         newBalance: Number(user.walletBalance || 0),
         heldBalance: Number(user.walletHeldBalance || 0),
@@ -643,11 +680,13 @@ export const holdFunds = internalMutation({
     if (!Number.isFinite(currentBalance) || currentBalance < args.amount) {
       throw new Error("Insufficient wallet balance. Please add funds from Wallet.");
     }
+    const newBalance = walletSum(currentBalance, -args.amount);
+    const heldBalance = walletSum(currentHeldBalance, args.amount);
 
     const now = Date.now();
     await ctx.db.patch(user._id, {
-      walletBalance: currentBalance - args.amount,
-      walletHeldBalance: currentHeldBalance + args.amount,
+      walletBalance: newBalance,
+      walletHeldBalance: heldBalance,
       updatedAt: now,
     });
 
@@ -662,8 +701,8 @@ export const holdFunds = internalMutation({
     });
 
     return {
-      newBalance: currentBalance - args.amount,
-      heldBalance: currentHeldBalance + args.amount,
+      newBalance,
+      heldBalance,
       alreadyApplied: false,
     };
   },
@@ -677,17 +716,14 @@ export const releaseHeldFunds = internalMutation({
     originalHoldReference: v.string(),
     metadata: v.optional(v.any()),
   },
+  returns: v.object({ newBalance: v.number(), heldBalance: v.number(), alreadyApplied: v.boolean() }),
   handler: async (ctx, args) => {
-    if (args.amount <= 0) {
-      throw new Error("Amount must be positive");
-    }
+    checkedMinorUnits(args.amount);
 
     const user = await getWalletUserRecord(ctx, args.userId, { allowInternalUserId: true });
-    const existing = await ctx.db
-      .query("walletTransactions")
-      .withIndex("by_reference", (q) => q.eq("reference", args.reference))
-      .take(1);
-    if (existing.length > 0) {
+    const metadata = { ...(args.metadata || {}), originalHoldReference: args.originalHoldReference };
+    const existing = await findMatchingWalletOperation(ctx, user._id, "hold_release", args.amount, args.reference, metadata);
+    if (existing) {
       return {
         newBalance: Number(user.walletBalance || 0),
         heldBalance: Number(user.walletHeldBalance || 0),
@@ -695,17 +731,20 @@ export const releaseHeldFunds = internalMutation({
       };
     }
 
+    await assertHoldRemainder(ctx, user._id, args.originalHoldReference, args.amount);
     const currentBalance = Number(user.walletBalance || 0);
     const currentHeldBalance = Number(user.walletHeldBalance || 0);
     if (!Number.isFinite(currentHeldBalance) || currentHeldBalance < args.amount) {
       throw new Error("Insufficient held wallet balance.");
     }
+    const newBalance = walletSum(currentBalance, args.amount);
+    const heldBalance = walletSum(currentHeldBalance, -args.amount);
 
     const now = Date.now();
     const deletionPatch = await interruptAccountDeletionForIncomingFunds(ctx, user, "held funds were released");
     await ctx.db.patch(user._id, {
-      walletBalance: currentBalance + args.amount,
-      walletHeldBalance: currentHeldBalance - args.amount,
+      walletBalance: newBalance,
+      walletHeldBalance: heldBalance,
       ...deletionPatch,
       updatedAt: now,
     });
@@ -716,16 +755,13 @@ export const releaseHeldFunds = internalMutation({
       amount: args.amount,
       status: "completed",
       reference: args.reference,
-      metadata: {
-        ...(args.metadata || {}),
-        originalHoldReference: args.originalHoldReference,
-      },
+      metadata,
       createdAt: now,
     });
 
     return {
-      newBalance: currentBalance + args.amount,
-      heldBalance: currentHeldBalance - args.amount,
+      newBalance,
+      heldBalance,
       alreadyApplied: false,
     };
   },
@@ -739,17 +775,14 @@ export const captureHeldFunds = internalMutation({
     originalHoldReference: v.string(),
     metadata: v.optional(v.any()),
   },
+  returns: v.object({ newBalance: v.number(), heldBalance: v.number(), alreadyApplied: v.boolean() }),
   handler: async (ctx, args) => {
-    if (args.amount <= 0) {
-      throw new Error("Amount must be positive");
-    }
+    checkedMinorUnits(args.amount);
 
     const user = await getWalletUserRecord(ctx, args.userId, { allowInternalUserId: true });
-    const existing = await ctx.db
-      .query("walletTransactions")
-      .withIndex("by_reference", (q) => q.eq("reference", args.reference))
-      .take(1);
-    if (existing.length > 0) {
+    const metadata = { ...(args.metadata || {}), originalHoldReference: args.originalHoldReference };
+    const existing = await findMatchingWalletOperation(ctx, user._id, "hold_capture", args.amount, args.reference, metadata);
+    if (existing) {
       return {
         newBalance: Number(user.walletBalance || 0),
         heldBalance: Number(user.walletHeldBalance || 0),
@@ -757,15 +790,18 @@ export const captureHeldFunds = internalMutation({
       };
     }
 
+    await assertHoldRemainder(ctx, user._id, args.originalHoldReference, args.amount);
     const currentBalance = Number(user.walletBalance || 0);
     const currentHeldBalance = Number(user.walletHeldBalance || 0);
     if (!Number.isFinite(currentHeldBalance) || currentHeldBalance < args.amount) {
       throw new Error("Insufficient held wallet balance.");
     }
+    checkedMinorUnits(currentBalance, true);
+    const heldBalance = walletSum(currentHeldBalance, -args.amount);
 
     const now = Date.now();
     await ctx.db.patch(user._id, {
-      walletHeldBalance: currentHeldBalance - args.amount,
+      walletHeldBalance: heldBalance,
       updatedAt: now,
     });
 
@@ -775,16 +811,13 @@ export const captureHeldFunds = internalMutation({
       amount: args.amount,
       status: "completed",
       reference: args.reference,
-      metadata: {
-        ...(args.metadata || {}),
-        originalHoldReference: args.originalHoldReference,
-      },
+      metadata,
       createdAt: now,
     });
 
     return {
       newBalance: currentBalance,
-      heldBalance: currentHeldBalance - args.amount,
+      heldBalance,
       alreadyApplied: false,
     };
   },
@@ -797,17 +830,13 @@ export const refundFunds = internalMutation({
     reference: v.string(),
     metadata: v.optional(v.any()),
   },
+  returns: v.object({ newBalance: v.number(), heldBalance: v.number(), alreadyApplied: v.boolean() }),
   handler: async (ctx, args) => {
-    if (args.amount <= 0) {
-      throw new Error("Amount must be positive");
-    }
+    checkedMinorUnits(args.amount);
 
     const user = await getWalletUserRecord(ctx, args.userId, { allowInternalUserId: true });
-    const existing = await ctx.db
-      .query("walletTransactions")
-      .withIndex("by_reference", (q) => q.eq("reference", args.reference))
-      .take(1);
-    if (existing.length > 0) {
+    const existing = await findMatchingWalletOperation(ctx, user._id, "refund", args.amount, args.reference, args.metadata);
+    if (existing) {
       return {
         newBalance: Number(user.walletBalance || 0),
         heldBalance: Number(user.walletHeldBalance || 0),
@@ -816,10 +845,11 @@ export const refundFunds = internalMutation({
     }
 
     const currentBalance = Number(user.walletBalance || 0);
+    const newBalance = walletSum(currentBalance, args.amount);
     const now = Date.now();
     const deletionPatch = await interruptAccountDeletionForIncomingFunds(ctx, user, "a refund arrived");
     await ctx.db.patch(user._id, {
-      walletBalance: currentBalance + args.amount,
+      walletBalance: newBalance,
       ...deletionPatch,
       updatedAt: now,
     });
@@ -835,7 +865,7 @@ export const refundFunds = internalMutation({
     });
 
     return {
-      newBalance: currentBalance + args.amount,
+      newBalance,
       heldBalance: Number(user.walletHeldBalance || 0),
       alreadyApplied: false,
     };
@@ -851,7 +881,7 @@ const deductFundsArgs = {
 };
 
 export async function deductWalletFunds(
-  ctx: any,
+  ctx: MutationCtx,
   args: {
     amount: number;
     metadata?: any;
@@ -861,33 +891,24 @@ export async function deductWalletFunds(
   },
   options?: { allowInternalUserId?: boolean },
 ) {
-  if (args.amount <= 0) {
-    throw new Error("Amount must be positive");
-  }
+  checkedMinorUnits(args.amount);
 
   const user = await getWalletUserRecord(ctx, args.userId, options);
-  const reference = args.reference || args.source || "payment";
-
-  if (reference) {
-    const existing = await ctx.db
-      .query("walletTransactions")
-      .withIndex("by_reference", (q: any) => q.eq("reference", reference))
-      .take(1);
-    if (existing.length > 0) {
-      return { newBalance: user.walletBalance ?? 0 };
-    }
-  }
+  const reference = args.reference || "";
+  const existing = await findMatchingWalletOperation(ctx, user._id, "withdrawal", args.amount, reference, args.metadata);
+  if (existing) return { newBalance: user.walletBalance ?? 0 };
 
   const currentBalance = user.walletBalance ?? 0;
   if (!Number.isFinite(currentBalance) || currentBalance < args.amount) {
     throw new Error("Insufficient wallet balance. Please add funds from Wallet.");
   }
+  const newBalance = walletSum(currentBalance, -args.amount);
 
   const now = Date.now();
 
   // Update user wallet balance
   await ctx.db.patch(user._id, {
-    walletBalance: currentBalance - args.amount,
+    walletBalance: newBalance,
     updatedAt: now,
   });
 
@@ -902,19 +923,23 @@ export async function deductWalletFunds(
     createdAt: now,
   });
 
-  return { newBalance: currentBalance - args.amount };
+  return { newBalance };
 }
 
 // Deduct funds from wallet (for payments)
 export const deductFunds = mutation({
   args: deductFundsArgs,
-  handler: async (ctx, args) => {
-    return await deductWalletFunds(ctx, args);
+  returns: v.object({ newBalance: v.number() }),
+  handler: async (ctx, args): Promise<{ newBalance: number }> => {
+    if (args.userId) await requireSelf(ctx, args.userId);
+    else await requireCurrentUser(ctx);
+    throw new Error("Please update MatchHai and complete payment through the booking or matchroom command.");
   },
 });
 
 export const deductFundsInternal = internalMutation({
   args: deductFundsArgs,
+  returns: v.object({ newBalance: v.number() }),
   handler: async (ctx, args) => {
     return await deductWalletFunds(ctx, args, { allowInternalUserId: true });
   },
