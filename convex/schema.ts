@@ -557,9 +557,22 @@ export default defineSchema({
     .index("by_userId_and_environment_and_requestKey", ["userId", "environment", "requestKey"])
     .index("by_userId", ["userId"]),
 
+  paymentReceipts: defineTable({
+    intentId: v.id("paymentIntents"), attemptId: v.id("paymentTransactions"), userId: v.id("users"),
+    provider: v.literal("mock"), environment: v.literal("synthetic"), scope: v.literal("synthetic_v1"),
+    reference: v.string(), verification: v.literal("synthetic"), outcome: v.literal("paid"),
+    currency: v.literal("PKR"), amountMinor: v.number(), applicationState: v.literal("pending"), createdAt: v.number(),
+  })
+    .index("by_attemptId", ["attemptId"])
+    .index("by_provider_and_environment_and_scope_and_reference", ["provider", "environment", "scope", "reference"])
+    .index("by_userId_and_applicationState", ["userId", "applicationState"]),
+
   paymentEvents: defineTable({
-    intentId: v.id("paymentIntents"), actorId: v.id("users"), kind: v.union(v.literal("intent_created"), v.literal("attempt_created")),
+    intentId: v.id("paymentIntents"), actorId: v.optional(v.id("users")),
+    actorKind: v.optional(v.union(v.literal("user"), v.literal("synthetic_adapter"))),
+    kind: v.union(v.literal("intent_created"), v.literal("attempt_created"), v.literal("receipt_recorded")),
     attemptId: v.optional(v.id("paymentTransactions")),
+    receiptId: v.optional(v.id("paymentReceipts")),
     environment: v.literal("synthetic"), createdAt: v.number(),
   }).index("by_intentId", ["intentId"]),
 
@@ -567,6 +580,7 @@ export default defineSchema({
     provider: v.union(v.literal("easypaisa"), v.literal("mock")),
     paymentIntentId: v.optional(v.id("paymentIntents")),
     attemptRequestKey: v.optional(v.string()),
+    receiptId: v.optional(v.id("paymentReceipts")),
     environment: v.optional(v.literal("synthetic")),
     amountMinor: v.optional(v.number()),
     kind: v.union(v.literal("booking_intent"), v.literal("wallet_topup")),

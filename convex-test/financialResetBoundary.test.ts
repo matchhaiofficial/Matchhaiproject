@@ -30,7 +30,7 @@ function resetEnvironment(environment: string, deployment: string, enabled: stri
 }
 
 describe("financial reset retention", () => {
-  test.each(["paymentEvents", "paymentTransactions", "paymentIntents", "walletTransactions"])("cleanup stops before users when %s deletion fails", async (failedTable) => {
+  test.each(["paymentEvents", "paymentReceipts", "paymentTransactions", "paymentIntents", "walletTransactions"])("cleanup stops before users when %s deletion fails", async (failedTable) => {
     resetEnvironment("test", "dev:synthetic-test", "1");
     const visited: string[] = [];
     const t = convexTest(schema, { ...modules, "./devCleanup.ts": async () => ({
@@ -59,12 +59,17 @@ describe("financial reset retention", () => {
         requestKey: "synthetic-reset-intent", requestIdentity: JSON.stringify([1, "synthetic", "wallet_topup", 100, "PKR"]), createdAt: 1, updatedAt: 1 });
       const attemptId = await ctx.db.insert("paymentTransactions", { provider: "mock", environment: "synthetic", paymentIntentId: intentId,
         kind: "wallet_topup", status: "created", userId: f.userId, amount: 1, amountMinor: 100, currency: "PKR", orderRefNum: "synthetic-reset-attempt", createdAt: 1, updatedAt: 1 });
+      const receiptId = await ctx.db.insert("paymentReceipts", { intentId, attemptId, userId: f.userId,
+        provider: "mock", environment: "synthetic", scope: "synthetic_v1", reference: `synthetic:${attemptId}`, verification: "synthetic", outcome: "paid",
+        amountMinor: 100, currency: "PKR", applicationState: "pending", createdAt: 1 });
+      await ctx.db.patch(attemptId, { status: "paid", receiptId });
       await ctx.db.insert("paymentEvents", { intentId, actorId: f.userId, kind: "intent_created", environment: "synthetic", createdAt: 1 });
       await ctx.db.insert("paymentEvents", { intentId, actorId: f.userId, kind: "attempt_created", attemptId, environment: "synthetic", createdAt: 1 });
-      return { intentId, attemptId };
+      await ctx.db.insert("paymentEvents", { intentId, attemptId, receiptId, actorKind: "synthetic_adapter", kind: "receipt_recorded", environment: "synthetic", createdAt: 1 });
+      return { intentId, attemptId, receiptId };
     });
     const nativeState = () => f.t.run(async (ctx) => ({ intents: await ctx.db.query("paymentIntents").take(10), events: await ctx.db.query("paymentEvents").take(10),
-      attempts: await ctx.db.query("paymentTransactions").take(10), users: await ctx.db.query("users").take(10), ledger: await ctx.db.query("walletTransactions").take(10) }));
+      receipts: await ctx.db.query("paymentReceipts").take(10), attempts: await ctx.db.query("paymentTransactions").take(10), users: await ctx.db.query("users").take(10), ledger: await ctx.db.query("walletTransactions").take(10) }));
     return { ...f, ...records, nativeState };
   }
 
@@ -72,23 +77,25 @@ describe("financial reset retention", () => {
     resetEnvironment("test", "dev:synthetic-test", "1");
     const { t, nativeState } = await nativeFixture();
     const result = await t.action(internal.devCleanup.wipeAllDevData, { confirm: "DELETE_ALL_MATCHHAI_DEV_DATA", includeAuth: false });
-    expect(result.deleted.paymentEvents).toBe(2);
+    expect(result.deleted.paymentEvents).toBe(3);
+    expect(result.deleted.paymentReceipts).toBe(1);
     expect(result.deleted.paymentIntents).toBe(1);
     expect(result.deleted.paymentTransactions).toBe(1);
-    expect(await nativeState()).toEqual({ intents: [], events: [], attempts: [], users: [], ledger: [] });
+    expect(await nativeState()).toEqual({ intents: [], events: [], receipts: [], attempts: [], users: [], ledger: [] });
   });
 
   test.each(["dev", "full", "protected"])("%s bounded batch accepts new native tables only in synthetic development", async (tool) => {
     resetEnvironment("test", "dev:synthetic-test", "1");
     const { t, nativeState } = await nativeFixture();
-    for (const tableName of ["paymentEvents", "paymentTransactions", "paymentIntents"]) {
+    for (const tableName of ["paymentEvents", "paymentReceipts", "paymentTransactions", "paymentIntents"]) {
       const result = tool === "dev" ? await t.mutation(internal.devCleanup.deleteTableBatch, { tableName, limit: 10 })
         : tool === "full" ? await t.mutation(internal.fullDataReset.deleteApplicationTableBatch, { tableName, limit: 10 })
         : await t.mutation(internal.protectedDataReset.deleteApplicationTableBatch, { tableName, protectedZoneIds: [], protectedOwnerIds: [], paginationOpts: { cursor: null, numItems: 10 } });
-      expect(result.deleted).toBe(tableName === "paymentEvents" ? 2 : 1);
+      expect(result.deleted).toBe(tableName === "paymentEvents" ? 3 : 1);
     }
     const state = await nativeState();
     expect(state.events).toEqual([]);
+    expect(state.receipts).toEqual([]);
     expect(state.intents).toEqual([]);
     expect(state.attempts).toEqual([]);
     expect(state.users).toHaveLength(1);
@@ -99,7 +106,7 @@ describe("financial reset retention", () => {
     resetEnvironment("production", "prod:synthetic-production", "1");
     const { t, nativeState } = await nativeFixture();
     const before = await nativeState();
-    for (const tableName of ["paymentEvents", "paymentIntents", "paymentTransactions"]) {
+    for (const tableName of ["paymentEvents", "paymentReceipts", "paymentIntents", "paymentTransactions"]) {
       await expect(t.mutation(internal.devCleanup.deleteTableBatch, { tableName, limit: 10 })).rejects.toThrow(/production|synthetic/i);
       await expect(t.mutation(internal.fullDataReset.deleteApplicationTableBatch, { tableName, limit: 10 })).rejects.toThrow(/production|synthetic/i);
       await expect(t.mutation(internal.protectedDataReset.deleteApplicationTableBatch, { tableName, protectedZoneIds: [], protectedOwnerIds: [], paginationOpts: { cursor: null, numItems: 10 } })).rejects.toThrow(/production|synthetic/i);
@@ -107,12 +114,12 @@ describe("financial reset retention", () => {
     expect(await nativeState()).toEqual(before);
   });
 
-  test.each(["paymentIntents", "paymentEvents", "paymentTransactions"] as const)("old unbounded reset refuses standalone %s before any deletion", async (retainedTable) => {
+  test.each(["paymentIntents", "paymentEvents", "paymentReceipts", "paymentTransactions"] as const)("old unbounded reset refuses standalone %s before any deletion", async (retainedTable) => {
     resetEnvironment("test", "dev:synthetic-test", "1");
     const { t, nativeState } = await nativeFixture();
     betterAuthTest.register(t);
     await t.run(async (ctx) => {
-      for (const table of ["paymentIntents", "paymentEvents", "paymentTransactions"] as const) {
+      for (const table of ["paymentIntents", "paymentEvents", "paymentReceipts", "paymentTransactions"] as const) {
         if (table !== retainedTable) for (const row of await ctx.db.query(table).take(10)) await ctx.db.delete(row._id);
       }
     });

@@ -59,6 +59,10 @@ Historical audit documents contain previous test/deploy claims; preserve them as
 
 ## Change control
 
+### DEC-031 — Record synthetic paid evidence separately from financial application (2026-11-27)
+
+Internal `recordMockReceipt` is a trusted synthetic adapter test boundary with no public caller. It accepts an attempt ID only; all owner/purpose/currency/amount facts and identities come from validated stored quote/attempt records. Explicit mock provider, synthetic dataset, synthetic_v1 scope and synthetic verification are never actual PayFast evidence. It records one receipt, system audit event and paid attempt atomically, leaving application pending and wallet/ledger/jobs unchanged. Current KYC revocation/suspension does not erase a started attempt's simulated receipt liability; no domain fulfillment is authorized. Pending receipts block both account-deletion preflights, and all synthetic reset definitions include them. Public success/initiation, financial application and actual method contracts remain unimplemented. Retry/state/collision anomalies require review. No provider transaction or connected configuration is authorized/performed.
+
 ### DEC-030 — Synthetic reset compatibility and write exclusion (2026-11-27)
 
 Extend only reset definitions/local fixtures under DEC-014/DEC-016. Bounded synthetic tools explicitly clear payment events, attempts and intents before users; old unbounded reset refuses payment-bearing datasets and directs callers to bounded tools. Financial deletion failure stops cleanup before later parent/user deletion. Native synthetic write capability is false while reset opt-in is active. No actual reset or connected configuration is authorized/performed. This does not make multibatch resets atomic or prove live concurrency safety: require all relevant writers disabled and in-flight/scheduled work drained before separately authorized synthetic reset. Existing protected-zone/owner behavior is unchanged, not claimed as a real financial preservation strategy. Real records remain outside reset scope.

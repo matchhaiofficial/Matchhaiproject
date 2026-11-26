@@ -54,6 +54,7 @@ export const resetDevelopmentData = internalMutation({
     const paymentRecords = await Promise.all([
       ctx.db.query("paymentIntents").first(),
       ctx.db.query("paymentEvents").first(),
+      ctx.db.query("paymentReceipts").first(),
       ctx.db.query("paymentTransactions").first(),
     ]);
     if (paymentRecords.some(Boolean)) {

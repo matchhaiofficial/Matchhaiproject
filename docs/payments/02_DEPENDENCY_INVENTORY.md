@@ -6,6 +6,8 @@ See [plan](01_IMPLEMENTATION_PLAN.md), [security](03_SECURITY_FINDINGS.md), [ret
 
 ## 1. Traced core dependencies
 
+2026-11-27 receipt foundation: `paymentReceipts` is synthetic-only with attempt/scoped-reference/owner-application indexes. `payments.recordMockReceipt` has no production caller; `accountDeletion` checks pending receipts; all reset paths include/refuse native receipt records appropriately. Existing intent-created/user audit rows remain valid while new receipt events use explicit system actor kind. No ledger/balance changes or real provider receipt formats.
+
 2026-11-27 native reset compatibility: `devCleanup/fullDataReset/protectedDataReset` include `paymentEvents/paymentIntents`; `devReset` refuses payment-bearing datasets before writes. `paymentModel` suppresses synthetic writes during reset opt-in. Local test definitions cover new tables, production denial, full in-memory cleanup, standalone records and financial deletion failure. No actual reset/connected configuration; receipt retention remains future work.
 
 2026-11-27 attempt compatibility: existing `paymentTransactions` widens provider to include explicit `mock`, adds optional `paymentIntentId/environment/amountMinor` and makes hosted-only token/return fields optional. Three indexes scope legacy reads by owner/provider/time, owner/provider/status/time and booking intent/provider. `easypaisa.ts` validates actual legacy provider/fields before authority or scheduling; `wallet.ts` legacy attempt history and `admin.listEasypaisaTransactions` scope before bounds. Existing financial rows are not relabeled or backfilled. No native mock attempt writer or receipt/application is implemented yet; tests directly insert synthetic records only.

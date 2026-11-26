@@ -2,7 +2,7 @@ import { v } from "convex/values";
 
 import { components, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation } from "./_generated/server";
+import { internalMutation, type MutationCtx } from "./_generated/server";
 
 const PAGE_SIZE = 25;
 const AUTH_PAGE_SIZE = 100;
@@ -164,7 +164,7 @@ async function deleteAuthBatch(ctx: any, job: Doc<"accountDeletionJobs">, model:
   await moveTo(ctx, job, result.isDone ? nextStage : job.stage, { processedRows: result.count });
 }
 
-async function assertNoActiveFinancialOrBookingWork(ctx: any, user: Doc<"users">) {
+async function assertNoActiveFinancialOrBookingWork(ctx: MutationCtx, user: Doc<"users">) {
   const userId = user._id;
   if (Number(user.walletBalance || 0) !== 0 || Number(user.walletHeldBalance || 0) !== 0) {
     blocked("Account deletion is blocked until wallet funds and active holds are fully settled.");
@@ -172,6 +172,9 @@ async function assertNoActiveFinancialOrBookingWork(ctx: any, user: Doc<"users">
   const pendingWallet = await ctx.db.query("walletTransactions")
     .withIndex("by_userId_and_status", (q: any) => q.eq("userId", userId).eq("status", "pending")).first();
   if (pendingWallet) blocked("Account deletion is blocked while a wallet transaction is pending.");
+  const pendingReceipt = await ctx.db.query("paymentReceipts")
+    .withIndex("by_userId_and_applicationState", (q) => q.eq("userId", userId).eq("applicationState", "pending")).first();
+  if (pendingReceipt) blocked("Account deletion is blocked while a payment receipt is awaiting financial application.");
   for (const status of ["created", "redirected", "token_received", "pending"]) {
     const payment = await ctx.db.query("paymentTransactions")
       .withIndex("by_userId_and_status", (q: any) => q.eq("userId", userId).eq("status", status)).first();

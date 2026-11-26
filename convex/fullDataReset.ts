@@ -43,6 +43,7 @@ const APP_TABLES_IN_DELETE_ORDER = [
   "pricingRules",
   "reports",
   "paymentEvents",
+  "paymentReceipts",
   "paymentTransactions",
   "paymentIntents",
   "walletTransactions",

@@ -29,9 +29,164 @@ async function fixture() {
   const args = { purpose: { kind: "wallet_topup" as const }, amount: 10.01, currency: "PKR" as const, requestKey: "synthetic-intent-1" };
   const actor = t.withIdentity({ subject: "intent_owner" });
   const state = () => t.run(async (ctx) => ({ intents: await ctx.db.query("paymentIntents").take(20), events: await ctx.db.query("paymentEvents").take(20),
+    receipts: await ctx.db.query("paymentReceipts").take(20),
     users: await ctx.db.query("users").take(10), ledger: await ctx.db.query("walletTransactions").take(10), legacy: await ctx.db.query("paymentTransactions").take(10) }));
   return { t, actor, userId, otherId, args, state };
 }
+
+describe("internal synthetic receipt foundation", () => {
+  async function prepared() {
+    const f = await fixture();
+    const intent = await f.actor.mutation(api.payments.createIntent, f.args);
+    const attempt = await f.actor.mutation(internal.payments.beginMockAttempt, { intentId: intent.intentId, requestKey: "synthetic-receipt-attempt" });
+    return { ...f, intent, attempt };
+  }
+
+  test("trusted mock completion records explicit synthetic evidence and pending application without credit", async () => {
+    const { t, actor, attempt, intent, state } = await prepared();
+    const before = await state();
+    const result = await t.mutation(internal.payments.recordMockReceipt, { attemptId: attempt.attemptId });
+    expect(result).toMatchObject({ verification: "synthetic", applicationState: "pending" });
+    const after = await state();
+    expect(after.receipts).toHaveLength(1);
+    expect(after.receipts[0]).toMatchObject({ attemptId: attempt.attemptId, intentId: intent.intentId, provider: "mock",
+      environment: "synthetic", scope: "synthetic_v1", verification: "synthetic", outcome: "paid", applicationState: "pending", amountMinor: 1001, currency: "PKR" });
+    expect(after.events.filter((event) => event.kind === "receipt_recorded")).toHaveLength(1);
+    expect(after.events.find((event) => event.kind === "receipt_recorded")).toMatchObject({ actorKind: "synthetic_adapter", receiptId: result.receiptId });
+    expect(after.events.find((event) => event.kind === "receipt_recorded")).not.toHaveProperty("actorId");
+    expect(after.users).toEqual(before.users);
+    expect(after.ledger).toEqual(before.ledger);
+    expect(after.intents).toEqual(before.intents);
+    expect(after.legacy.find((row) => row._id === attempt.attemptId)).toMatchObject({ status: "paid", receiptId: result.receiptId });
+    expect(after.legacy.find((row) => row._id === attempt.attemptId)).not.toHaveProperty("processedAt");
+    expect(await t.mutation(internal.payments.recordMockReceipt, { attemptId: attempt.attemptId })).toEqual(result);
+    expect(await state()).toEqual(after);
+    expect(await actor.query(api.payments.getStatus, { intentId: intent.intentId })).toEqual(intent);
+    expect((await t.query(api.payments.getCapabilities, {})).initiationAvailable).toBe(false);
+    expect(await t.run((ctx) => ctx.db.system.query("_scheduled_functions").take(10))).toEqual([]);
+  });
+
+  test("eight concurrent mock completions persist one receipt and event", async () => {
+    const { t, attempt, state } = await prepared();
+    const results = await Promise.all(Array.from({ length: 8 }, () => t.mutation(internal.payments.recordMockReceipt, { attemptId: attempt.attemptId })));
+    expect(new Set(results.map((r) => r.receiptId)).size).toBe(1);
+    expect((await state()).receipts).toHaveLength(1);
+    expect((await state()).events.filter((event) => event.kind === "receipt_recorded")).toHaveLength(1);
+  });
+
+  test("a receipt reference held by another attempt cannot be reused", async () => {
+    const { t, actor, args, attempt, state } = await prepared();
+    const secondIntent = await actor.mutation(api.payments.createIntent, { ...args, requestKey: "synthetic-second-receipt" });
+    const secondAttempt = await actor.mutation(internal.payments.beginMockAttempt, { intentId: secondIntent.intentId, requestKey: "synthetic-second-receipt" });
+    const secondReceipt = await t.mutation(internal.payments.recordMockReceipt, { attemptId: secondAttempt.attemptId });
+    await t.run((ctx) => ctx.db.patch(secondReceipt.receiptId, { reference: `synthetic:${attempt.attemptId}` }));
+    const before = await state();
+    await expect(t.mutation(internal.payments.recordMockReceipt, { attemptId: attempt.attemptId })).rejects.toThrow(/review/i);
+    expect(await state()).toEqual(before);
+  });
+
+  test.each(["disabled", "production", "reset"])("%s environment refuses completion without writes", async (mode) => {
+    const { t, attempt, state } = await prepared();
+    if (mode === "disabled") vi.stubEnv("MATCHHAI_PAYMENT_MOCK_ENABLED", "0");
+    if (mode === "production") vi.stubEnv("CONVEX_DEPLOYMENT", "prod:synthetic-payments");
+    if (mode === "reset") vi.stubEnv("MATCHHAI_SYNTHETIC_DATA_RESET_ENABLED", "1");
+    const before = await state();
+    await expect(t.mutation(internal.payments.recordMockReceipt, { attemptId: attempt.attemptId })).rejects.toThrow(/environment/i);
+    expect(await state()).toEqual(before);
+  });
+
+  test("legacy attempt cannot acquire synthetic receipt authority", async () => {
+    const { t, state } = await prepared();
+    const before = await state();
+    const legacy = before.legacy.find((row) => row.provider === "easypaisa");
+    if (!legacy) throw new Error("Missing synthetic historical control");
+    await expect(t.mutation(internal.payments.recordMockReceipt, { attemptId: legacy._id })).rejects.toThrow(/synthetic.*not found/i);
+    expect(await state()).toEqual(before);
+  });
+
+  test.each(["amount", "currency", "owner", "quote", "order", "terminal", "processed", "duplicate-attempt", "duplicate-order"])("%s conflicting completion requires review", async (mode) => {
+    const { t, attempt, intent, otherId, state } = await prepared();
+    await t.run(async (ctx) => {
+      if (mode === "amount") await ctx.db.patch(attempt.attemptId, { amount: 99 });
+      if (mode === "currency") await ctx.db.patch(attempt.attemptId, { currency: "USD" });
+      if (mode === "owner") await ctx.db.patch(attempt.attemptId, { userId: otherId });
+      if (mode === "quote") await ctx.db.patch(intent.intentId, { quote: { ...intent.quote, amountMinor: 1100 } });
+      if (mode === "order") await ctx.db.patch(attempt.attemptId, { orderRefNum: "synthetic-conflicting-order" });
+      if (mode === "terminal") await ctx.db.patch(attempt.attemptId, { status: "failed" });
+      if (mode === "processed") await ctx.db.patch(attempt.attemptId, { processedAt: 0 });
+      if (mode === "duplicate-attempt" || mode === "duplicate-order") {
+        const row = await ctx.db.get(attempt.attemptId);
+        if (!row) throw new Error("Missing synthetic attempt");
+        const { _id, _creationTime, ...copy } = row;
+        await ctx.db.insert("paymentTransactions", { ...copy, ...(mode === "duplicate-attempt" ? { orderRefNum: "synthetic-duplicate-attempt" } : { paymentIntentId: undefined }) });
+      }
+    });
+    const before = await state();
+    await expect(t.mutation(internal.payments.recordMockReceipt, { attemptId: attempt.attemptId })).rejects.toThrow(/review/i);
+    expect(await state()).toEqual(before);
+  });
+
+  test.each(["amount", "owner", "intent", "reference", "pointer", "duplicate"])("%s receipt corruption refuses replay", async (mode) => {
+    const { t, attempt, actor, args, otherId, state } = await prepared();
+    const otherIntent = await actor.mutation(api.payments.createIntent, { ...args, requestKey: "synthetic-other-intent" });
+    const result = await t.mutation(internal.payments.recordMockReceipt, { attemptId: attempt.attemptId });
+    await t.run(async (ctx) => {
+      if (mode === "amount") await ctx.db.patch(result.receiptId, { amountMinor: 1002 });
+      if (mode === "owner") await ctx.db.patch(result.receiptId, { userId: otherId });
+      if (mode === "intent") await ctx.db.patch(result.receiptId, { intentId: otherIntent.intentId });
+      if (mode === "reference") await ctx.db.patch(result.receiptId, { reference: "synthetic-conflicting-receipt" });
+      if (mode === "pointer") await ctx.db.patch(attempt.attemptId, { receiptId: undefined });
+      if (mode === "duplicate") {
+        const row = await ctx.db.get(result.receiptId);
+        if (!row) throw new Error("Missing synthetic receipt");
+        const { _id, _creationTime, ...copy } = row;
+        await ctx.db.insert("paymentReceipts", { ...copy, reference: "synthetic-duplicate-receipt" });
+      }
+    });
+    const before = await state();
+    await expect(t.mutation(internal.payments.recordMockReceipt, { attemptId: attempt.attemptId })).rejects.toThrow(/conflict|review/i);
+    expect(await state()).toEqual(before);
+  });
+
+  test("late synthetic receipt records liability after KYC revocation and suspension", async () => {
+    const { t, attempt, userId, state } = await prepared();
+    await t.run((ctx) => ctx.db.patch(userId, { kycVerificationStatus: "pending", accountStatus: "suspended", suspendedUntil: null }));
+    const before = await state();
+    expect((await t.mutation(internal.payments.recordMockReceipt, { attemptId: attempt.attemptId })).applicationState).toBe("pending");
+    expect((await state()).users).toEqual(before.users);
+    expect((await state()).ledger).toEqual(before.ledger);
+  });
+
+  test.each(["preflight_basics", "preflight_final"])("pending receipt blocks deletion at %s even after attempt becomes paid", async (stage) => {
+    const { t, attempt, userId } = await prepared();
+    await t.mutation(internal.payments.recordMockReceipt, { attemptId: attempt.attemptId });
+    const jobId = await t.run(async (ctx) => {
+      await ctx.db.patch(userId, { walletBalance: 0, walletHeldBalance: 0 });
+      return ctx.db.insert("accountDeletionJobs", { userId, status: "queued", stage, requestedByAdminName: "Synthetic Admin",
+        requestedByAdminEmail: "synthetic-admin@example.test", verificationIdentifiers: [], shortId: "synthetic", anonEmail: "synthetic-deleted@example.test",
+        processedRows: 0, attempts: 0, createdAt: 1, updatedAt: 1, priorAccountStatus: "active" });
+    });
+    expect((await t.mutation(internal.accountDeletion.processAccountDeletionJob, { jobId })).status).toBe("blocked");
+    const job = await t.run((ctx) => ctx.db.get(jobId));
+    expect(job?.error).toMatch(/receipt.*financial application/i);
+    expect(await t.run((ctx) => ctx.db.query("paymentReceipts").take(10))).toHaveLength(1);
+    expect(await t.run((ctx) => ctx.db.get(userId))).not.toBeNull();
+  });
+
+  test("another owner's pending receipt does not block an otherwise clear deletion preflight", async () => {
+    const { t, attempt, otherId } = await prepared();
+    await t.mutation(internal.payments.recordMockReceipt, { attemptId: attempt.attemptId });
+    const jobId = await t.run(async (ctx) => {
+      await ctx.db.patch(otherId, { walletBalance: 0, walletHeldBalance: 0 });
+      return ctx.db.insert("accountDeletionJobs", { userId: otherId, status: "queued", stage: "preflight_basics", requestedByAdminName: "Synthetic Admin",
+        requestedByAdminEmail: "synthetic-admin@example.test", verificationIdentifiers: [], shortId: "synthetic", anonEmail: "synthetic-deleted@example.test",
+        processedRows: 0, attempts: 0, createdAt: 1, updatedAt: 1, priorAccountStatus: "active" });
+    });
+    await t.mutation(internal.accountDeletion.processAccountDeletionJob, { jobId });
+    expect(await t.run((ctx) => ctx.db.get(jobId))).toMatchObject({ status: "running", stage: "preflight_accepted_requests" });
+    expect(await t.run((ctx) => ctx.db.query("paymentReceipts").take(10))).toHaveLength(1);
+  });
+});
 
 describe("internal synthetic attempt construction", () => {
   test("reset opt-in disables quote and attempt writes while keeping owned history readable", async () => {
