@@ -13,6 +13,13 @@
 
 ## Update discipline
 
+## 2026-11-27 — Bounded owned synthetic quote history (PAY-003 / PAY-018 / PAY-019)
+
+- Final TypeScript and serial full Convex 25 files / 333 tests pass; all 36 intent/history cases included. Security Jest 97 passes / 17 existing TODOs. Prior two cold-load timeout failures resolved without timeout change. Next: compatible provider-attempt format and legacy provider isolation before mock receipt/application.
+
+- Foundation committed locally as `3fcb47e`. Added owner-indexed cursor history with 1..50 item pages and safe views; history remains inspectable after synthetic creation disable. No new schema or financial write.
+- Initial 35 cases pass; two test-only TypeScript cursor-inference errors corrected explicitly. Expanded 36-case run had two cold-load timeouts during overlapping checks / 34 passes, including all history/cursor cases; serial final verification pending. Timeouts unchanged. Independent review was excerpt-only; requested foreign-cursor control added. No actual provider, connected operation or push.
+
 ## 2026-11-27 — Provider-independent synthetic intent foundation (PAY-003 / PAY-004 / PAY-006 / PAY-018)
 
 - Full Jest compatibility rerun: 82 suites / 435 passes / 43 existing TODOs. Intent-only foundation verified locally; remaining core/mock/real/native milestones remain open.

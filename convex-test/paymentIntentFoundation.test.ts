@@ -1,5 +1,5 @@
 import { convexTest } from "convex-test";
-import { makeFunctionReference } from "convex/server";
+import { makeFunctionReference, type FunctionReturnType } from "convex/server";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
@@ -150,5 +150,60 @@ describe("provider-independent synthetic intent foundation", () => {
     const before = await state();
     await expect(actor.mutation(api.payments.createIntent, args)).rejects.toThrow(/review/i);
     expect(await state()).toEqual(before);
+  });
+
+  test("history pages recover every owned quote without leaking another owner or request identity", async () => {
+    const { t, actor, args } = await fixture();
+    const expected = [];
+    for (let i = 0; i < 7; i++) expected.push(await actor.mutation(api.payments.createIntent, { ...args, requestKey: `synthetic-history-${i}` }));
+    await t.withIdentity({ subject: "intent_other" }).mutation(api.payments.createIntent, args);
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    let done = false;
+    for (let pageNumber = 0; pageNumber < 4 && !done; pageNumber++) {
+      const result: FunctionReturnType<typeof api.payments.listMyHistory> = await actor.query(api.payments.listMyHistory, { paginationOpts: { cursor, numItems: 3 } });
+      expect(result.page.length).toBeLessThanOrEqual(3);
+      expect(JSON.stringify(result)).not.toContain("requestKey");
+      expect(JSON.stringify(result)).not.toContain("requestIdentity");
+      seen.push(...result.page.map((view) => view.intentId));
+      cursor = result.continueCursor;
+      done = result.isDone;
+    }
+    expect(done).toBe(true);
+    expect(seen).toEqual(expected.reverse().map((view) => view.intentId));
+    expect(new Set(seen).size).toBe(7);
+  });
+
+  test.each([0, -1, 0.5, 51, Infinity, NaN])("history rejects unsafe page size %s", async (numItems) => {
+    const { actor, state } = await fixture();
+    const before = await state();
+    await expect(actor.query(api.payments.listMyHistory, { paginationOpts: { numItems, cursor: null } })).rejects.toThrow(/page size/i);
+    expect(await state()).toEqual(before);
+  });
+
+  test("history requires identity and remains available when synthetic creation is disabled", async () => {
+    const { t, actor, args } = await fixture();
+    const view = await actor.mutation(api.payments.createIntent, args);
+    const queryArgs = { paginationOpts: { numItems: 50, cursor: null } };
+    await expect(t.query(api.payments.listMyHistory, queryArgs)).rejects.toThrow(/auth/i);
+    expect((await t.withIdentity({ subject: "intent_other" }).query(api.payments.listMyHistory, queryArgs)).page).toEqual([]);
+    vi.stubEnv("MATCHHAI_PAYMENT_MOCK_ENABLED", "0");
+    expect((await actor.query(api.payments.listMyHistory, queryArgs)).page).toEqual([view]);
+  });
+
+  test("another owner's cursor never exposes their quotes", async () => {
+    const { t, actor, args } = await fixture();
+    const own = await actor.mutation(api.payments.createIntent, args);
+    const other = t.withIdentity({ subject: "intent_other" });
+    for (let i = 0; i < 2; i++) await other.mutation(api.payments.createIntent, { ...args, requestKey: `synthetic-foreign-cursor-${i}` });
+    const otherPage = await other.query(api.payments.listMyHistory, { paginationOpts: { numItems: 1, cursor: null } });
+    expect(otherPage.isDone).toBe(false);
+    const result = await actor.query(api.payments.listMyHistory, { paginationOpts: { numItems: 1, cursor: otherPage.continueCursor } })
+      .catch((error: unknown) => {
+        if (!(error instanceof Error)) throw error;
+        expect(error.message).toMatch(/cursor|pagination/i);
+        return null;
+      });
+    if (result) expect(result.page.every((view) => view.intentId === own.intentId)).toBe(true);
   });
 });

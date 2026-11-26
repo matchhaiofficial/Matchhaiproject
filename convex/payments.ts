@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { paginationOptsValidator } from "convex/server";
 import { mutation, query } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { requireCurrentUser } from "./authz";
@@ -63,5 +64,20 @@ export const getStatus = query({
     const row = await ctx.db.get(args.intentId);
     if (!row || row.userId !== actor.user._id) throw new Error("Payment intent not found.");
     return intentView(row);
+  },
+});
+
+export const listMyHistory = query({
+  args: { paginationOpts: paginationOptsValidator },
+  returns: v.object({ page: v.array(paymentIntentViewValidator), isDone: v.boolean(), continueCursor: v.string() }),
+  handler: async (ctx, args) => {
+    const actor = await requireCurrentUser(ctx);
+    if (!Number.isSafeInteger(args.paginationOpts.numItems) || args.paginationOpts.numItems < 1 || args.paginationOpts.numItems > 50) {
+      throw new Error("Payment history page size must be an integer from 1 to 50.");
+    }
+    const result = await ctx.db.query("paymentIntents")
+      .withIndex("by_userId", (q) => q.eq("userId", actor.user._id))
+      .order("desc").paginate(args.paginationOpts);
+    return { page: result.page.map(intentView), isDone: result.isDone, continueCursor: result.continueCursor };
   },
 });

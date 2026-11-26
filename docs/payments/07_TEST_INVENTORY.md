@@ -4,6 +4,12 @@ The original documentation commit contains source-inspection evidence only. Actu
 
 ## Status and execution rules
 
+### Owned quote history — 2026-11-27
+
+Final verification supersedes pending run below: TypeScript passes; serial full Convex 25 files / 333 tests, including all 36 intent/history cases; security Jest 97 passes / 17 existing TODOs. Foreign-cursor isolation passed. Previous two timeout failures are retained and resolved by running without overlapping heavy checks, not increasing timeout. No financial processing or measured deployed usage claim.
+
+Added nine history cases to intent suite: complete three-row cursor paging across seven own records, foreign owner isolation, no request key/fingerprint projection, six unsafe page sizes, anonymous/disabled-history controls and cross-owner cursor reuse. Initial 35-case suite passed before final cursor control; TypeScript reported two test-only inferred cursor/result errors, fixed with explicit generated return type. Expanded 36-case run overlapped heavy checks and hit two 5-second cold-load timeouts / 34 passes; history/cursor controls passed. Serial full verification pending; no timeout changes or disabled assertions. Actual deployed byte/billing/cursor acceptance remains pending; this endpoint pages synthetic quote records, not a completed merged wallet/payment ledger.
+
 ### Synthetic intent foundation — 2026-11-27
 
 Full compatibility rerun passes: Jest 82 suites / 435 cases / 43 existing TODOs, in addition to TypeScript/full Convex 25 files / 324 cases and security Jest. No TODO removed or failure suppressed.
