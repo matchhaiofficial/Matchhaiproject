@@ -4,6 +4,7 @@ import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { modules } from "../convex/test.setup";
+import { getKarachiDateString } from "../convex/karachiDateTime";
 
 const modulesForTest = modules;
 
@@ -107,6 +108,8 @@ describe("critical multi-user journeys", () => {
       ...userRecord("seed-host-auth", "seed_host"),
       playsCs2: true,
     }));
+    const scheduledDate = getKarachiDateString(Date.now() + 4 * 24 * 60 * 60 * 1000);
+    if (!scheduledDate) throw new Error("Unable to create a valid future test schedule");
     const args = {
       hostUid: String(hostId),
       hostName: "seed_host",
@@ -121,7 +124,7 @@ describe("critical multi-user journeys", () => {
       bookingSource: "seed",
       paymentStatus: "unpaid",
       clientCreateRequestId: "retry-001",
-      scheduledDate: "2026-10-01",
+      scheduledDate,
       scheduledTime: "12:00",
     };
 

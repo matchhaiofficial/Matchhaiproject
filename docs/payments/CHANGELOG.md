@@ -13,4 +13,14 @@
 
 ## Update discipline
 
+## 2026-11-26 — Implementation orientation started (PAY-001 / PAY-021)
+
+- Baseline install completed with unchanged dependencies. TypeScript passed; initial Jest/Convex failures and dependency audit results retained in trackers. Fixed only source-reader CRLF portability and stale dated test fixture; focused reruns passed 27 Jest / 5 Convex tests.
+- M01 withdrawal regression reproduced the direct reservation KYC gap, then existing policy guard at the mutation passed all seven local boundary tests. Broader validation and immutable commit evidence pending; no deployment or push.
+
+- Founder authorized local/mocked M00–M08 implementation; recorded scope in DEC-014 and public-repository confidentiality restriction in DEC-015.
+- Revalidated dedicated workspace/origin/branch, matching local/remote documentation HEAD and approved baseline ancestry; working tree initially clean.
+- Reviewed canonical payment package, repository instructions and Convex guidance. Inspected local validation scripts; dependencies absent, locked install started with lifecycle scripts disabled. Actual application baseline results pending.
+- No application code, provider transaction, native build, connected configuration, migration or deployment performed. No push. Independent reviewer tooling unavailable; no independent review result claimed.
+
 Append dated changes with responsible task/milestone, actual implementation SHA, executed evidence and pending tests. Preserve earlier factual source references. Do not write anticipated provider/test/deployment outcomes as completed history.

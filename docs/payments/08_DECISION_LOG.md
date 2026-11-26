@@ -59,4 +59,12 @@ Historical audit documents contain previous test/deploy claims; preserve them as
 
 ## Change control
 
+### DEC-014 — Implementation execution authorized (2026-11-26)
+
+Founder execution directive supplied in the implementation chat authorizes continuous M00–M08 source changes, safe local/mocked validation, documentation and reviewable commits on the dedicated migration branch. This resolves OPEN-001 and supersedes the documentation-only execution limit in DEC-011; all workspace and branch restrictions remain. Actual provider transactions, native builds, connected configuration/deployments, production operations and financial/commercial policy changes remain excluded. Existing provider and release gates remain open.
+
+### DEC-015 — Public-repository confidentiality boundary (2026-11-26)
+
+`gh repo view matchhaiofficial/Matchhaiproject --json visibility,isPrivate` returned `PUBLIC` / `false`. The founder directive forbids publishing new sensitive vulnerability details when the repository is public. Keep sensitive implementation/regression evidence local; do not push such changes pending an explicit confidentiality resolution. Repository visibility and permissions must not be changed. Safe local work continues.
+
 Append decision ID/date/authority/reason/source/affected tasks/tests and superseded decision. Do not erase an approved constraint or rewrite an unresolved capability as confirmed. Routine code choices within scope need no founder approval; financial/commercial policy, destructive data operations, real-money or production changes do. A failing financial/security gate cannot be waived silently by continuing another dependent milestone.

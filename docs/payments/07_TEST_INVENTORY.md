@@ -4,6 +4,16 @@ Baseline/source inspection only; **no application tests have been executed for t
 
 ## Status and execution rules
 
+### Baseline execution started — 2026-11-26
+
+Broad verification after KYC/portability fixes (2026-11-26 20:38 PKT): TypeScript passed; Jest 82 suites / 435 passing tests / 43 todo; Convex 9 files / 22 passing tests. Current working tree, implementation SHA pending. Next-slice wallet regression added afterward: 9 failures / 3 passes on original wallet primitives; SEC-001–003 / FIN-002–005,009–011 remain TESTING pending implementation. The broad pass above does not include that new suite. Numeric/source-target/hold/retry failures are isolated local synthetic evidence only.
+
+Observed baseline: TypeScript exit 0; Jest 431 passed / 4 failed / 43 todo across 82 suites; Convex 13 passed / 2 failed across 8 suites. Three source-reader newline fixes passed 27/27 focused Jest checks; corrected relative-date fixture passed 5/5 critical journeys, including the earlier cold-start timeout with unchanged timeout. Dependency audit exit 1, totals 52 (4 critical). These are baseline evidence, not comprehensive REG-* journey acceptance. No provider/device/connected usage test executed.
+
+SEC-004 / WD-001 local mutation coverage: new withdrawal suite reproduced four boundary failures after correcting an invalid test account-type fixture; original legitimate controls 3 passed. Added existing KYC guard at reservation mutation, then 7/7 passed. Verified checks: unverified states, action/mutation rejection parity, suspension, missing actor/invalid branch, verified reservation and exact retry; actual ledger/balance/notification snapshots asserted. Broader WD ownership/concurrency/admin decision coverage remains pending. Current working tree; immutable implementation SHA not yet available.
+
+PAY-001 / PAY-021: IN_PROGRESS on branch `feature/payfast-gateway-migration`, application source at `db036d6be3769a0367901f7ce28b7a13df24d908`. Dependencies initially absent; locked install is running with lifecycle scripts disabled. TypeScript, Jest, local Convex integration and dependency audit results remain pending. No individual scenario is verified by repository orientation. Provider, native-build/device and connected usage cases retain their existing prerequisites and the execution directive's restrictions.
+
 Allowed status values: `NOT_STARTED`, `IN_PROGRESS`, `BLOCKED`, `IMPLEMENTED`, `TESTING`, `VERIFIED`, `COMPLETED`. For tests, NOT_STARTED = not run; BLOCKED = explicit prerequisite absent; VERIFIED = executed passing evidence at recorded SHA/environment; COMPLETED = required review/evidence closed. IMPLEMENTED may describe a written test only and is not a pass. IN_PROGRESS/TESTING indicate actual active work. Failed execution is recorded in result/evidence with status TESTING (or BLOCKED when dependent work must stop); never mark VERIFIED while failing.
 
 Every row has owner, environment, milestone, expected result, blocker, evidence and associated commit. On execution replace placeholders with exact branch/SHA, command/tool, execution time, actual result, artifact and reviewer. Keep failure history and retest condition. No silently removed pending tests when provider/backend/device is unavailable. No production load tests. P0 financial/security failures block dependent milestones.

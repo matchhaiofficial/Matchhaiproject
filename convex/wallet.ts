@@ -4,6 +4,7 @@ import { authComponent } from "./auth";
 import { Id } from "./_generated/dataModel";
 import { notifySuperAdminsWithdrawalReviewNeeded, notifyZoneAdminWithdrawalRequested } from "./withdrawalNotifications";
 import { requireCurrentUser, requireSelf } from "./authz";
+import { assertKycFullyVerified, KYC_VERIFICATION_REQUIRED_FOR_WITHDRAWAL } from "./kycGate";
 
 const WALLET_HISTORY_SCAN_LIMIT = 500;
 
@@ -372,6 +373,7 @@ export const createZoneWithdrawalTransaction = mutation({
 
     const actor = await requireSelf(ctx, args.userId);
     const user = actor.user;
+    assertKycFullyVerified(user, KYC_VERIFICATION_REQUIRED_FOR_WITHDRAWAL);
     const zone = args.zoneId
       ? await ctx.db.get(args.zoneId as Id<"zones">)
       : await ctx.db

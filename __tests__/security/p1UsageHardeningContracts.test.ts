@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 
 const root = path.resolve(__dirname, "../..");
-const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8");
+const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8").replace(/\r\n/g, "\n");
 
 describe("P1 Convex usage hardening contracts", () => {
   it("bounds notification dedupe history while retaining newest-active selection", () => {

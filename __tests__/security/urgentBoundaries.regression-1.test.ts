@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 
 const read = (relativePath: string) =>
-  fs.readFileSync(path.join(process.cwd(), relativePath), "utf8");
+  fs.readFileSync(path.join(process.cwd(), relativePath), "utf8").replace(/\r\n/g, "\n");
 
 describe("urgent server-authority regressions", () => {
   // Regression: ISSUE-001 — zone owners could act on another zone's request.

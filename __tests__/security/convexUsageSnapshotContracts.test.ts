@@ -4,7 +4,7 @@ import { spawnSync } from "child_process";
 
 const root = path.resolve(__dirname, "../..");
 const scriptPath = path.join(root, "scripts/convex-qa-usage-snapshot.mjs");
-const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8");
+const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8").replace(/\r\n/g, "\n");
 
 describe("Convex QA usage snapshot contracts", () => {
   it("is fixed to the shared QA project and samples the system scheduler read-only", () => {
