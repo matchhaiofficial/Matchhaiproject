@@ -519,6 +519,7 @@ export default defineSchema({
     .index("by_metadata_originalHoldReference", ["metadata.originalHoldReference"])
     .index("by_metadata_originalReference", ["metadata.originalReference"])
     .index("by_userId_and_metadata_matchroomId", ["userId", "metadata.matchroomId"])
+    .index("by_userId_and_metadata_challengeId", ["userId", "metadata.challengeId"])
     .index("by_metadata_originalCaptureReference", ["metadata.originalCaptureReference"])
     .index("by_metadata_originalTransactionId", ["metadata.originalTransactionId"]),
 

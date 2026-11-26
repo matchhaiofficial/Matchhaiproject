@@ -2,8 +2,8 @@ import { v } from "convex/values";
 import { isAccountSuspensionActive } from "./accountStatusPolicy";
 
 import { api, internal } from "./_generated/api";
-import { mutation, query, internalMutation } from "./_generated/server";
-import { Id } from "./_generated/dataModel";
+import { mutation, query, internalMutation, type MutationCtx } from "./_generated/server";
+import { Id, type Doc } from "./_generated/dataModel";
 import { KYC_VERIFICATION_REQUIRED_MESSAGE, assertKycAccessAllowed } from "./kycGate";
 import { readLegacyFundedPayment } from "./legacyPaymentFunding";
 import { listSuperAdminNotificationRecipients } from "./superAdminAccess";
@@ -16,7 +16,6 @@ import {
 import { isMaintenanceJobEnabled } from "./runtimeEnv";
 import { requireCurrentUser } from "./authz";
 import { assertNewGameEntityCreationAllowed } from "./gameAvailabilityPolicy";
-import { interruptAccountDeletionForIncomingFunds } from "./wallet";
 import { assertBranchOperatingHoursAvailable } from "./branchOperatingHours";
 import { assertZoneResourceCapacityAvailable } from "./bookingConflicts";
 import { assertUsersCanShareMatchroom } from "./userBlockPolicy";
@@ -368,90 +367,36 @@ async function createChallengeNotification(
   });
 }
 
-async function refundChallengerPaymentForRejectedChallenge(ctx: any, challengeId: Id<"teamChallenges">, challenge: any) {
-  if (challenge.teamAPaymentStatus !== "paid") {
-    return { refunded: false, amount: 0, created: false };
+async function refundChallengerPaymentForRejectedChallenge(ctx: MutationCtx, challengeId: Id<"teamChallenges">, challenge: Doc<"teamChallenges">): Promise<{ refunded: boolean; amount: number; created: boolean }> {
+  if (challenge.teamAPaymentStatus !== "paid") return { refunded: false, amount: 0, created: false };
+  const captainAUid = challenge.captainAUid;
+  if (!captainAUid) throw new Error("Legacy challenge refund requires identified original payer evidence; financial review required.");
+
+  const related = await ctx.db.query("walletTransactions")
+    .withIndex("by_userId_and_metadata_challengeId", (q) => q.eq("userId", captainAUid).eq("metadata.challengeId", String(challengeId)))
+    .take(513);
+  if (related.length > 512) throw new Error("Legacy challenge refund history requires financial review.");
+  const originals = related.filter((row) => row.type === "withdrawal" && row.status === "completed"
+    && row.metadata?.flow === "team_challenge" && row.metadata?.side === "teamA");
+  if (originals.length !== 1) throw new Error("Legacy challenge refund requires one unambiguous original payment; financial review required.");
+  const original = originals[0];
+  if (challenge.teamAPaymentAmount != null && challenge.teamAPaymentAmount !== original.amount) {
+    throw new Error("Legacy challenge amount conflicts with original payment evidence; financial review required.");
   }
 
-  const captainAUid = challenge.captainAUid as Id<"users"> | undefined;
-  if (!captainAUid) {
-    return { refunded: false, amount: 0, created: false };
-  }
-
-  const walletTransactions = await ctx.db
-    .query("walletTransactions")
-    .withIndex("by_userId", (q: any) => q.eq("userId", captainAUid))
-    .collect();
-
-  const challengeCreatedAt = Number(challenge.createdAt || 0);
-  const sourcePayment = walletTransactions
-    .filter((transaction: any) => {
-      if (transaction.type !== "withdrawal") return false;
-      if (transaction.status !== "completed") return false;
-      const metadata = transaction.metadata || {};
-      if (metadata.flow !== "team_challenge" || metadata.side !== "teamA") return false;
-      if (String(metadata.challengeId || "") === String(challengeId)) return true;
-      const reference = String(transaction.reference || "");
-      if (!reference.startsWith(`team_challenge:create:${String(challenge.challengerTeamId)}:`)) return false;
-      const transactionCreatedAt = Number(transaction.createdAt || 0);
-      return !challengeCreatedAt || (
-        transactionCreatedAt >= challengeCreatedAt - 10 * 60 * 1000 &&
-        transactionCreatedAt <= challengeCreatedAt + 60 * 1000
-      );
-    })
-    .sort((a: any, b: any) => Number(b.createdAt || 0) - Number(a.createdAt || 0))[0];
-
-  const amount = Math.ceil(Number(challenge.teamAPaymentAmount || sourcePayment?.amount || 0));
-  if (!Number.isFinite(amount) || amount <= 0) {
-    return { refunded: false, amount: 0, created: false };
-  }
-
-  const refundReference = `team_challenge_refund:${String(challengeId)}:teamA`;
-  const existingRefund = await ctx.db
-    .query("walletTransactions")
-      .withIndex("by_reference", (q: any) => q.eq("reference", refundReference))
-      .unique();
-  if (existingRefund) {
-    return { refunded: true, amount: Number(existingRefund.amount || amount), created: false };
-  }
-
-  const captainA = await ctx.db.get(captainAUid);
-  if (!captainA) {
-    return { refunded: false, amount: 0, created: false };
-  }
-
-  const now = Date.now();
-  const deletionPatch = await interruptAccountDeletionForIncomingFunds(
-    ctx,
-    captainA,
-    "a team challenge refund arrived",
-  );
-  await ctx.db.patch(captainAUid, {
-    walletBalance: Number(captainA.walletBalance || 0) + amount,
-    ...deletionPatch,
-    updatedAt: now,
-  });
-
-  await ctx.db.insert("walletTransactions", {
-    userId: captainAUid,
-    type: "refund",
-    amount,
-    status: "completed",
-    reference: refundReference,
+  // Historical paid flags, nearby timestamps and team-scoped reference prefixes
+  // cannot supply missing payment authority. The shared primitive validates the
+  // exact original, currency, cumulative remainder and immutable retry identity.
+  const result = await ctx.runMutation(internal.wallet.refundFunds, {
+    userId: captainAUid, amount: original.amount, reference: `team_challenge_refund:${String(challengeId)}:teamA`,
     metadata: {
-      flow: "team_challenge",
-      reason: "challenge_rejected",
-      challengeId: String(challengeId),
-      challengerTeamId: String(challenge.challengerTeamId || ""),
-      opponentTeamId: String(challenge.opponentTeamId || ""),
-      originalTransactionId: sourcePayment?._id ? String(sourcePayment._id) : null,
-      originalReference: sourcePayment?.reference || null,
-      originalPaymentStatus: challenge.teamAPaymentStatus || null,
+      flow: "team_challenge", reason: "challenge_rejected", challengeId: String(challengeId),
+      challengerTeamId: String(challenge.challengerTeamId), opponentTeamId: String(challenge.opponentTeamId),
+      originalTransactionId: String(original._id), originalReference: original.reference || null,
+      originalPaymentStatus: challenge.teamAPaymentStatus,
     },
-    createdAt: now,
   });
-
-  return { refunded: true, amount, created: true };
+  return { refunded: true, amount: original.amount, created: !result.alreadyApplied };
 }
 
 // Get challenge by ID
@@ -834,7 +779,7 @@ export const repairRejectedRefundsForCaptain = mutation({
       .collect();
 
     let repairedCount = 0;
-    let creditedAmount = 0;
+    let creditedMinorUnits = 0;
 
     for (const challenge of rejectedChallenges) {
       if (challenge.teamAPaymentStatus !== "paid") continue;
@@ -849,11 +794,12 @@ export const repairRejectedRefundsForCaptain = mutation({
 
       repairedCount += 1;
       if (refundResult.created) {
-        creditedAmount += refundResult.amount;
+        creditedMinorUnits += Math.round(refundResult.amount * 100);
+        if (!Number.isSafeInteger(creditedMinorUnits)) throw new Error("Refund summary exceeds the supported monetary range.");
       }
     }
 
-    return { ok: true, repairedCount, creditedAmount };
+    return { ok: true, repairedCount, creditedAmount: creditedMinorUnits / 100 };
   },
 });
 

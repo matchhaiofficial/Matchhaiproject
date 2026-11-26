@@ -59,6 +59,10 @@ Historical audit documents contain previous test/deploy claims; preserve them as
 
 ## Change control
 
+### DEC-023 — Bind team rejection refunds to exact original payment (2026-11-26)
+
+Applies DEC-017 to the legacy team caller. A paid marker, team reference prefix or timestamp proximity cannot prove a purchase. Require one owned completed side-A challenge debit, exact stored amount when present, and shared original-payment currency/precision/remainder/retry checks. Return actual historical cents without rounding; compute aggregate notification amount in integer cents. Missing/ambiguous/partially refunded evidence stops for financial review; automatic partial completion is not a newly approved policy. Existing valid completed refund identity is retained. Bounded indexed source history refuses overflow; bulk challenge scan remains a separate SF-11 task. No historical backfill, provider refund, commercial-policy change or connected operation.
+
 ### DEC-022 — Authenticate refresh and share legacy inquiry backpressure (2026-11-26)
 
 Review refinement: timeout must be an integer 1..120000ms (default25000), an explicit local transport safety budget rather than provider SLA; same resolver is used by transport and claim. Nonpaid late inquiry/initiation hints cannot replace already-applied paid reference, evidence or fulfillment. Reversals require their own verified linked event workflow, still pending. One optional scheduled-time reservation plus expected-due argument deduplicates future recovery jobs and rearms an early worker when foreground inquiry moved the due time; actual inquiries still consume only the existing bounded attempt chain. Optional schema fields do not rewrite historical records, and no schema deployment is performed.

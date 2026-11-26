@@ -13,6 +13,12 @@
 
 ## Update discipline
 
+## 2026-11-26 — Team original-payment refund caller (PAY-005 / PAY-014 / PAY-018)
+
+- Inquiry slice committed locally as `0cc0d6d`. Team rejection/repair now uses exact original purchase evidence and the shared refund primitive; removed direct balance minting and historical ceiling. Indexed source history explicitly refuses overflow; unbounded bulk challenge scan remains open.
+- Seven initial behavioral failures and one cumulative cents-summary failure corrected; 12 focused passes, TypeScript passes after correcting test-fixture literal widening, security Jest 97 passes / 17 existing TODOs. Full Convex 21 files / 243 passes. Independent review was excerpt-only; no provider operation, push or deployment.
+- Broadcast refund helper traced as uncalled; active administrative withdrawal reservation release is next for reproduction. No full-migration completion claim.
+
 ## 2026-11-26 — Owner refresh and shared legacy inquiry claims (PAY-005 / PAY-008 / PAY-018 / PAY-019)
 
 - Full compatibility rerun passed: Jest 82 suites / 435 passes / 43 existing TODOs, TypeScript and Convex 20 files / 231 passes. Inquiry slice verified locally; remaining URL/provider/device gates stay open.

@@ -6,6 +6,8 @@ The original documentation commit contains source-inspection evidence only. Actu
 
 ### Baseline execution started — 2026-11-26
 
+Team original-payment refunds: `convex-test/teamRefundBoundary.test.ts` 12/12 passes. Initial reproduction: seven failures / one valid control; later exact cumulative cents summary failed once and was corrected using integer minor units. Cases cover paid marker without source, amount conflict, ambiguous original, partial prior refund, foreign retry, unlinked time/reference fallback, exact historical cents, valid once/retry, historical completed retry and side-B/incomplete controls. TypeScript initially reported two fixture literal-widening errors; corrected without production casts, rerun passes. Security Jest 19 suites / 97 passes / 17 existing TODOs. Final full Convex 21 files / 243 passes. Reviewer assessed supplied excerpts only (no filesystem/test access); requested side-B/incomplete controls were added. Unbounded bulk challenge repair and operational historical exception recovery remain pending.
+
 Inquiry final compatibility rerun passed: Jest 82 suites / 435 cases / 43 existing TODOs; TypeScript and Convex 20 files / 231 cases also passed. All final 30 inquiry cases included; pending URL/provider/device/usage acceptance is retained.
 
 Final inquiry backend checks passed: TypeScript and all Convex 20 files / 231 tests; security Jest 19 suites / 97 passes / 17 existing TODOs. Full Jest compatibility rerun running. Includes final 30-case expiry/paid-proof/job-race expansion; no timeouts changed. Earlier 216-test pass remains pre-review evidence.
