@@ -11,7 +11,7 @@ export function safePaymentMethod(value: unknown): string | null {
 export function safePaymentError(value: unknown): string | null {
   if (!value) return null;
   const codes = ["inquiry_unverified", "provider_amount_mismatch", "provider_order_reference_mismatch", "terminal_state_requires_provider_inquiry",
-    "provider_financial_evidence_unverified", "provider_receipt_identity_conflict"];
+    "provider_financial_evidence_unverified", "provider_receipt_identity_conflict", "checkout_purpose_requires_review"];
   return typeof value === "string" && codes.includes(value) ? value : "payment_attention_required";
 }
 

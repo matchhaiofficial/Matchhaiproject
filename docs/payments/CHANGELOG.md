@@ -13,6 +13,16 @@
 
 ## Update discipline
 
+## 2026-11-26 — Checkout purpose isolation (PAY-005 / PAY-008 / PAY-018)
+
+- Full compatibility rerun passed: Jest 82 suites / 435 passes / 43 existing TODOs. Final TypeScript and Convex 18 files / 185 tests also passed. Slice verified locally; next is team hold funding linkage/current KYC.
+
+- Final TypeScript and full Convex 18 files / 185 tests pass; security Jest 97 passes / 17 existing TODOs. Full Jest compatibility rerun pending.
+
+- Previous create slice committed locally as `ea17955`. Reproduced nine checkout/recovery failures with five controls after fixing historical skill fixture. Rejects mixed/malformed/booking-coupled purposes before writes and at stored domain funding boundaries.
+- Shared original credit helper preserves verified ambiguous funds once; sticky review blocks automatic fulfillment and retains prior paid/fulfilled history. Twenty new cases pass. Separate team-hold funding linkage, complete typed quotes and inquiry claims remain open.
+- Adjacent 61 Convex cases and security Jest 97 passes / 17 existing TODOs passed before final expansion; final TypeScript/full checks pending. Reviewer assessed excerpts only. No connected operations, push, pricing or recovery-policy change.
+
 ## 2026-11-26 — Create totals and capped-quote replay (PAY-005 / PAY-011 / PAY-018)
 
 - Final checks passed: TypeScript, full Convex 17 files / 165 cases, security Jest 19 suites / 97 passes / 17 existing TODOs. Four resumed fixture ID type errors corrected with database ID validation. Next: checkout purpose isolation; M01 and migration remain IN_PROGRESS.

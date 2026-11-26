@@ -11,6 +11,7 @@ import { isUserHiddenFromPublic } from "./userVisibility";
 import { isAccountSuspensionActive } from "./accountStatusPolicy";
 import { syncMatchroomMembers } from "./matchroomMembers";
 import { deductWalletFunds } from "./wallet";
+import { assertLegacyCheckoutPurpose } from "./easypaisaCheckoutPurpose";
 import { computeAuthoritativeMatchroomPricing } from "./matchroomPricing";
 import {
   dispatchBroadcastZoneRequestsForMatchroom,
@@ -6453,6 +6454,8 @@ async function requireLegacyFundingEvidence(
     || (credit.metadata?.currency != null && credit.metadata.currency !== "PKR")) {
     throw new Error("Payment requires matching stored server funding evidence.");
   }
+  assertLegacyCheckoutPurpose({ ...payment.providerPayload?.checkoutContext, kind: payment.kind, bookingIntentId: payment.bookingIntentId,
+    reviewRequired: payment.providerPayload?.fulfillmentReview?.reason === "checkout_purpose_requires_review" });
   return payment;
 }
 

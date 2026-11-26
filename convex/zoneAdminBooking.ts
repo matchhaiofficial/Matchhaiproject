@@ -1,6 +1,7 @@
 import { internalMutation, query, mutation } from "./_generated/server";
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v } from "convex/values";
+import { assertLegacyCheckoutPurpose } from "./easypaisaCheckoutPurpose";
 import { Id } from "./_generated/dataModel";
 import { recordZoneAuditEvent } from "./zoneAudit";
 import { api, internal } from "./_generated/api";
@@ -3666,6 +3667,8 @@ export const finalizePaidWalkInCreateFromProvider = internalMutation({
     }
     // The persisted checkout purpose is authoritative. A caller cannot replace
     // a credited top-up's original zone, roster or create request with new args.
+    assertLegacyCheckoutPurpose({ ...payment.providerPayload?.checkoutContext, kind: payment.kind, bookingIntentId: payment.bookingIntentId,
+      reviewRequired: payment.providerPayload?.fulfillmentReview?.reason === "checkout_purpose_requires_review" });
     const createArgs = payment.providerPayload?.checkoutContext?.zoneWalkInCreateArgs;
     if (!createArgs || typeof createArgs !== "object") {
       throw new Error("Walk-in payment has no stored walk-in purpose.");

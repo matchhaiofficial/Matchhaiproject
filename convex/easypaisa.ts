@@ -14,6 +14,9 @@ import {
 import { requireCurrentUser, requireSelf, requireSuperAdmin } from "./authz";
 import { safeProviderStatus, safePaymentMethod, safePaymentError, safeProviderDescription } from "./paymentDiagnosticProjection";
 import { readLegacyInquiryFinancialFacts } from "./easypaisaEvidence";
+import { assertLegacyCheckoutPurpose, hasInvalidLegacyCheckoutPurpose } from "./easypaisaCheckoutPurpose";
+import type { Doc } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
 import { EasypaisaTransactionType } from "./easypaisaRest";
 import { KYC_VERIFICATION_REQUIRED_MESSAGE, assertKycAccessAllowed } from "./kycGate";
 import { listSuperAdminNotificationRecipients } from "./superAdminAccess";
@@ -1056,6 +1059,7 @@ export const getStartCheckoutContext = internalQuery({
   },
   handler: async (ctx, args) => {
     const user = await getPaymentUserWithFallback(ctx, args.userId);
+    assertLegacyCheckoutPurpose(args);
     const now = Date.now();
 
     let bookingIntentId: Id<"bookingIntents"> | undefined;
@@ -1389,6 +1393,7 @@ export const createCheckoutTransactionWithLock = internalMutation({
     teamChallengeHold: v.optional(v.any()),
   },
   handler: async (ctx, args) => {
+    assertLegacyCheckoutPurpose(args);
     const now = Date.now();
 
     if (args.kind === "booking_intent") {
@@ -2530,6 +2535,17 @@ export const registerProviderToken = internalMutation({
   },
 });
 
+async function creditLegacyPayment(ctx: MutationCtx, row: Doc<"paymentTransactions">, providerReference: string | null) {
+  await ctx.runMutation(internal.wallet.addFunds, {
+    userId: row.userId, amount: row.amount, reference: `easypaisa:${row.orderRefNum}`,
+    metadata: {
+      provider: "easypaisa", source: row.kind === "booking_intent" ? "booking_intent_funding" : "wallet_topup",
+      transactionId: String(row._id), bookingIntentId: row.bookingIntentId ? String(row.bookingIntentId) : null,
+      orderRefNum: row.orderRefNum, providerReference,
+    },
+  });
+}
+
 export const applyProviderUpdate = internalMutation({
   args: {
     orderRefNum: v.string(),
@@ -2727,6 +2743,30 @@ export const applyProviderUpdate = internalMutation({
         status: row.status as PaymentStatus,
         message: "Terminal payment state was not changed without provider inquiry.",
       };
+    }
+
+    if ((row.processedAt || row.status === "paid" || normalized.resolvedStatus === "paid")
+      && hasInvalidLegacyCheckoutPurpose({
+        ...row.providerPayload?.checkoutContext, kind: row.kind, bookingIntentId: row.bookingIntentId,
+        reviewRequired: row.providerPayload?.fulfillmentReview?.reason === "checkout_purpose_requires_review",
+      })) {
+      // Complete inquiry evidence has already passed above. Keep genuine funds
+      // available, but never select one of several historical purchase purposes.
+      // Previously applied rows retain their existing balance and ledger.
+      const newlyApplied = !row.processedAt && row.status !== "paid";
+      if (newlyApplied) await creditLegacyPayment(ctx, row, providerReference);
+      const reviewPayload = { ...sourcePayload, fulfillmentReview: { reason: "checkout_purpose_requires_review", detectedAt: now } };
+      await patchPaymentTransactionWithNextReconcileAt(ctx, row, {
+        ...callbackPatch, providerPayload: reviewPayload, status: "paid",
+        processedAt: row.processedAt ?? now, lastError: "checkout_purpose_requires_review",
+      });
+      await clearActivePaymentPointerIfMatching(ctx, row, now);
+      if (newlyApplied) await notifyPlayerPaymentOutcome(ctx, { payment: row, decision: "wallet_credit_only", status: "accepted" });
+      await notifySuperAdminsPaymentAttentionRequired(ctx, {
+        payment: { ...row, lastError: "checkout_purpose_requires_review", providerPayload: reviewPayload }, status: "paid", now,
+      });
+      return { appReturnUrl: row.appReturnUrl, orderRefNum: row.orderRefNum, ok: true, shouldRetry: false, status: "paid",
+        message: "Payment funds are preserved. The purchase purpose requires financial review." };
     }
 
     if (row.processedAt || row.status === "paid") {
@@ -2944,19 +2984,7 @@ export const applyProviderUpdate = internalMutation({
         kind: row.kind,
         amount: row.amount,
       });
-      await ctx.runMutation(internal.wallet.addFunds, {
-        userId: row.userId,
-        amount: row.amount,
-        reference: `easypaisa:${row.orderRefNum}`,
-        metadata: {
-          provider: "easypaisa",
-          source: row.kind === "booking_intent" ? "booking_intent_funding" : "wallet_topup",
-          transactionId: String(row._id),
-          bookingIntentId: row.bookingIntentId ? String(row.bookingIntentId) : null,
-          orderRefNum: row.orderRefNum,
-          providerReference,
-        },
-      });
+      await creditLegacyPayment(ctx, row, providerReference);
       walletCreditApplied = true;
 
       if (row.kind === "booking_intent" && row.bookingIntentId) {
