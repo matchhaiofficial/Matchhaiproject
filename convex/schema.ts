@@ -558,13 +558,15 @@ export default defineSchema({
     .index("by_userId", ["userId"]),
 
   paymentEvents: defineTable({
-    intentId: v.id("paymentIntents"), actorId: v.id("users"), kind: v.literal("intent_created"),
+    intentId: v.id("paymentIntents"), actorId: v.id("users"), kind: v.union(v.literal("intent_created"), v.literal("attempt_created")),
+    attemptId: v.optional(v.id("paymentTransactions")),
     environment: v.literal("synthetic"), createdAt: v.number(),
   }).index("by_intentId", ["intentId"]),
 
   paymentTransactions: defineTable({
     provider: v.union(v.literal("easypaisa"), v.literal("mock")),
     paymentIntentId: v.optional(v.id("paymentIntents")),
+    attemptRequestKey: v.optional(v.string()),
     environment: v.optional(v.literal("synthetic")),
     amountMinor: v.optional(v.number()),
     kind: v.union(v.literal("booking_intent"), v.literal("wallet_topup")),
@@ -610,6 +612,7 @@ export default defineSchema({
     .index("by_userId_and_createdAt", ["userId", "createdAt"])
     .index("by_userId_and_status_and_createdAt", ["userId", "status", "createdAt"])
     .index("by_orderRefNum", ["orderRefNum"])
+    .index("by_paymentIntentId", ["paymentIntentId"])
     .index("by_checkoutToken", ["checkoutToken"])
     .index("by_userId_and_provider_and_createdAt", ["userId", "provider", "createdAt"])
     .index("by_userId_and_provider_and_status_and_createdAt", ["userId", "provider", "status", "createdAt"])

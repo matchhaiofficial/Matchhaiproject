@@ -6,6 +6,8 @@ Local implementation boundary: M01 now has legacy funding/purpose/evidence guard
 
 ## 1. Layers and trust
 
+Current M02 refinement: internal-only `payments.beginMockAttempt` writes one synthetic quote-bound attempt in the existing table, reserves its global reference transactionally, and inserts one typed attempt-created event. Hosted fields remain absent, capabilities remain initiation-unavailable, and no transport/receipt/wallet effect exists. Thirty focused feature cases pass; final broader checks pending. This supersedes the earlier no-writer checkpoint below only. Reset retention integration and the full receipt/native lifecycle remain pending.
+
 Native attempt compatibility preparation now widens the existing attempt table to explicit `mock`, with optional intent/environment/minor-unit links and optional hosted-only fields. Legacy gateway runtime guards and provider-scoped bounded queries isolate mock rows from legacy credit, token, scheduling and customer status flows. No attempt writer/receipt/application API exists yet. Current neutral history remains quote-only; real and simulated receipt application still requires separate typed authority, uniqueness, retention and native presentation work.
 
 Owned synthetic quote history now uses `payments.listMyHistory`: owner-indexed descending cursor pages, integer page sizes 1..50 and the same safe quote projection. It remains readable after creation is disabled. This is quote recovery only; merged historical wallet/payment pagination and receipt/payment success remain separate obligations.

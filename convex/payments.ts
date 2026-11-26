@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
-import { mutation, query } from "./_generated/server";
+import { internalMutation, mutation, query } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { requireCurrentUser } from "./authz";
 import { assertKycFullyVerified } from "./kycGate";
@@ -12,6 +12,61 @@ function intentView(row: Doc<"paymentIntents">) {
   return { intentId: row._id, environment: row.environment, purpose: row.purpose,
     quote: row.quote, state: row.state, createdAt: row.createdAt };
 }
+
+// Constructor only: no simulated transport, paid receipt, scheduling or wallet effect.
+// Keep internal until the complete synthetic lifecycle and native presentation exist.
+export const beginMockAttempt = internalMutation({
+  args: { intentId: v.id("paymentIntents"), requestKey: v.string() },
+  returns: v.object({ attemptId: v.id("paymentTransactions"), environment: v.literal("synthetic"), status: v.literal("created") }),
+  handler: async (ctx, args) => {
+    const actor = await requireCurrentUser(ctx);
+    assertSyntheticPaymentEnvironment();
+    const user = await ctx.db.get("users", actor.user._id);
+    if (!user) throw new Error("User profile not found.");
+    assertKycFullyVerified(user);
+    if (!/^[A-Za-z0-9._:-]{1,128}$/.test(args.requestKey)) throw new Error("Invalid payment attempt key.");
+    const intent = await ctx.db.get(args.intentId);
+    if (!intent || intent.userId !== user._id) throw new Error("Payment intent not found.");
+    const quote = intent.quote;
+    const amount = quote.amountMinor / 100;
+    if (intent.environment !== "synthetic" || intent.state !== "created" || intent.purpose.kind !== "wallet_topup"
+      || quote.version !== 1 || quote.source !== "customer_topup" || quote.currency !== "PKR"
+      || !Number.isSafeInteger(quote.amountMinor) || quote.amountMinor <= 0
+      || checkedMinorUnits(amount) !== quote.amountMinor
+      || intent.requestIdentity !== JSON.stringify([1, "synthetic", "wallet_topup", quote.amountMinor, "PKR"])) {
+      throw new Error("Payment quote requires review.");
+    }
+    // The namespace is readable, but uniqueness is enforced by the indexed read
+    // in the same transaction as insertion, across every provider.
+    const orderRefNum = `mock:${intent._id}`;
+    const attempts = await ctx.db.query("paymentTransactions")
+      .withIndex("by_paymentIntentId", (q) => q.eq("paymentIntentId", intent._id)).take(2);
+    const references = await ctx.db.query("paymentTransactions")
+      .withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", orderRefNum)).take(2);
+    if (attempts.length > 1) throw new Error("Payment attempt identity requires review.");
+    if (attempts.length) {
+      const row = attempts[0];
+      if (references.length !== 1 || references[0]._id !== row._id || row.provider !== "mock"
+        || row.environment !== "synthetic" || row.userId !== user._id || row.kind !== "wallet_topup"
+        || row.currency !== quote.currency || row.amountMinor !== quote.amountMinor || row.amount !== amount
+        || row.attemptRequestKey !== args.requestKey || row.status !== "created" || row.processedAt !== undefined
+        || row.checkoutToken !== undefined || row.appReturnUrl !== undefined) {
+        throw new Error("Payment attempt conflicts with its stored identity or state.");
+      }
+      return { attemptId: row._id, environment: "synthetic" as const, status: "created" as const };
+    }
+    if (references.length) throw new Error("Payment order reference requires review.");
+    const now = Date.now();
+    const attemptId = await ctx.db.insert("paymentTransactions", {
+      provider: "mock", paymentIntentId: intent._id, attemptRequestKey: args.requestKey,
+      environment: "synthetic", kind: "wallet_topup", status: "created", userId: user._id,
+      amount, amountMinor: quote.amountMinor, currency: quote.currency, orderRefNum, createdAt: now, updatedAt: now,
+    });
+    await ctx.db.insert("paymentEvents", { intentId: intent._id, actorId: user._id, kind: "attempt_created",
+      attemptId, environment: "synthetic", createdAt: now });
+    return { attemptId, environment: "synthetic" as const, status: "created" as const };
+  },
+});
 
 export const getCapabilities = query({
   args: {},

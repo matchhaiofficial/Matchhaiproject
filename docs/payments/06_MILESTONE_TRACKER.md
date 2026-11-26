@@ -8,6 +8,10 @@ Original planning snapshot: November 26, 2026, documentation-only commit `db036d
 
 ### Execution checkpoint — 2026-11-27 (Asia/Karachi)
 
+Internal constructor final verification: TypeScript, serial full Convex 25 files / 380 tests (66 intent/history/attempt cases) and security Jest 19 suites / 97 passes / 17 existing TODOs pass. Source review confirmed no concrete constructor defect; parent ran checks. Full Jest 82 suites / 435 passes / 43 TODOs last passed at preceding isolation commit. No network, connected changes or push. Constructor reserves its reference atomically; audit every other attempt writer for the same global constraint before public lifecycle exposure. Reset definition gap remains next safe work.
+
+Internal synthetic attempt constructor (PAY-003/PAY-004/PAY-006/PAY-018): previous isolation slice committed locally as `2f3a29d`. `internal.payments.beginMockAttempt` persists one stored-quote-bound mock attempt and event with owner/current KYC/environment checks, global order reservation, exact retry and fail-closed corruption handling. No caller amount, transport, financial application, scheduling or public initiation. Thirty new feature cases pass within 66 intent/history/attempt cases; no pre-existing defect reproduction claimed. Tests cover eight concurrent retries, competing keys, cross-provider reference occupation, invalid stored quotes, attempt corruption, access gates and zero money/job effects. Actual source reviewer found no concrete constructor defect; it ran no tests. TypeScript/full broader verification pending. Adjacent reset allowlists omit intent/events; fix definitions and local regressions before lifecycle exposure, with no actual reset execution. Account deletion already reads all providers' active attempt statuses; broader receipt/retention acceptance remains open.
+
 Post-review verification: TypeScript and serial full Convex 25 files / 350 tests pass (41 refresh/compatibility and 17 admin). Full Jest final rerun is in progress. Actual source review confirmed the two additional admin fixes; original failures remain recorded below.
 
 Source review with actual filesystem/tool access identified two further isolation gaps before any mock writer exists: both V2 admin lists filtered provider after bounded global reads, and dashboard revenue counted paid mock bookings. Five new regressions failed (four hidden-row windows and revenue 123 instead of 100), then all 58 focused cases passed after provider predicates moved into index ranges. Reviewer confirmed fixes from source; it ran no tests. Final TypeScript passes; full Convex rerun is in progress. Full Jest 82 suites / 435 passes / 43 existing TODOs passed before these last admin query changes; rerun remains pending. No real provider/deployment/push operation.
@@ -430,7 +434,7 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Rollback strategy: B as defined above; retain records and no duplicate financial recovery.
 - Current status: `IN_PROGRESS`.
 - Blockers: Historical runtime inventory and actual migration execution pending; receipt/attempt and obligation-retention expansion still pending.
-- Completion evidence: Additive synthetic intent/event schema and legacy record/balance preservation tests. No existing financial rows/attempt schema rewritten or connected migration executed.
+- Completion evidence: Additive synthetic intent/event schema and legacy record/balance preservation tests. Attempt schema widened compatibly in `2f3a29d`, with optional native/hosted fields and provider isolation; no existing row rewritten or connected migration executed.
 - Associated commit SHA: — (no implementation commit).
 
 ### PAY-005 — Financial hardening and processing extraction
@@ -450,8 +454,8 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Security considerations: Actual money-write enforcement; preserve historical operation identities.
 - Rollback strategy: B/D as defined above; retain records and no duplicate financial recovery.
 - Current status: `IN_PROGRESS`.
-- Blockers: No independent blocker to remaining M01 work. Wallet/KYC slices verified locally; walk-in/refund/projection/reset enforcement still pending.
-- Completion evidence: None for implementation. Existing planning/source evidence is in this package; no runtime pass claimed.
+- Blockers: No independent blocker to remaining M01 work. Local wallet/KYC, walk-in authority, original-payment refunds, projections, reset environment gates, inquiry claims and provider isolation are verified in their recorded slices. Remaining domain-wide coverage, historical inventory, callback authenticity/amplification, bank proof and scalability gates remain open.
+- Completion evidence: Current checkpoint and canonical test inventory retain reproduced failures, fixes and local verification for the partial M01 controls. No full M01 or actual provider acceptance claimed.
 - Associated commit SHA: — (no implementation commit).
 
 ### PAY-006 — Secure configuration and isolated migration QA

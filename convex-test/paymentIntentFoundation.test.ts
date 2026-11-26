@@ -1,7 +1,7 @@
 import { convexTest } from "convex-test";
 import { makeFunctionReference, type FunctionReturnType } from "convex/server";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "../convex/test.setup";
 
@@ -32,6 +32,124 @@ async function fixture() {
     users: await ctx.db.query("users").take(10), ledger: await ctx.db.query("walletTransactions").take(10), legacy: await ctx.db.query("paymentTransactions").take(10) }));
   return { t, actor, userId, otherId, args, state };
 }
+
+describe("internal synthetic attempt construction", () => {
+  async function prepared() {
+    const f = await fixture();
+    const intent = await f.actor.mutation(api.payments.createIntent, f.args);
+    return { ...f, intent, attemptArgs: { intentId: intent.intentId, requestKey: "synthetic-attempt-1" } };
+  }
+
+  test("stores one quote-bound attempt and audit event before any transport or financial effect", async () => {
+    const { t, actor, intent, attemptArgs, state, userId } = await prepared();
+    const before = await state();
+    const result = await actor.mutation(internal.payments.beginMockAttempt, attemptArgs);
+    const row = await t.run((ctx) => ctx.db.get(result.attemptId));
+    expect(row).toMatchObject({ provider: "mock", environment: "synthetic", paymentIntentId: intent.intentId,
+      userId, amount: 10.01, amountMinor: 1001, currency: "PKR", status: "created" });
+    expect(row).not.toHaveProperty("checkoutToken");
+    expect(row).not.toHaveProperty("appReturnUrl");
+    expect(row).not.toHaveProperty("providerPayload");
+    const after = await state();
+    expect(after.users).toEqual(before.users);
+    expect(after.ledger).toEqual(before.ledger);
+    expect(after.intents).toEqual(before.intents);
+    expect(after.legacy.filter((r) => r.provider === "easypaisa")).toEqual(before.legacy);
+    expect(after.events).toHaveLength(2);
+    expect(after.events.find((event) => event.kind === "attempt_created")).toMatchObject({ attemptId: result.attemptId, actorId: userId });
+    expect(await actor.mutation(internal.payments.beginMockAttempt, attemptArgs)).toEqual(result);
+    expect(await state()).toEqual(after);
+    expect(await t.run((ctx) => ctx.db.system.query("_scheduled_functions").take(10))).toEqual([]);
+    expect((await t.query(api.payments.getCapabilities, {})).initiationAvailable).toBe(false);
+  });
+
+  test("eight concurrent exact retries create one attempt and event", async () => {
+    const { actor, attemptArgs, state } = await prepared();
+    const results = await Promise.all(Array.from({ length: 8 }, () => actor.mutation(internal.payments.beginMockAttempt, attemptArgs)));
+    expect(new Set(results.map((r) => r.attemptId)).size).toBe(1);
+    expect((await state()).legacy.filter((r) => r.provider === "mock")).toHaveLength(1);
+    expect((await state()).events.filter((r) => r.kind === "attempt_created")).toHaveLength(1);
+  });
+
+  test("different attempt keys cannot create a second attempt for one intent", async () => {
+    const { actor, attemptArgs, state } = await prepared();
+    const results = await Promise.allSettled(["first", "second"].map((requestKey) => actor.mutation(internal.payments.beginMockAttempt, { ...attemptArgs, requestKey })));
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
+    expect((await state()).legacy.filter((r) => r.provider === "mock")).toHaveLength(1);
+    expect((await state()).events.filter((r) => r.kind === "attempt_created")).toHaveLength(1);
+  });
+
+  test.each(["anonymous", "foreign", "kyc", "suspended", "disabled", "production", "nonsynthetic"])("%s cannot construct an attempt", async (mode) => {
+    const { t, actor, userId, attemptArgs, state } = await prepared();
+    if (mode === "kyc") await t.run((ctx) => ctx.db.patch(userId, { kycVerificationStatus: "pending" }));
+    if (mode === "suspended") await t.run((ctx) => ctx.db.patch(userId, { accountStatus: "suspended", suspendedUntil: null }));
+    if (mode === "disabled") vi.stubEnv("MATCHHAI_PAYMENT_MOCK_ENABLED", "0");
+    if (mode === "production") vi.stubEnv("CONVEX_DEPLOYMENT", "prod:synthetic-payments");
+    if (mode === "nonsynthetic") vi.stubEnv("MATCHHAI_SYNTHETIC_PAYMENT_DATA", "0");
+    const before = await state();
+    const caller = mode === "anonymous" ? t : mode === "foreign" ? t.withIdentity({ subject: "intent_other" }) : actor;
+    await expect(caller.mutation(internal.payments.beginMockAttempt, attemptArgs)).rejects.toThrow();
+    expect(await state()).toEqual(before);
+  });
+
+  test.each([0, -1, 1.001, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])("corrupt stored quote minor amount %s cannot construct", async (amountMinor) => {
+    const { t, actor, intent, attemptArgs, state } = await prepared();
+    await t.run((ctx) => ctx.db.patch(intent.intentId, { quote: { ...intent.quote, amountMinor } }));
+    const before = await state();
+    await expect(actor.mutation(internal.payments.beginMockAttempt, attemptArgs)).rejects.toThrow();
+    expect(await state()).toEqual(before);
+  });
+
+  test("valid cents with conflicting stored quote fingerprint require review", async () => {
+    const { t, actor, intent, attemptArgs, state } = await prepared();
+    await t.run((ctx) => ctx.db.patch(intent.intentId, { quote: { ...intent.quote, amountMinor: 2000 } }));
+    const before = await state();
+    await expect(actor.mutation(internal.payments.beginMockAttempt, attemptArgs)).rejects.toThrow(/quote.*review/i);
+    expect(await state()).toEqual(before);
+  });
+
+  test.each(["easypaisa", "mock"] as const)("global order reference occupied by %s cannot be reused", async (provider) => {
+    const { t, actor, userId, otherId, intent, attemptArgs, state } = await prepared();
+    await t.run((ctx) => ctx.db.insert("paymentTransactions", { provider, userId: otherId, kind: "wallet_topup", status: "failed",
+      amount: 77, currency: "PKR", orderRefNum: `mock:${intent.intentId}`, createdAt: 1, updatedAt: 1,
+      ...(provider === "easypaisa" ? { checkoutToken: "synthetic-collision", appReturnUrl: "matchhai://wallet" } : { environment: "synthetic" as const }) }));
+    const before = await state();
+    await expect(actor.mutation(internal.payments.beginMockAttempt, attemptArgs)).rejects.toThrow(/reference.*review/i);
+    expect(await state()).toEqual(before);
+    expect(userId).not.toBe(otherId);
+  });
+
+  test.each(["amount", "owner", "provider", "status", "processed", "hosted", "order", "duplicate"])("%s attempt corruption refuses retry without writes", async (mode) => {
+    const { t, actor, otherId, attemptArgs, state } = await prepared();
+    const result = await actor.mutation(internal.payments.beginMockAttempt, attemptArgs);
+    await t.run(async (ctx) => {
+      if (mode === "amount") await ctx.db.patch(result.attemptId, { amountMinor: 1002 });
+      if (mode === "owner") await ctx.db.patch(result.attemptId, { userId: otherId });
+      if (mode === "provider") await ctx.db.patch(result.attemptId, { provider: "easypaisa" });
+      if (mode === "status") await ctx.db.patch(result.attemptId, { status: "paid" });
+      if (mode === "processed") await ctx.db.patch(result.attemptId, { processedAt: 0 });
+      if (mode === "hosted") await ctx.db.patch(result.attemptId, { checkoutToken: "synthetic-hosted-conflict" });
+      if (mode === "order") await ctx.db.patch(result.attemptId, { orderRefNum: "synthetic-conflicting-order" });
+      if (mode === "duplicate") {
+        const row = await ctx.db.get(result.attemptId);
+        if (!row) throw new Error("Missing synthetic attempt");
+        const { _id, _creationTime, ...copy } = row;
+        await ctx.db.insert("paymentTransactions", { ...copy, orderRefNum: "synthetic-duplicate-attempt" });
+      }
+    });
+    const before = await state();
+    await expect(actor.mutation(internal.payments.beginMockAttempt, attemptArgs)).rejects.toThrow(/review|conflict/i);
+    expect(await state()).toEqual(before);
+  });
+
+  test.each(["", "a b", "x".repeat(129)])("invalid attempt key %s has no write", async (requestKey) => {
+    const { actor, attemptArgs, state } = await prepared();
+    const before = await state();
+    await expect(actor.mutation(internal.payments.beginMockAttempt, { ...attemptArgs, requestKey })).rejects.toThrow(/key/i);
+    expect(await state()).toEqual(before);
+  });
+});
 
 describe("provider-independent synthetic intent foundation", () => {
   test("an immutable quote and creation event are persisted once without financial application", async () => {

@@ -59,6 +59,10 @@ Historical audit documents contain previous test/deploy claims; preserve them as
 
 ## Change control
 
+### DEC-029 ? Internal synthetic attempt construction only (2026-11-27)
+
+Under DEC-014, reuse `paymentTransactions` for an internal authenticated constructor, never a public mark-paid API. Derive owner, purpose, PKR amount and immutable quote fingerprint from the stored synthetic intent. Recheck current KYC/suspension and both explicit synthetic flags plus development deployment. One attempt per intent in this stage; changed keys, terminal attempts and conflicting/corrupt records require review rather than silently opening another attempt. Reserve the deterministic order reference with a global indexed read in the same transaction as insert; namespace alone is not uniqueness. Insert one attempt-created audit event atomically. No transport, scheduler, receipt, wallet application or public initiation is enabled. Keep capabilities unavailable until the complete lifecycle, retention and explicit native synthetic presentation are verified. Synthetic reset allowlists currently omit intent/event tables and require a separate correction before exposing that lifecycle; no reset execution authorized.
+
 ### DEC-028 — Reuse attempt table while isolating mock from legacy authority (2026-11-27)
 
 Admin isolation includes provider predicates before V2 list windows and actual revenue aggregation; paid mock booking attempts never contribute to legacy provider revenue. Verified by five initially failing regression cases; actual source reviewer confirmed fixes.
