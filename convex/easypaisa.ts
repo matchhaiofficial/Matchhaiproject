@@ -1566,6 +1566,13 @@ export const createCheckoutTransactionWithLock = internalMutation({
       }
     }
 
+    // Every provider shares order-reference lookup and historical ledger identity.
+    // Reserve it transactionally after legitimate active-attempt reuse, before
+    // inserting or scheduling a new attempt. A provider namespace is insufficient.
+    const occupiedOrder = await ctx.db.query("paymentTransactions")
+      .withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", args.orderRefNum)).take(1);
+    if (occupiedOrder.length) throw new Error("Payment order reference requires review.");
+
     const transactionDocument = {
       provider: "easypaisa" as const,
       kind: args.kind,

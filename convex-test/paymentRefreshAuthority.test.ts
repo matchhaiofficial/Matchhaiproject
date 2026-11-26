@@ -48,6 +48,81 @@ async function fixture() {
 }
 
 describe("public payment refresh authority", () => {
+  test("concurrent legacy constructors reserve one global order across owners", async () => {
+    const { t, ownerId, outsiderId, state } = await fixture();
+    await t.run(async (ctx) => {
+      for (const userId of [ownerId, outsiderId]) await ctx.db.patch(userId, { kycVerificationStatus: "verified" });
+    });
+    const results = await Promise.allSettled([ownerId, outsiderId].map((userId) => t.mutation(internal.easypaisa.createCheckoutTransactionWithLock, {
+      kind: "wallet_topup", userId, amount: 10, currency: "PKR", orderRefNum: "synthetic-concurrent-global", checkoutToken: `synthetic-${userId}`,
+      checkoutUrl: "https://example.test/checkout", appReturnUrl: "matchhai://wallet", expiresAt: Date.now() + 600000, flow: "rest",
+    })));
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
+    expect((await state()).payments.filter((r) => r.orderRefNum === "synthetic-concurrent-global")).toHaveLength(1);
+  });
+
+  test("concurrent legacy and mock construction cannot reserve the same global reference", async () => {
+    const { t, ownerId, outsiderId } = await fixture();
+    for (const [key, value] of Object.entries({ MATCHHAI_PAYMENT_MOCK_ENABLED: "1", MATCHHAI_SYNTHETIC_PAYMENT_DATA: "1",
+      CONVEX_DEPLOYMENT: "dev:synthetic-payments", SKIP_KYC_VERIFICATION: "0" })) vi.stubEnv(key, value);
+    await t.run(async (ctx) => {
+      for (const userId of [ownerId, outsiderId]) await ctx.db.patch(userId, { kycVerificationStatus: "verified" });
+    });
+    const actor = t.withIdentity({ subject: "refresh_owner" });
+    const intent = await actor.mutation(api.payments.createIntent, { purpose: { kind: "wallet_topup" }, amount: 10, currency: "PKR", requestKey: "synthetic-cross-provider" });
+    const orderRefNum = `mock:${intent.intentId}`;
+    const results = await Promise.allSettled([
+      actor.mutation(internal.payments.beginMockAttempt, { intentId: intent.intentId, requestKey: "synthetic-cross-provider" }),
+      t.mutation(internal.easypaisa.createCheckoutTransactionWithLock, { kind: "wallet_topup", userId: outsiderId, amount: 10, currency: "PKR",
+        orderRefNum, checkoutToken: "synthetic-cross-token", checkoutUrl: "https://example.test/checkout", appReturnUrl: "matchhai://wallet",
+        expiresAt: Date.now() + 600000, flow: "rest" }),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
+    const rows = await t.run((ctx) => ctx.db.query("paymentTransactions").withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", orderRefNum)).take(3));
+    expect(rows).toHaveLength(1);
+    const events = await t.run((ctx) => ctx.db.query("paymentEvents").withIndex("by_intentId", (q) => q.eq("intentId", intent.intentId)).take(3));
+    expect(events.filter((event) => event.kind === "attempt_created")).toHaveLength(rows[0].provider === "mock" ? 1 : 0);
+  });
+
+  test("refused replacement order rolls back stale retirement and active pointer changes", async () => {
+    const { t, ownerId, outsiderId, state } = await fixture();
+    await t.run(async (ctx) => {
+      const old = await ctx.db.query("paymentTransactions").first();
+      if (!old) throw new Error("Missing synthetic old attempt");
+      await ctx.db.patch(old._id, { expiresAt: 1, providerStatus: "FAILED", lastError: "inquiry_unverified" });
+      await ctx.db.patch(ownerId, { kycVerificationStatus: "verified", activeTopupPaymentTransactionId: old._id });
+      await ctx.db.insert("paymentTransactions", { provider: "mock", userId: outsiderId, kind: "wallet_topup", status: "failed", amount: 1,
+        currency: "PKR", orderRefNum: "synthetic-occupied-replacement", createdAt: 1, updatedAt: 1, environment: "synthetic" });
+    });
+    const before = await state();
+    const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").take(100));
+    await expect(t.mutation(internal.easypaisa.createCheckoutTransactionWithLock, { kind: "wallet_topup", userId: ownerId, amount: 10, currency: "PKR",
+      orderRefNum: "synthetic-occupied-replacement", checkoutToken: "synthetic-replacement-token", checkoutUrl: "https://example.test/checkout",
+      appReturnUrl: "matchhai://wallet", expiresAt: Date.now() + 600000, flow: "rest", forceNew: true })).rejects.toThrow(/reference.*review/i);
+    expect(await state()).toEqual(before);
+    expect(await t.run((ctx) => ctx.db.system.query("_scheduled_functions").take(100))).toEqual(jobs);
+  });
+
+  test.each(["easypaisa", "mock"] as const)("legacy constructor refuses an order already occupied by %s", async (provider) => {
+    const { t, ownerId, outsiderId, state } = await fixture();
+    await t.run(async (ctx) => {
+      await ctx.db.patch(ownerId, { kycVerificationStatus: "verified" });
+      await ctx.db.insert("paymentTransactions", { provider, userId: outsiderId, kind: "wallet_topup", status: "failed", amount: 1,
+        currency: "PKR", orderRefNum: "synthetic-occupied-order", createdAt: 1, updatedAt: 1,
+        ...(provider === "easypaisa" ? { checkoutToken: "synthetic-occupied-token", appReturnUrl: "matchhai://wallet" } : { environment: "synthetic" as const }) });
+    });
+    const before = await state();
+    const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").take(100));
+    await expect(t.mutation(internal.easypaisa.createCheckoutTransactionWithLock, { kind: "wallet_topup", userId: ownerId,
+      amount: 10, currency: "PKR", orderRefNum: "synthetic-occupied-order", checkoutToken: "synthetic-new-token",
+      checkoutUrl: "https://example.test/checkout", appReturnUrl: "matchhai://wallet", expiresAt: Date.now() + 600000, flow: "rest" })).rejects.toThrow(/reference.*review/i);
+    expect(await state()).toEqual(before);
+    expect(await t.run((ctx) => ctx.db.system.query("_scheduled_functions").take(100))).toEqual(jobs);
+    expect(transport.calls).toBe(0);
+  });
+
   async function mockAttemptFixture(hostedFields = false) {
     const f = await fixture();
     const mockId = await f.t.run((ctx) => ctx.db.insert("paymentTransactions", {

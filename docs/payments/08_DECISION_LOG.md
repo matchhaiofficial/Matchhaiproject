@@ -59,7 +59,9 @@ Historical audit documents contain previous test/deploy claims; preserve them as
 
 ## Change control
 
-### DEC-029 ? Internal synthetic attempt construction only (2026-11-27)
+### DEC-029 — Internal synthetic attempt construction only (2026-11-27)
+
+Global writer refinement: every attempt writer must reserve order identity across providers. Actual source search finds only the synthetic and legacy constructors; legacy now performs indexed existence check in the insert mutation after active reuse. Rejected replacement rolls back earlier retirement/pointer changes. Five local controls cover pre-existing occupied references and concurrent constructors; no connected race/usage claim.
 
 Under DEC-014, reuse `paymentTransactions` for an internal authenticated constructor, never a public mark-paid API. Derive owner, purpose, PKR amount and immutable quote fingerprint from the stored synthetic intent. Recheck current KYC/suspension and both explicit synthetic flags plus development deployment. One attempt per intent in this stage; changed keys, terminal attempts and conflicting/corrupt records require review rather than silently opening another attempt. Reserve the deterministic order reference with a global indexed read in the same transaction as insert; namespace alone is not uniqueness. Insert one attempt-created audit event atomically. No transport, scheduler, receipt, wallet application or public initiation is enabled. Keep capabilities unavailable until the complete lifecycle, retention and explicit native synthetic presentation are verified. Synthetic reset allowlists currently omit intent/event tables and require a separate correction before exposing that lifecycle; no reset execution authorized.
 
