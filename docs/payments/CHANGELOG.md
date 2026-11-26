@@ -13,6 +13,14 @@
 
 ## Update discipline
 
+## 2026-11-26 — Matchroom payment authority (PAY-005 / PAY-010 / PAY-011)
+
+- Final checks passed: TypeScript, focused Convex 32 cases and adjacent security Jest 42 cases. Distinct self-review traced public/internal authority and legacy recovery callers; no provider authenticity or full migration closure claimed.
+
+- Refund slice committed locally at `033865e`.
+- Corrected enabled-game test fixture before valid 4-failure / 1-control reproduction. Public matchroom create/seat endpoints now reject provider-reference inputs. Legacy internal finalizers require matching stored payment/deposit and persisted purpose, exact amount/currency, owner and current KYC.
+- Eight focused cases and two adjacent late-payment recovery cases pass. Recovery fixture now explicitly represents a KYC-verified successful payer. TypeScript/broad regression pending; provider authenticity and server quote architecture remain open.
+
 ## 2026-11-26 — Original-payment refund limits (PAY-005 / PAY-014 / PAY-018)
 
 - Final checks: TypeScript passed after context typing; Jest 82 suites / 435 passes / 43 existing TODOs; Convex 14 files / 91 passes. Distinct self-review covered both domain callers and historical linkage; no independent tool-enabled review claimed.

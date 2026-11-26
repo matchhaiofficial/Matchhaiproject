@@ -4021,13 +4021,17 @@ async function createMatchroomFromValidatedArgs(ctx: any, args: any, options?: {
     args.requestedResourceAssetType = getDefaultResourceAssetType(args.game);
   }
 
-  const sourcePaymentOrderRefNum = String(options?.sourcePaymentOrderRefNum || args.sourcePaymentOrderRefNum || "").trim();
+  const sourcePaymentOrderRefNum = String(options?.sourcePaymentOrderRefNum || "").trim();
   if (sourcePaymentOrderRefNum) {
     const existing = await ctx.db
       .query("matchrooms")
       .withIndex("by_sourcePaymentOrderRefNum", (q: any) => q.eq("sourcePaymentOrderRefNum", sourcePaymentOrderRefNum))
       .unique();
     if (existing) {
+      if (existing.hostUid !== actorUid || existing.paymentAmount !== args.paymentAmount
+        || existing.pricing.currency !== args.pricing.currency) {
+        throw new Error("Payment source conflicts with an existing matchroom purchase.");
+      }
       return existing._id;
     }
   }
@@ -4298,6 +4302,9 @@ export const create = mutation({
   args: createMatchroomArgsValidator,
   handler: async (ctx, args) => {
     const actor = await requireVerifiedActor(ctx, args.hostUid);
+    if (args.sourcePaymentOrderRefNum !== undefined) {
+      throw new Error("Provider funding references are controlled by the payment service.");
+    }
     const actorUid = String(actor.convexUser._id);
     if (actorUid !== args.hostUid) {
       return matchroomCreateFailure(
@@ -4372,15 +4379,27 @@ export const finalizePaidCreateFromProvider = internalMutation({
     amount: v.number(),
     matchroomCreateArgs: v.object(createMatchroomArgsValidator),
   },
+  returns: v.object({ ok: v.boolean(), matchroomId: v.id("matchrooms") }),
   handler: async (ctx, args) => {
-    if (String(args.matchroomCreateArgs.hostUid) !== String(args.userId)) {
+    const payment = await requireLegacyFundingEvidence(ctx, args.orderRefNum, args.userId, "wallet_topup");
+    const storedArgs = payment.providerPayload?.checkoutContext?.matchroomCreateArgs;
+    if (!storedArgs || typeof storedArgs !== "object" || Array.isArray(storedArgs)) {
+      throw new Error("Payment has no stored matchroom purchase purpose.");
+    }
+    if (String(storedArgs.hostUid) !== String(args.userId)) {
       throw new Error("Payment user does not match matchroom host.");
     }
-    const expectedAmount = Number(args.matchroomCreateArgs.paymentAmount || 0);
-    if (expectedAmount > 0 && Math.ceil(expectedAmount) !== Math.ceil(Number(args.amount || 0))) {
+    const expectedAmount = Number(storedArgs.paymentAmount);
+    if (payment.amount !== args.amount || expectedAmount !== payment.amount
+      || storedArgs.pricing?.currency !== "PKR" || (storedArgs.paymentCurrency != null && storedArgs.paymentCurrency !== "PKR")) {
       throw new Error("Payment amount does not match matchroom request.");
     }
-    const matchroomId = await createMatchroomFromValidatedArgs(ctx, args.matchroomCreateArgs, {
+    const user = await ctx.db.get(args.userId);
+    if (!user) throw new Error("Payment user not found.");
+    assertKycAccessAllowed(user, KYC_VERIFICATION_REQUIRED_MESSAGE);
+    const matchroomId = await createMatchroomFromValidatedArgs(ctx, {
+      ...storedArgs, paymentStatus: "paid", paymentAmount: payment.amount,
+    }, {
       trustedHostUid: true,
       sourcePaymentOrderRefNum: args.orderRefNum,
     });
@@ -6351,6 +6370,28 @@ export const respondToMatchroomJoinRequest = mutation({
   },
 });
 
+async function requireLegacyFundingEvidence(
+  ctx: MutationCtx, orderRefNum: string, userId: Id<"users">, kind: "wallet_topup" | "booking_intent",
+) {
+  const payments = await ctx.db.query("paymentTransactions")
+    .withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", orderRefNum)).take(2);
+  const payment = payments[0];
+  const credits = await ctx.db.query("walletTransactions")
+    .withIndex("by_reference", (q) => q.eq("reference", `easypaisa:${orderRefNum}`)).take(2);
+  const credit = credits[0];
+  if (payments.length !== 1 || credits.length !== 1 || payment.provider !== "easypaisa"
+    || payment.kind !== kind || payment.userId !== userId || payment.currency !== "PKR"
+    || !Number.isFinite(payment.amount) || payment.amount <= 0
+    || !Number.isSafeInteger(Math.round(payment.amount * 100)) || payment.amount !== Math.round(payment.amount * 100) / 100
+    || credit.userId !== userId || credit.type !== "deposit" || credit.status !== "completed"
+    || credit.amount !== payment.amount || credit.metadata?.provider !== "easypaisa"
+    || credit.metadata?.transactionId !== String(payment._id) || credit.metadata?.orderRefNum !== orderRefNum
+    || (credit.metadata?.currency != null && credit.metadata.currency !== "PKR")) {
+    throw new Error("Payment requires matching stored server funding evidence.");
+  }
+  return payment;
+}
+
 async function confirmMatchroomSeatIntentForUser(
   ctx: any,
   args: {
@@ -6595,12 +6636,15 @@ export const payMatchroomSeatIntent = mutation({
     userId: v.optional(v.id("users")),
     externalPaymentReference: v.optional(v.string()),
   },
+  returns: v.object({ ok: v.boolean(), matchroomId: v.id("matchrooms"), alreadyConfirmed: v.optional(v.boolean()), willBeFull: v.optional(v.boolean()) }),
   handler: async (ctx, args) => {
     const actor = await requireVerifiedActor(ctx, args.userId ? String(args.userId) : undefined);
+    if (args.externalPaymentReference !== undefined) {
+      throw new Error("Provider funding references are controlled by the payment service.");
+    }
     return await confirmMatchroomSeatIntentForUser(ctx, {
       intentId: args.intentId,
       userId: actor.convexUser._id,
-      externalPaymentReference: args.externalPaymentReference,
     });
   },
 });
@@ -6611,7 +6655,17 @@ export const confirmPaidMatchroomSeatIntentFromProvider = internalMutation({
     userId: v.id("users"),
     externalPaymentReference: v.string(),
   },
+  returns: v.object({ ok: v.boolean(), matchroomId: v.id("matchrooms"), alreadyConfirmed: v.optional(v.boolean()), willBeFull: v.optional(v.boolean()) }),
   handler: async (ctx, args) => {
+    if (!args.externalPaymentReference.startsWith("easypaisa:")) throw new Error("Unknown funding reference.");
+    const payment = await requireLegacyFundingEvidence(ctx, args.externalPaymentReference.slice("easypaisa:".length), args.userId, "booking_intent");
+    const intent = await ctx.db.get(args.intentId);
+    const user = await ctx.db.get(args.userId);
+    if (!intent || !user || payment.bookingIntentId !== intent._id || intent.createdByUid !== args.userId
+      || intent.pricing?.totalCost !== payment.amount || (intent.pricing?.currency != null && intent.pricing.currency !== "PKR")) {
+      throw new Error("Funding does not match the stored booking purpose.");
+    }
+    assertKycAccessAllowed(user, KYC_VERIFICATION_REQUIRED_MESSAGE);
     return await confirmMatchroomSeatIntentForUser(ctx, args);
   },
 });

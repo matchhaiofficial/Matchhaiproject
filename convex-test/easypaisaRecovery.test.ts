@@ -15,6 +15,7 @@ async function seedPlayer(t: ReturnType<typeof convexTest>) {
       username: "payment_test_player",
       usernameLower: "payment_test_player",
       accountType: "player",
+      kycVerificationStatus: "verified",
       isOnline: false,
       playsCs2: true,
       skillScores: {

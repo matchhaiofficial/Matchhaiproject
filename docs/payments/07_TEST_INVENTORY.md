@@ -6,6 +6,10 @@ The original documentation commit contains source-inspection evidence only. Actu
 
 ### Baseline execution started — 2026-11-26
 
+Matchroom authority final verification: TypeScript passed with runtime seat result validators; focused Convex 4 files / 32 passes, adjacent security Jest 5 suites / 42 passes. Distinct source/caller self-review completed; independent tool-enabled review still unavailable. Broader domain acceptance remains open.
+
+Matchroom authority subset after `033865e`: initial fixture omitted `playsCs2`; corrected before valid baseline (4 failed / 1 wallet control passed). Final expanded `matchroomFundingBoundary` 8/8 passes; adjacent recovery 2/2 passes with explicit successful-user KYC. Covers forbidden public source labels, exact wallet create, unsupported internal creation, stored context authority, valid funded seat once, missing deposit, mismatched amount and current KYC rejection preserving credited wallet. Provider authenticity and full BOOK/SEC-009 receipt architecture remain pending; no connected provider operation.
+
 Refund final checks: TypeScript exit 0 after explicit shared context typing; Jest 82/82 suites, 435 passes / 43 existing TODOs. Full Convex 14/14 files / 91 passes recorded above. Local original-operation acceptance does not close pending gateway-refund cases.
 
 Refund local subset after reset commit `7b726c7`: `refundIntegrity.test.ts` original 9/9 failed, then 9/9 passed after source/remainder checks. Two additional domain cases exposed historical recent-window omission and unclear missing-evidence handling; corrected indexed lookup and explicit financial-review refusal. Final expanded 17/17 passes; full Convex 14 files / 91 passes. Includes concurrent different keys, cumulative partials, exact replay/collisions, historical capture and identifier-only refunds, pending/foreign/conflicting history, legitimate failed retry, old room purchase and no fabricated paid-marker credit. REF-002/003/004 are IN_PROGRESS: local wallet-credit subset verified; new receipt/gateway reservation/confirmation behavior remains unimplemented. No gateway refund exercised.
