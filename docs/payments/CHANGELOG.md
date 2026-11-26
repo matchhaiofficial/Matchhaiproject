@@ -13,6 +13,12 @@
 
 ## Update discipline
 
+## 2026-11-26 — Withdrawal request identity and retry (PAY-005 / PAY-018)
+
+- Wallet primitive slice committed locally at `85be8b071fd760610cb26d48e1d640ee16834891`; no push or deployment.
+- Extended withdrawal regressions identified full-balance retry failure, destination identity based on suffix only, precision rounding and ambiguous legacy retry. Fixed actual reservation boundary while preserving exact legacy requests and existing payout policy.
+- Focused 20 withdrawal and 17 wallet cases pass; no connected operations or provider calls. Typecheck pending at this checkpoint. Remaining M01 findings continue independently.
+
 ## 2026-11-26 — Wallet primitive hardening in progress (PAY-005 / PAY-018)
 
 - Previous verified implementation: `1214ae0c7741282d94973788aff7d9cf03f4daba`, local only. Broad evidence at that slice: TypeScript pass; Jest 82 suites / 435 passes / 43 todo; Convex 9 files / 22 passes.

@@ -6,6 +6,8 @@ Original planning snapshot: November 26, 2026, documentation-only commit `db036d
 
 ### Execution checkpoint — 2026-11-26 (Asia/Karachi)
 
+Latest committed wallet slice: `85be8b071fd760610cb26d48e1d640ee16834891` (local only). Withdrawal follow-up: reproduced 3 failures / 15 passes (whole-balance retry, same-suffix different destination, precision rounding). Enforced exact monetary inputs and full destination identity, moved balance sufficiency after exact-retry lookup, preserved atomic reservation and keyless compatibility. A new historical missing-destination test first failed, then was corrected to refuse ambiguous retry without another reservation. Keyless lookup reads a time-indexed recent window, fails closed above 100 rows, and never uses a truncated set as proof of no duplicate. Focused withdrawal+wallet result: 37/37 pass; typecheck pending. No eligibility, clearing, payout timing or fee policy changed. Next: walk-in funding authority and refund remainder.
+
 Wallet slice verification at 20:44 PKT: TypeScript exit 0; Jest 82/82 suites, 435 passes, 43 todo; Convex 10/10 files, 39/39 passes. Distinct self-review traced all financial primitive callers, target precedence, historical resolution metadata, duplicate references, bounded remainder rejection and multiple genuine payments against one purchase. No actual provider/connected operations. Next actionable work: extend withdrawal immutable-request/whole-balance retry tests, then walk-in authority, refund remainder, safe projections and production reset safeguards. M01 remains IN_PROGRESS; no full migration completion claim.
 
 Current implementation commit: `1214ae0c7741282d94973788aff7d9cf03f4daba` (baseline portability and withdrawal KYC). Local only under DEC-015; no push/deployment. Next wallet slice IN_PROGRESS: operation identity, explicit internal target, finite checked PKR amounts, exact cent arithmetic, original hold remainder and safe generic-debit compatibility rejection. One additive nested metadata index preserves old hold links without rewriting rows. Original regression 9 failed / 3 passed; first neighboring run exposed separate real payments sharing one room charge. Corrected charge identity to domain purchase while retaining strict deposit attempt identity; 14/14 recovery/wallet tests then passed. Expanded adversarial suite 17/17 passed (concurrency, historical source, anomaly preservation). Full checks running; refund remainder, walk-in, projections, reset protections and other M01 acceptance still pending.
@@ -79,10 +81,10 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Required tests: MIG-001; REG-*; PERF-001; exact scenarios in test inventory.
 - Security considerations: No other workspace changes, secret dumps or implicit Convex deploy.
 - Rollback strategy: A as defined above and in rollout runbook.
-- Current status: `NOT_STARTED`.
-- Blockers: Baseline testing deliberately deferred to new implementation chat.
-- Completion evidence: None for implementation; planning/source inspection only. No application tests executed.
-- Associated commit SHA: — (no implementation commit).
+- Current status: `VERIFIED`.
+- Blockers: Local baseline established; dependency audit has 52 advisories including 4 critical and remains a release blocker. Connected usage/device/provider validation remains separately gated.
+- Completion evidence: Initial failures and successful local reruns recorded in execution checkpoints; TypeScript, 82 Jest suites and 9 Convex suites passed after baseline portability/KYC slice.
+- Associated commit SHA: `1214ae0c7741282d94973788aff7d9cf03f4daba`.
 
 ### M01 — Existing financial security hardening
 
@@ -98,8 +100,8 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Required tests: SEC-*; FIN-*; WD-*; WALK-*; exact scenarios in test inventory.
 - Security considerations: Failed integrity stops dependent work.
 - Rollback strategy: B/D as defined above and in rollout runbook.
-- Current status: `NOT_STARTED`.
-- Blockers: All application fixes/tests unstarted.
+- Current status: `IN_PROGRESS`.
+- Blockers: Remaining walk-in authority, refund remainder, projection, reset and broader M01 acceptance pending; validated wallet/KYC slices are recorded above.
 - Completion evidence: None for implementation; planning/source inspection only. No application tests executed.
 - Associated commit SHA: — (no implementation commit).
 
@@ -273,10 +275,10 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Required tests: MIG-001; REG-*; PERF-001; cases/evidence in `07_TEST_INVENTORY.md`.
 - Security considerations: No other workspace/secret access or implicit deploy.
 - Rollback strategy: A as defined above; retain records and no duplicate financial recovery.
-- Current status: `NOT_STARTED`.
-- Blockers: Implementation authorization; baseline tests deliberately not run.
-- Completion evidence: None for implementation. Existing planning/source evidence is in this package; no runtime pass claimed.
-- Associated commit SHA: — (no implementation commit).
+- Current status: `VERIFIED`.
+- Blockers: None for safe local baseline; dependency audit and connected verification gates are retained separately.
+- Completion evidence: Repository orientation, installed locked dependencies, initial test failures, portability remediation and successful local reruns recorded above.
+- Associated commit SHA: `1214ae0c7741282d94973788aff7d9cf03f4daba`.
 
 ### PAY-002 — Provider capability and official contract closure
 
@@ -357,8 +359,8 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Required tests: SEC-*; FIN-*; WD-*; WALK-*; cases/evidence in `07_TEST_INVENTORY.md`.
 - Security considerations: Actual money-write enforcement; preserve historical operation identities.
 - Rollback strategy: B/D as defined above; retain records and no duplicate financial recovery.
-- Current status: `NOT_STARTED`.
-- Blockers: No independent blocker after new-chat authorization; all fixes/tests unstarted.
+- Current status: `IN_PROGRESS`.
+- Blockers: No independent blocker to remaining M01 work. Wallet/KYC slices verified locally; walk-in/refund/projection/reset enforcement still pending.
 - Completion evidence: None for implementation. Existing planning/source evidence is in this package; no runtime pass claimed.
 - Associated commit SHA: — (no implementation commit).
 
@@ -735,8 +737,8 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Required tests: SEC-*; FIN-*; VER-*; CB-*; BOOK-*; CHAL-*; WALK-*; cases/evidence in `07_TEST_INVENTORY.md`.
 - Security considerations: Static findings distinct from executed evidence.
 - Rollback strategy: B/C/D as defined above; retain records and no duplicate financial recovery.
-- Current status: `NOT_STARTED`.
-- Blockers: Tests unexecuted; affected failures stop dependent work.
+- Current status: `IN_PROGRESS`.
+- Blockers: Continuous local security tests underway; remaining M01 cases pending. Affected integrity failures still stop dependent work.
 - Completion evidence: None for implementation. Existing planning/source evidence is in this package; no runtime pass claimed.
 - Associated commit SHA: — (no implementation commit).
 
@@ -798,8 +800,8 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Required tests: REG-*; UI-*; NATIVE-*; MIG-*; cases/evidence in `07_TEST_INVENTORY.md`.
 - Security considerations: No production data/load or hidden live endpoints.
 - Rollback strategy: A/B/C as defined above; retain records and no duplicate financial recovery.
-- Current status: `NOT_STARTED`.
-- Blockers: Baseline/runtime/device tests not executed; native builds separately authorized.
+- Current status: `IN_PROGRESS`.
+- Blockers: Local Jest/Convex/TypeScript checks executed as recorded above; native builds/device/provider and connected usage evidence require separate prerequisites/authorization.
 - Completion evidence: None for implementation. Existing planning/source evidence is in this package; no runtime pass claimed.
 - Associated commit SHA: — (no implementation commit).
 

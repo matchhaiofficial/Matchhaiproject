@@ -414,10 +414,12 @@ export const createZoneWithdrawalTransaction = mutation({
     if (args.amount <= 0) {
       throw new Error("Withdrawal amount must be positive.");
     }
+    checkedMinorUnits(args.amount);
 
     const actor = await requireSelf(ctx, args.userId);
     const user = actor.user;
     assertKycFullyVerified(user, KYC_VERIFICATION_REQUIRED_FOR_WITHDRAWAL);
+    validateWalletBalances(user);
     const zone = args.zoneId
       ? await ctx.db.get(args.zoneId as Id<"zones">)
       : await ctx.db
@@ -444,12 +446,9 @@ export const createZoneWithdrawalTransaction = mutation({
       "Branch",
     ).trim();
     const walletBalance = Number(user.walletBalance || 0);
-    const amount = Math.round(Number(args.amount) * 100) / 100;
+    const amount = args.amount;
     if (!Number.isFinite(amount) || amount <= 0) {
       throw new Error("Withdrawal amount must be positive.");
-    }
-    if (walletBalance < amount) {
-      throw new Error("Withdrawal amount cannot exceed wallet balance.");
     }
     const accountNumberFull = String(args.accountNumberFull || "").trim().replace(/[^0-9 -]/g, "");
     const compactAccountNumber = accountNumberFull.replace(/[\s-]/g, "");
@@ -467,12 +466,15 @@ export const createZoneWithdrawalTransaction = mutation({
     if (!suppliedRequestKey) {
       const recentWithdrawals = await ctx.db
         .query("walletTransactions")
-        .withIndex("by_userId_and_createdAt", (q) => q.eq("userId", user._id))
+        .withIndex("by_userId_and_createdAt", (q) => q.eq("userId", user._id).gte("createdAt", now - 10 * 60 * 1000))
         .order("desc")
-        .take(25);
+        .take(101);
+      if (recentWithdrawals.length > 100) {
+        throw new Error("Please reopen the withdrawal form to obtain a request identifier.");
+      }
       const recentDuplicate = recentWithdrawals.find((transaction: any) => {
         const metadata = transaction.metadata || {};
-        return transaction.type === "withdrawal"
+        const matchesLegacyIdentity = transaction.type === "withdrawal"
           && transaction.status === "pending"
           && Number(transaction.createdAt || 0) >= now - 10 * 60 * 1000
           && Number(transaction.amount) === amount
@@ -480,6 +482,11 @@ export const createZoneWithdrawalTransaction = mutation({
           && String(metadata.branchId || "") === String(args.branchId)
           && String(metadata.bankName || "") === String(args.bankName || "").trim().slice(0, 80)
           && String(metadata.accountNumberLast4 || "") === accountNumberLast4;
+        if (matchesLegacyIdentity && !metadata.accountNumberFull) {
+          throw new Error("An existing withdrawal requires destination review before retrying.");
+        }
+        return matchesLegacyIdentity
+          && String(metadata.accountNumberFull || "").replace(/[\s-]/g, "") === compactAccountNumber;
       });
       if (recentDuplicate) {
         const metadata: any = recentDuplicate.metadata || {};
@@ -504,7 +511,7 @@ export const createZoneWithdrawalTransaction = mutation({
       String(args.branchId),
       String(amount),
       String(args.bankName || "").trim().slice(0, 80),
-      accountNumberLast4,
+      compactAccountNumber,
     ].join("|");
     let legacyHash = 2166136261;
     for (let index = 0; index < legacyFingerprint.length; index += 1) {
@@ -514,19 +521,24 @@ export const createZoneWithdrawalTransaction = mutation({
     const requestKey = suppliedRequestKey
       || `legacy_${Math.floor(now / (10 * 60 * 1000))}_${(legacyHash >>> 0).toString(36)}`;
     const reference = `zone_withdrawal:${String(user._id)}:${requestKey}`;
-    const existing = await ctx.db
+    const existingRows = await ctx.db
       .query("walletTransactions")
       .withIndex("by_reference", (q) => q.eq("reference", reference))
-      .first();
+      .take(2);
+    const existing = existingRows[0];
     if (existing) {
       const metadata: any = existing.metadata || {};
       const matchesRequest =
-        String(existing.userId) === String(user._id)
+        existingRows.length === 1
+        && existing.type === "withdrawal"
+        && metadata.source === "zone_admin_withdrawal_request"
+        && String(existing.userId) === String(user._id)
         && Number(existing.amount) === amount
         && String(metadata.zoneId || "") === String(zone._id)
         && String(metadata.branchId || "") === String(args.branchId)
         && String(metadata.bankName || "") === String(args.bankName || "").trim().slice(0, 80)
-        && String(metadata.accountNumberLast4 || "") === accountNumberLast4;
+        && String(metadata.accountNumberLast4 || "") === accountNumberLast4
+        && String(metadata.accountNumberFull || "").replace(/[\s-]/g, "") === compactAccountNumber;
       if (!matchesRequest) {
         throw new Error("This withdrawal request identifier was already used with different details.");
       }
@@ -545,8 +557,12 @@ export const createZoneWithdrawalTransaction = mutation({
         zoneId: String(zone._id),
       };
     }
+    if (walletBalance < amount) {
+      throw new Error("Withdrawal amount cannot exceed wallet balance.");
+    }
+    const newBalance = walletSum(walletBalance, -amount);
     await ctx.db.patch(user._id, {
-      walletBalance: walletBalance - amount,
+      walletBalance: newBalance,
       updatedAt: now,
     });
     const withdrawalId = await ctx.db.insert("walletTransactions", {
@@ -578,7 +594,7 @@ export const createZoneWithdrawalTransaction = mutation({
     return {
       reference,
       createdAt: now,
-      walletBalance: walletBalance - amount,
+      walletBalance: newBalance,
       amount,
       bankName: String(args.bankName || "").trim().slice(0, 80),
       accountNumberMasked,

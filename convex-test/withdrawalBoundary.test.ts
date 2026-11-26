@@ -77,9 +77,76 @@ describe("withdrawal reservation authority", () => {
 
   test("nonowner and invalid branch cannot reserve funds", async () => {
     const { t, actor, args, state } = await fixture();
+    const otherId = await t.run((ctx) => ctx.db.insert("users", {
+      authId: "verified-outsider", email: "outsider@example.test", fullName: "Other Owner",
+      username: "other_owner", usernameLower: "other_owner", accountType: "zone", isOnline: false,
+      kycVerificationStatus: "verified", walletBalance: 500, createdAt: 1, updatedAt: 1,
+    }));
     const before = await state();
     await expect(t.withIdentity({ subject: "outsider" }).mutation(api.wallet.createZoneWithdrawalTransaction, args)).rejects.toThrow();
+    await expect(t.withIdentity({ subject: "verified-outsider" }).mutation(api.wallet.createZoneWithdrawalTransaction, { ...args, userId: otherId })).rejects.toThrow(/authorized/i);
     await expect(actor.mutation(api.wallet.createZoneWithdrawalTransaction, { ...args, branchId: "missing" })).rejects.toThrow(/branch/i);
+    expect(await state()).toEqual(before);
+  });
+
+  test("whole-balance reservation remains retryable after funds are reserved", async () => {
+    const { actor, args, state } = await fixture();
+    const request = { ...args, amount: 500 };
+    await actor.mutation(api.wallet.createZoneWithdrawalTransaction, request);
+    const first = await state();
+    await actor.mutation(api.wallet.createZoneWithdrawalTransaction, request);
+    expect(await state()).toEqual(first);
+    expect(first.user?.walletBalance).toBe(0);
+    expect(first.transactions).toHaveLength(1);
+  });
+
+  test("request identity includes the full destination, even when last four digits match", async () => {
+    const { actor, args, state } = await fixture();
+    await actor.mutation(api.wallet.createZoneWithdrawalTransaction, args);
+    const first = await state();
+    await expect(actor.mutation(api.wallet.createZoneWithdrawalTransaction, {
+      ...args, accountNumberFull: "1111110000",
+    })).rejects.toThrow(/different details/i);
+    expect(await state()).toEqual(first);
+  });
+
+  test("concurrent retries reserve exactly once", async () => {
+    const { actor, args, state } = await fixture();
+    await Promise.all(Array.from({ length: 6 }, () => actor.mutation(api.wallet.createZoneWithdrawalTransaction, args)));
+    const result = await state();
+    expect(result.user?.walletBalance).toBe(400);
+    expect(result.transactions).toHaveLength(1);
+    expect(result.notifications).toHaveLength(1);
+  });
+
+  test("legacy keyless exact retry still reserves once", async () => {
+    const { actor, args, state } = await fixture();
+    const { requestKey, ...legacyArgs } = args;
+    await actor.mutation(api.wallet.createZoneWithdrawalTransaction, legacyArgs);
+    const first = await state();
+    await actor.mutation(api.wallet.createZoneWithdrawalTransaction, legacyArgs);
+    expect(await state()).toEqual(first);
+  });
+
+  test("legacy request missing destination evidence cannot cause a second reservation", async () => {
+    const { t, actor, args, state } = await fixture();
+    await actor.mutation(api.wallet.createZoneWithdrawalTransaction, args);
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("walletTransactions").first();
+      if (!row) throw new Error("Missing synthetic reservation");
+      const { accountNumberFull, ...metadata } = row.metadata;
+      await ctx.db.patch(row._id, { metadata });
+    });
+    const before = await state();
+    const { requestKey, ...legacyArgs } = args;
+    await expect(actor.mutation(api.wallet.createZoneWithdrawalTransaction, legacyArgs)).rejects.toThrow();
+    expect(await state()).toEqual(before);
+  });
+
+  test.each([NaN, Infinity, -Infinity, 0, -1, 0.001, 0.011, Number.MAX_SAFE_INTEGER])("rejects invalid reservation amount %s without writes", async (amount) => {
+    const { actor, args, state } = await fixture();
+    const before = await state();
+    await expect(actor.mutation(api.wallet.createZoneWithdrawalTransaction, { ...args, amount })).rejects.toThrow();
     expect(await state()).toEqual(before);
   });
 });

@@ -14,7 +14,7 @@ Keep this evidence local under DEC-015 (public repository). SF-02 reservation gu
 
 ## SF-01 — Caller-selected ledger reference and incomplete idempotency identity
 
-- **Priority:** P0. **State:** NOT_STARTED. **Tasks:** PAY-005, PAY-018.
+- **Priority:** P0. **State:** VERIFIED (local primitives). **Tasks:** PAY-005, PAY-018.
 - **Evidence:** `convex/wallet.ts:843–917`: public `deductFunds` accepts arbitrary reference/source/metadata and calls `deductWalletFunds`. At 869–875 a global `by_reference` hit returns success without matching owner/amount/type. `addFunds:555–611`, `holdFunds:614–668`, `releaseHeldFunds:670–730`, `captureHeldFunds:732–789`, `refundFunds:791–841` similarly use reference-only dedupe.
 - **Path/impact:** an authenticated funded actor can write a caller-chosen reference through a public debit. A later legitimate operation with that reference can be suppressed as already applied, despite different user/type/value. Ownership of the debit does not secure the global idempotency namespace. Exact reachable exploit outcomes need behavioral validation; this is not a claim of observed loss.
 - **Existing defense:** public debit resolves authenticated user; internal credit is internal-only; balances are checked. These do not establish complete idempotency identity.
@@ -23,7 +23,7 @@ Keep this evidence local under DEC-015 (public repository). SF-02 reservation gu
 
 ## SF-02 — Withdrawal KYC check is above the enforcement point
 
-- **Priority:** P0. **State:** NOT_STARTED. **Tasks:** PAY-005, PAY-015, PAY-018.
+- **Priority:** P0. **State:** VERIFIED (local reservation boundary). **Tasks:** PAY-005, PAY-015, PAY-018.
 - **Evidence:** `convex/zoneWithdrawals.ts:60–119` action calls `requireKycVerified` and `assertKycFullyVerified`; public `convex/wallet.ts:349–547` mutation uses `requireSelf`, zone ownership/branch and balance checks but lacks equivalent full KYC enforcement.
 - **Impact:** direct mutation invocation can bypass the action's stricter KYC policy. Preserve existing policy, do not invent a new eligibility rule.
 - **Remediation:** enforce full applicable KYC/suspension/ownership checks at reservation mutation; use authenticated canonical actor and shared policy. Do not rely on UI/service wrappers.
@@ -55,14 +55,14 @@ Keep this evidence local under DEC-015 (public repository). SF-02 reservation gu
 
 ## SF-06 — Hold and refund primitives lack original-operation validation
 
-- **Priority:** P0. **State:** NOT_STARTED. **Tasks:** PAY-005, PAY-014, PAY-018.
+- **Priority:** P0. **State:** IN_PROGRESS (hold remainder verified; refund remainder pending). **Tasks:** PAY-005, PAY-014, PAY-018.
 - **Evidence:** `wallet.ts:670–789` checks aggregate held balance and records `originalHoldReference` but does not independently validate source hold ownership/value/remainder there. Refund helpers use reference-only dedupe. Domain guards mitigate some normal flows but are not a reusable financial invariant.
 - **Remediation:** validate source hold and remaining capture/release, operation identity, ownership and amount atomically; enforce refundable remainder including concurrent pending refunds. Distinguish release from refund.
 - **Acceptance:** no overcapture/overrelease, cross-user source or double return; holds cannot consume unrelated held funds. Tests FIN-003–008, REF-001–007.
 
 ## SF-07 — Incomplete numeric validation
 
-- **Priority:** P0. **State:** NOT_STARTED. **Tasks:** PAY-005, PAY-004, PAY-018.
+- **Priority:** P0. **State:** IN_PROGRESS (wallet primitives and withdrawal inputs locally verified; other monetary boundaries pending). **Tasks:** PAY-005, PAY-004, PAY-018.
 - **Evidence:** monetary functions accept `v.number()` with several `amount <= 0` checks; that is not a complete finite/precision/range policy. `amountsMatch:953` uses float difference, while create/challenge paths have existing whole-rupee rounding.
 - **Remediation:** checked finite positive safe minor-unit comparison for new payments; preserve approved domain rounding and historical numeric records. Audit/flag incompatible historic precision, never silently adjust balances.
 - **Acceptance:** NaN/infinities/negative/zero/unsafe range/unsupported decimals fail at writes; valid rounding stays unchanged. Tests FIN-009–011, MIG-001–005.
