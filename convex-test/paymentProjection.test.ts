@@ -27,6 +27,20 @@ async function fixture() {
 }
 
 describe("customer payment projections", () => {
+  test.each(["transactions", "history", "page"])("%s explicitly identifies simulated wallet credit", async (surface) => {
+    const { t, userId, actor } = await fixture();
+    await t.run((ctx) => ctx.db.insert("walletTransactions", { userId, type: "deposit", amount: 1, status: "completed",
+      reference: "synthetic-visible-credit", createdAt: 2, metadata: { provider: "mock", environment: "synthetic", verification: "synthetic", rawPayload: PRIVATE_MARKER } }));
+    const rows = surface === "transactions" ? await actor.query(api.wallet.listTransactions, { userId })
+      : surface === "history" ? await actor.query(api.wallet.listHistory, { userId })
+      : (await actor.query(api.wallet.listHistoryPage, { userId })).page;
+    const row = rows.find((entry) => entry.reference === "synthetic-visible-credit");
+    expect(row).toMatchObject(surface === "transactions"
+      ? { metadata: { provider: "mock", environment: "synthetic", verification: "synthetic" } }
+      : { provider: "mock", title: "Simulated wallet top-up", subtitle: "Test funds" });
+    expect(JSON.stringify(row)).not.toContain(PRIVATE_MARKER);
+  });
+
   test("wallet transaction DTO omits arbitrary metadata and full banking details", async () => {
     const { t, userId, actor } = await fixture();
     await t.run((ctx) => ctx.db.insert("walletTransactions", {

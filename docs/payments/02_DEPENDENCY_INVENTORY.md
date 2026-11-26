@@ -6,6 +6,8 @@ See [plan](01_IMPLEMENTATION_PLAN.md), [security](03_SECURITY_FINDINGS.md), [ret
 
 ## 1. Traced core dependencies
 
+2026-11-27 synthetic application: `payments.applyMockReceipt` composes existing `wallet.addFunds` in one parent mutation, with receipt proof and application audit. No second wallet implementation. `wallet.ts` customer metadata/history explicitly identifies mock/synthetic funds, using fixed labels and no raw payload. Additive receipt application pointer/timestamp and audit link; no historic balance/row rewrite or production transport.
+
 2026-11-27 receipt foundation: `paymentReceipts` is synthetic-only with attempt/scoped-reference/owner-application indexes. `payments.recordMockReceipt` has no production caller; `accountDeletion` checks pending receipts; all reset paths include/refuse native receipt records appropriately. Existing intent-created/user audit rows remain valid while new receipt events use explicit system actor kind. No ledger/balance changes or real provider receipt formats.
 
 2026-11-27 native reset compatibility: `devCleanup/fullDataReset/protectedDataReset` include `paymentEvents/paymentIntents`; `devReset` refuses payment-bearing datasets before writes. `paymentModel` suppresses synthetic writes during reset opt-in. Local test definitions cover new tables, production denial, full in-memory cleanup, standalone records and financial deletion failure. No actual reset/connected configuration; receipt retention remains future work.

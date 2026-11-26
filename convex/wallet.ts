@@ -222,6 +222,7 @@ const customerWalletMetadataValidator = v.object({
   bookingIntentId: v.optional(v.string()), zoneId: v.optional(v.string()), branchId: v.optional(v.string()),
   bankName: v.optional(v.string()), accountNumberMasked: v.optional(v.string()),
   provider: v.optional(v.string()), orderRefNum: v.optional(v.string()), paymentMethod: v.optional(v.string()),
+  environment: v.optional(v.literal("synthetic")), verification: v.optional(v.literal("synthetic")),
 });
 
 function knownPaymentMethod(value: unknown): string | null {
@@ -229,7 +230,7 @@ function knownPaymentMethod(value: unknown): string | null {
 }
 
 function knownProvider(value: unknown): string | null {
-  return typeof value === "string" && ["easypaisa", "matchhai_wallet"].includes(value) ? value : null;
+  return typeof value === "string" && ["easypaisa", "matchhai_wallet", "mock"].includes(value) ? value : null;
 }
 
 function safeMaskedNumber(value: unknown): string | null {
@@ -249,6 +250,8 @@ function customerWalletMetadata(metadata: any) {
   if (masked) result.accountNumberMasked = masked;
   const provider = knownProvider(metadata?.provider);
   if (provider) result.provider = provider;
+  if (provider === "mock" && metadata?.environment === "synthetic") result.environment = "synthetic";
+  if (provider === "mock" && metadata?.verification === "synthetic") result.verification = "synthetic";
   const method = knownPaymentMethod(metadata?.paymentMethod);
   if (method) result.paymentMethod = method;
   return result;
@@ -313,6 +316,7 @@ function buildWalletHistoryRows(walletRows: any[], paymentRows: any[]) {
     if (row.type === "hold") title = "Reserved for booking";
     if (row.type === "hold_release") title = "Booking reservation released";
     if (row.type === "hold_capture") title = "Booking payment captured";
+    if (metadata.provider === "mock") title = row.type === "deposit" ? "Simulated wallet top-up" : "Simulated wallet transaction";
 
     return {
       id: `wallet:${String(row._id)}`,
@@ -324,7 +328,7 @@ function buildWalletHistoryRows(walletRows: any[], paymentRows: any[]) {
       reference: row.reference || null,
       createdAt: row.createdAt,
       provider: knownProvider(linkedPayment?.provider || metadata.provider),
-      subtitle: knownPaymentMethod(metadata.paymentMethod),
+      subtitle: metadata.provider === "mock" ? "Test funds" : knownPaymentMethod(metadata.paymentMethod),
       support: {
         walletTransactionId: String(row._id),
         paymentTransactionId: linkedPayment ? String(linkedPayment._id) : metadata.transactionId || null,

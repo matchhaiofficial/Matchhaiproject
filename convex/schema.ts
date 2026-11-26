@@ -561,7 +561,8 @@ export default defineSchema({
     intentId: v.id("paymentIntents"), attemptId: v.id("paymentTransactions"), userId: v.id("users"),
     provider: v.literal("mock"), environment: v.literal("synthetic"), scope: v.literal("synthetic_v1"),
     reference: v.string(), verification: v.literal("synthetic"), outcome: v.literal("paid"),
-    currency: v.literal("PKR"), amountMinor: v.number(), applicationState: v.literal("pending"), createdAt: v.number(),
+    currency: v.literal("PKR"), amountMinor: v.number(), applicationState: v.union(v.literal("pending"), v.literal("applied")),
+    walletTransactionId: v.optional(v.id("walletTransactions")), appliedAt: v.optional(v.number()), createdAt: v.number(),
   })
     .index("by_attemptId", ["attemptId"])
     .index("by_provider_and_environment_and_scope_and_reference", ["provider", "environment", "scope", "reference"])
@@ -570,9 +571,10 @@ export default defineSchema({
   paymentEvents: defineTable({
     intentId: v.id("paymentIntents"), actorId: v.optional(v.id("users")),
     actorKind: v.optional(v.union(v.literal("user"), v.literal("synthetic_adapter"))),
-    kind: v.union(v.literal("intent_created"), v.literal("attempt_created"), v.literal("receipt_recorded")),
+    kind: v.union(v.literal("intent_created"), v.literal("attempt_created"), v.literal("receipt_recorded"), v.literal("receipt_applied")),
     attemptId: v.optional(v.id("paymentTransactions")),
     receiptId: v.optional(v.id("paymentReceipts")),
+    walletTransactionId: v.optional(v.id("walletTransactions")),
     environment: v.literal("synthetic"), createdAt: v.number(),
   }).index("by_intentId", ["intentId"]),
 
