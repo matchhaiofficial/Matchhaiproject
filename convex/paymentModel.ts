@@ -13,6 +13,7 @@ export const paymentIntentViewValidator = v.object({
 export function isSyntheticPaymentEnvironment(env: Record<string, string | undefined>): boolean {
   return env.MATCHHAI_PAYMENT_MOCK_ENABLED === "1"
     && env.MATCHHAI_SYNTHETIC_PAYMENT_DATA === "1"
+    && env.MATCHHAI_SYNTHETIC_DATA_RESET_ENABLED !== "1"
     && ["test", "local", "dev", "development"].includes(String(env.MATCHHAI_ENV || "").trim().toLowerCase())
     && /^dev:[A-Za-z0-9_-]+$/.test(String(env.CONVEX_DEPLOYMENT || "").trim());
 }

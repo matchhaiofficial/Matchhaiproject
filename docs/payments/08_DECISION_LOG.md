@@ -59,6 +59,10 @@ Historical audit documents contain previous test/deploy claims; preserve them as
 
 ## Change control
 
+### DEC-030 — Synthetic reset compatibility and write exclusion (2026-11-27)
+
+Extend only reset definitions/local fixtures under DEC-014/DEC-016. Bounded synthetic tools explicitly clear payment events, attempts and intents before users; old unbounded reset refuses payment-bearing datasets and directs callers to bounded tools. Financial deletion failure stops cleanup before later parent/user deletion. Native synthetic write capability is false while reset opt-in is active. No actual reset or connected configuration is authorized/performed. This does not make multibatch resets atomic or prove live concurrency safety: require all relevant writers disabled and in-flight/scheduled work drained before separately authorized synthetic reset. Existing protected-zone/owner behavior is unchanged, not claimed as a real financial preservation strategy. Real records remain outside reset scope.
+
 ### DEC-029 — Internal synthetic attempt construction only (2026-11-27)
 
 Global writer refinement: every attempt writer must reserve order identity across providers. Actual source search finds only the synthetic and legacy constructors; legacy now performs indexed existence check in the insert mutation after active reuse. Rejected replacement rolls back earlier retirement/pointer changes. Five local controls cover pre-existing occupied references and concurrent constructors; no connected race/usage claim.

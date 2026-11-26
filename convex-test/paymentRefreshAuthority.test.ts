@@ -65,7 +65,7 @@ describe("public payment refresh authority", () => {
   test("concurrent legacy and mock construction cannot reserve the same global reference", async () => {
     const { t, ownerId, outsiderId } = await fixture();
     for (const [key, value] of Object.entries({ MATCHHAI_PAYMENT_MOCK_ENABLED: "1", MATCHHAI_SYNTHETIC_PAYMENT_DATA: "1",
-      CONVEX_DEPLOYMENT: "dev:synthetic-payments", SKIP_KYC_VERIFICATION: "0" })) vi.stubEnv(key, value);
+      MATCHHAI_SYNTHETIC_DATA_RESET_ENABLED: "0", CONVEX_DEPLOYMENT: "dev:synthetic-payments", SKIP_KYC_VERIFICATION: "0" })) vi.stubEnv(key, value);
     await t.run(async (ctx) => {
       for (const userId of [ownerId, outsiderId]) await ctx.db.patch(userId, { kycVerificationStatus: "verified" });
     });

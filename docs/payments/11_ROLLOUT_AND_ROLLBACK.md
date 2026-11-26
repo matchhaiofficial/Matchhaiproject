@@ -1,5 +1,7 @@
 # Production readiness, rollout and rollback
 
+Synthetic reset definition refinement (DEC-030): new event/intent tables participate in bounded cleanup and old unbounded reset refuses payment-bearing datasets. Financial deletion failure stops development cleanup; synthetic quote/attempt writes are disabled whenever reset opt-in is active. These definitions do not authorize a reset. Before a separately authorized isolated reset, verify exact synthetic binding, disable all relevant writers and drain scheduled/in-flight work; multibatch actions cannot roll back previously committed batches. Preserve actual financial data and current production history. No connected operation performed.
+
 Milestone 08 establishes readiness and final legacy retirement; **Milestone 09 requires separate production authorization**. No production action is authorized by these documents. [Retirement obligations](09_EASYPAISA_RETIREMENT.md) constrain every rollout/rollback. [Decision log](08_DECISION_LOG.md) controls policy exceptions.
 
 ## Production release blockers

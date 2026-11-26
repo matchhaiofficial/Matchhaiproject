@@ -51,6 +51,14 @@ export const resetDevelopmentData = internalMutation({
         'Pass confirm: "DELETE_ALL_MATCHHAI_DEV_DATA" to run resetDevelopmentData.'
       );
     }
+    const paymentRecords = await Promise.all([
+      ctx.db.query("paymentIntents").first(),
+      ctx.db.query("paymentEvents").first(),
+      ctx.db.query("paymentTransactions").first(),
+    ]);
+    if (paymentRecords.some(Boolean)) {
+      throw new Error("Use a bounded synthetic reset to clear payment records and their dependent tables.");
+    }
     const deleted: Record<string, number> = {};
 
     for (const tableName of APP_TABLES_IN_DELETE_ORDER) {

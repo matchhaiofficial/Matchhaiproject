@@ -34,7 +34,9 @@ const APP_TABLES_IN_DELETE_ORDER = [
   "reports",
   "phoneVerifications",
   "identityVerifications",
+  "paymentEvents",
   "paymentTransactions",
+  "paymentIntents",
   "walletTransactions",
   "friendships",
   "userBlocks",
@@ -116,6 +118,10 @@ export const wipeAllDevData = internalAction({
         }
         deleted[tableName] = tableDeleted;
       } catch (error) {
+        // Continuing into parent/user deletion would orphan retained financial
+        // records. Leave the synthetic dataset resumable for a bounded retry.
+        if (tableName === "paymentEvents" || tableName === "paymentTransactions"
+          || tableName === "paymentIntents" || tableName === "walletTransactions") throw error;
         skipped[tableName] = error instanceof Error ? error.message : String(error);
       }
     }

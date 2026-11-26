@@ -13,7 +13,7 @@ afterEach(() => {
 
 async function fixture() {
   for (const [key, value] of Object.entries({ MATCHHAI_ENV: "test", CONVEX_DEPLOYMENT: "dev:synthetic-payments",
-    MATCHHAI_PAYMENT_MOCK_ENABLED: "1", MATCHHAI_SYNTHETIC_PAYMENT_DATA: "1", SKIP_KYC_VERIFICATION: "0" })) vi.stubEnv(key, value);
+    MATCHHAI_PAYMENT_MOCK_ENABLED: "1", MATCHHAI_SYNTHETIC_PAYMENT_DATA: "1", MATCHHAI_SYNTHETIC_DATA_RESET_ENABLED: "0", SKIP_KYC_VERIFICATION: "0" })) vi.stubEnv(key, value);
   noNetwork.mockClear();
   vi.stubGlobal("fetch", noNetwork);
   const t = convexTest(schema, modules);
@@ -34,6 +34,20 @@ async function fixture() {
 }
 
 describe("internal synthetic attempt construction", () => {
+  test("reset opt-in disables quote and attempt writes while keeping owned history readable", async () => {
+    const { t, actor, args, state } = await fixture();
+    const intent = await actor.mutation(api.payments.createIntent, args);
+    vi.stubEnv("MATCHHAI_SYNTHETIC_DATA_RESET_ENABLED", "1");
+    const before = await state();
+    expect((await t.query(api.payments.getCapabilities, {})).syntheticIntentCreation).toBe(false);
+    await expect(actor.mutation(api.payments.createIntent, { ...args, requestKey: "synthetic-reset-conflict" })).rejects.toThrow(/environment/i);
+    await expect(actor.mutation(internal.payments.beginMockAttempt, { intentId: intent.intentId, requestKey: "synthetic-reset-conflict" })).rejects.toThrow(/environment/i);
+    expect(await actor.query(api.payments.getStatus, { intentId: intent.intentId })).toEqual(intent);
+    expect(await state()).toEqual(before);
+    vi.stubEnv("MATCHHAI_SYNTHETIC_DATA_RESET_ENABLED", "0");
+    expect((await actor.mutation(internal.payments.beginMockAttempt, { intentId: intent.intentId, requestKey: "synthetic-reset-conflict" })).status).toBe("created");
+  });
+
   async function prepared() {
     const f = await fixture();
     const intent = await f.actor.mutation(api.payments.createIntent, f.args);
