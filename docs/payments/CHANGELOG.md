@@ -13,6 +13,13 @@
 
 ## Update discipline
 
+## 2026-11-27 — Optional IPN URL network bounds (PAY-005 / PAY-008 / PAY-018 / PAY-019)
+
+- Final TypeScript/full Convex 24 files / 297 passes (all 15 lookup cases) and security Jest 97 passes / 17 existing TODOs pass. No actual provider request. Remaining callback authenticity, pre-claim amplification and provider compatibility gates retained.
+
+- Seat cleanup committed locally as `55e207c`. Seven reproduced lookup failures corrected: unsafe credentials/ports, redirects, unbounded response reading and body-before-status. Enforces 64 KiB actual streamed bytes and cancellation; inquiry still provides financial facts.
+- Thirteen focused and 30 adjacent inquiry cases passed before two stream-error controls. Security Jest 97 passes / 17 existing TODOs; TypeScript/full Convex pending. Independent review was excerpt-only. Pre-claim URL amplification/authenticity/provider compatibility remain open. No network, connected operation or push.
+
 ## 2026-11-27 — Seat payment notification read boundary (PAY-005 / PAY-018 / PAY-019)
 
 - Final TypeScript, full Convex 23 files / 282 tests and security Jest 97 passes / 17 existing TODOs pass. Includes six notification tests and second-type/schedule rollback. Next: IPN URL network bounds, with amplification/authenticity gates retained separately.

@@ -61,6 +61,7 @@ const APP_SCHEME = String(process.env.EXPO_PUBLIC_APP_SCHEME || "matchhai")
   .replace(/:\/?\/?$/, "");
 const CHECKOUT_TTL_MS = EASYPAY_CHECKOUT_TTL_MS;
 const PROVIDER_FETCH_TIMEOUT_MS = 10_000;
+const LEGACY_IPN_LOOKUP_MAX_BYTES = 64 * 1024;
 const BOOKING_CHECKOUT_RETRY_WINDOW_MS = CHECKOUT_TTL_MS;
 const MAX_BOOKING_CHECKOUT_ATTEMPTS_PER_WINDOW = 5;
 
@@ -766,6 +767,9 @@ function assertAllowedIpnUrl(ipnUrl: string) {
   if (parsed.protocol !== "https:") {
     throw new Error("Easypaisa IPN URL must use HTTPS.");
   }
+  if (parsed.username || parsed.password || parsed.port) {
+    throw new Error("Easypaisa IPN URL cannot contain credentials or a nonstandard port.");
+  }
 
   const hostname = parsed.hostname.toLowerCase();
   if (!getAllowedIpnHosts().includes(hostname)) {
@@ -773,6 +777,33 @@ function assertAllowedIpnUrl(ipnUrl: string) {
   }
 
   return parsed;
+}
+
+async function readLegacyIpnLookupBody(response: Response): Promise<string> {
+  if (Number(response.headers.get("content-length")) > LEGACY_IPN_LOOKUP_MAX_BYTES) {
+    await response.body?.cancel();
+    throw new Error("Easypaisa IPN lookup body exceeds the local safety limit.");
+  }
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > LEGACY_IPN_LOOKUP_MAX_BYTES) {
+        await reader.cancel();
+        throw new Error("Easypaisa IPN lookup body exceeds the local safety limit.");
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    return text + decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 function toGatewayFieldEntries(fields: Record<string, string>) {
@@ -3662,12 +3693,21 @@ export const easypaisaIpnHandler = httpAction(async (ctx, request) => {
     if (ipnUrl) {
       const parsedIpnUrl = assertAllowedIpnUrl(ipnUrl);
       const providerResponse = await fetch(parsedIpnUrl.toString(), {
+        redirect: "error",
         signal: AbortSignal.timeout(PROVIDER_FETCH_TIMEOUT_MS),
         headers: {
           Accept: "application/json, text/plain;q=0.9, */*;q=0.8",
         },
       });
-      const rawText = await providerResponse.text();
+      if (providerResponse.redirected) {
+        await providerResponse.body?.cancel();
+        throw new Error("Easypaisa IPN lookup redirects are refused.");
+      }
+      if (!providerResponse.ok) {
+        await providerResponse.body?.cancel();
+        return new Response("Provider status fetch failed.", { status: 502 });
+      }
+      const rawText = await readLegacyIpnLookupBody(providerResponse);
 
       try {
         parsedPayload = rawText ? JSON.parse(rawText) : {};
@@ -3675,9 +3715,6 @@ export const easypaisaIpnHandler = httpAction(async (ctx, request) => {
         parsedPayload = { rawText };
       }
 
-      if (!providerResponse.ok) {
-        return new Response("Provider status fetch failed.", { status: 502 });
-      }
     } else {
       parsedPayload = parseDirectIpnPayload(url, formEntries);
     }

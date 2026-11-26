@@ -4,6 +4,12 @@ The original documentation commit contains source-inspection evidence only. Actu
 
 ## Status and execution rules
 
+### IPN lookup network bounds — 2026-11-27
+
+Final full Convex: 24 files / 297 passes, including all 15 lookup cases and read/cancellation error controls. TypeScript and security Jest 97 passes / 17 existing TODOs pass. No request went to a real provider; mock lookup and inquiry implementations are explicit. Remaining connected compatibility/authenticity/amplification acceptance is unchanged.
+
+`convex-test/ipnLookupBoundary.test.ts`: initial seven failures / two controls. After correction, 13 focused passes plus 30 inquiry cases. Covers credential/non443 rejection before mocked fetch, HTTPS/exact-host controls, redirect option and redirected/3xx refusal, declared/actual oversize, false small Content-Length with cancellation, exact byte-limit acceptance, split UTF-8 and early non-success rejection. Two read/cancellation failure controls added from excerpt review; final TypeScript/full Convex pending. Security Jest 97 passes / 17 existing TODOs. Review was excerpt-only without source/test access. Actual provider/request acknowledgement compatibility, pre-claim amplification and read-cost measurements remain open; no real network or credential use.
+
 ### Seat notification read boundary — 2026-11-27
 
 Final six-case suite passes in full Convex 23 files / 282 cases; TypeScript and security Jest 97 passes / 17 existing TODOs pass. Second-type overflow explicitly proves first-type, hold/roster/intent and schedule rollback. Current source writers supply string Convex IDs (`intentId` or `String(intentId)`); deployed historical shape inventory is still pending.

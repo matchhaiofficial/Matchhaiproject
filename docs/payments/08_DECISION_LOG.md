@@ -59,6 +59,10 @@ Historical audit documents contain previous test/deploy claims; preserve them as
 
 ## Change control
 
+### DEC-026 — Bound optional legacy IPN network lookup (2026-11-27)
+
+Retain lookup as an untrusted order-location hint, never payment evidence. Enforce existing HTTPS/exact hostname plus no credentials/non443, disable redirects, reject error status before body read and enforce a 64 KiB actual decoded-response-byte budget with cancellation. This is a local resource boundary, not an official provider payload limit/redirect contract; actual compatibility is a release gate. Existing 10-second timeout unchanged. URL lookup still precedes payment lookup/inquiry claim, so callback authenticity and amplification remain open; no invented callback acknowledgement policy or PayFast contract. Independent inquiry remains required for financial facts.
+
 ### DEC-025 — Bound seat payment notification cleanup by exact identity (2026-11-27)
 
 Use canonical string intent identity, owner, one of the two existing payment notification types and pending status as indexed predicates. A local safety bound of 512 per type refuses excess history for review without silently dropping completion work; rollback includes finance and schedules. This is a resource guard, not payment/provider timing or commercial policy. Current server writers store string Convex IDs; malformed historical coercible arrays are not new identity authority. Historical schema/index compatibility and actual read-byte/billing measurements remain release gates. Separate room join-request cleanup still requires bounded work; do not claim complete SF-11 resolution or M01 completion.
