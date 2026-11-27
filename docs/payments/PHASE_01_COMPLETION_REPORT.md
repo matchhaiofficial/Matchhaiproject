@@ -18,8 +18,8 @@ Phase 01 reconciled the Phase 00 checkpoint and acceptance inventory, reviewed t
 | Commits ahead at start | 40 |
 | Starting working tree | Clean |
 | Ending application/source HEAD | `f6ec84bf9c3750996999da998961d3e6f6404991` (unchanged) |
-| Ending Git HEAD | This report's local documentation commit; see the branch log and final session report for its SHA |
-| Commits ahead at end | 41 after the one documentation-only commit |
+| Ending Git HEAD | Final Phase 01 documentation commit; exact SHA is reported in the final session report and branch log |
+| Commits ahead at end | 42 after two documentation-only commits |
 | Ending working tree | Clean after the documentation commit |
 
 The live branch, remote-tracking ref and ahead count matched the Phase 00 ending checkpoint. `CURRENT_STATE.md` incorrectly said 39 commits ahead; the actual count was 40. No reset, clean, rebase, push, merge, branch change, deployment or connected operation occurred.
@@ -28,7 +28,7 @@ The live branch, remote-tracking ref and ahead count matched the Phase 00 ending
 
 All 40 pre-existing local commits and Phase 00 implementation remain intact, including DEC-043 venue history pagination and cents display, wallet identity and checked arithmetic, holds/refunds, KYC and withdrawal reservations, booking/team payment authority, safe projections, synthetic payment infrastructure, bounded history, and legacy compatibility. The approved source baseline remains an ancestor. No original implementation specification attachment beyond the Phase 01 directive was available in the provided attachment path; repository instructions and required Convex guidance were read.
 
-The residual M01 review covered PAY-005/PAY-018 and the documented SF-03 through SF-10/SF-14 dependencies. Existing local source implements the previously recorded funding and purpose checks, financial evidence/refund constraints, exact-cent operations, safer projections, inquiry claims, bounded URL allowlisting, HTTPS/host checks, redirect refusal and a decoded response-size cap. These existing controls were preserved. The narrow unresolved source behavior is in `convex/easypaisa.ts` (`easypaisaIpnHandler`): when an IPN includes `url`, the handler fetches that URL before extracting/resolving an order reference and before acquiring the shared per-transaction inquiry claim.
+The residual M01 review covered PAY-005/PAY-018 and the documented SF-03 through SF-10/SF-14 dependencies. Existing local source implements the previously recorded funding and purpose checks, financial evidence/refund constraints, exact-cent operations, safer projections, inquiry claims, bounded URL allowlisting, HTTPS/host checks, redirect refusal and a decoded response-size cap. SF-14 is partially implemented in source; its historical focused cases were not rerun in Phase 01. Direct callback parsing limits and specialist acceptance remain open. The narrow unresolved source behavior is in `convex/easypaisa.ts` (`easypaisaIpnHandler`): when an IPN includes `url`, the handler fetches that URL before extracting/resolving an order reference and before acquiring the shared per-transaction inquiry claim.
 
 Resolving this safely depends on whether legacy Easypaisa IPNs always carry a direct order reference, which URL paths and response shapes are contractually valid, and which acknowledgment/retry behavior the sender expects. The approved contract record does not answer those questions. Requiring a direct reference or moving the claim earlier without that evidence could break valid legacy payment processing or change callback retries. Therefore this compatibility change remains **BLOCKED** pending verified legacy callback documentation and an approved isolated compatibility test. No endpoint, payload field, acknowledgment rule or provider behavior was invented. Independent implementation requirements not dependent on that contract were already present in source; no new source edit was warranted.
 
@@ -47,6 +47,7 @@ Documentation-only changes:
 - `docs/payments/CURRENT_STATE.md` — corrected the live branch checkpoint and M01 status.
 - `docs/payments/06_MILESTONE_TRACKER.md` — recorded live Git evidence and the exact PAY-005/PAY-018 blocker.
 - `docs/payments/07_TEST_INVENTORY.md` — reconciled all 212 acceptance rows and removed stale count claims without changing statuses.
+- `docs/payments/03_SECURITY_FINDINGS.md` — corrected SF-14 from NOT_STARTED to partially implemented, with current source evidence and remaining gates.
 - `docs/payments/08_DECISION_LOG.md` — added DEC-045 documenting the inventory and legacy callback boundary.
 - `docs/payments/CHANGELOG.md` — records Phase 01 work and verification.
 - `docs/payments/12_IMPLEMENTATION_HANDOVER.md` — supersedes the old “start Phase 01” handover with current findings and a bounded continuation prompt.

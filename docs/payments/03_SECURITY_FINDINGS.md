@@ -159,10 +159,10 @@ Current local refinement (DEC-036/037/038/039): all three traced join-request no
 
 ## SF-14 — Callback parsing, return trust and fetch boundary
 
-- **Priority:** P0 boundary review. **State:** NOT_STARTED. **Tasks:** PAY-008, PAY-018.
-- **Evidence:** hosted finalize/IPN in `easypaisa.ts:3390,3541`; IPN URL validates HTTPS/initial hostname at `753`, then fetches at `3560`. This initial-host check alone does not prove redirect destinations remain allowlisted. Provider messages/payloads can enter diagnostic storage/error responses. Callback auth for PayFast direct methods remains undocumented.
-- **Remediation:** bounded body/depth/field validation, official authentication, replay/deduplication, allowlisted fetch destinations/redirect policy, constant-time hash comparison where applicable, safe ack/error mapping. URL/return never drives paid state. Do not invent a PayFast signature or assume IP allowlisting is sufficient proof.
-- **Acceptance:** malicious callback/redirect/return cannot change finances or expose secrets; outages remain recoverable. Tests CB-001–010.
+- **Priority:** P0 boundary review. **State:** IN_PROGRESS (legacy lookup URL/redirect/response bounds are locally implemented; callback parsing contract and specialist acceptance remain open). **Tasks:** PAY-008, PAY-018.
+- **Evidence:** hosted finalize/IPN in `easypaisa.ts`; `assertAllowedIpnUrl` requires HTTPS, exact allowlisted host, no credentials and standard port; lookup fetch disables redirects, rejects redirected/non-success responses before parsing, and reads at most 64 KiB of decoded response data. Focused historical cases are in `convex-test/ipnLookupBoundary.test.ts`; Phase 01 did not rerun them. The handler still fetches before transaction lookup/shared inquiry claim (SF-10). Direct callback body and field parsing have not been bounded against verified legacy provider semantics. Callback authentication/acknowledgment for PayFast direct methods remains undocumented.
+- **Remediation:** preserve the existing local URL/redirect/response bounds; establish the supported legacy callback input and acknowledgment/retry contract before changing fetch ordering or direct-field acceptance. Complete safe direct-body/field parsing and error mapping against that contract. Require official authentication/replay controls for provider methods; URL/return never drives paid state. Do not invent a PayFast signature or treat IP allowlisting as authentication.
+- **Acceptance:** malicious callback/redirect/return cannot change finances or expose secrets; valid legacy callbacks retain documented behavior and outages remain recoverable. Tests CB-001–010; method-specific acceptance remains blocked on official contracts.
 
 ## SF-15 — Required captain decision could be submitted by another captain
 

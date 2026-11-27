@@ -1043,7 +1043,7 @@ This evidence summary supersedes conflicting historical status snapshots; retain
 | PAY-015 | IN_PROGRESS | Complete zone operations and acceptance. |
 | PAY-016 | IN_PROGRESS | Complete admin finance surface. |
 | PAY-017 | IN_PROGRESS | Direct Easypaisa references remain. |
-| PAY-018 | IN_PROGRESS | Source hardening locally present; optional IPN URL lookup amplification remains blocked on verified legacy reference/ack compatibility; specialist acceptance remains pending. |
+| PAY-018 | IN_PROGRESS | Source hardening locally present; optional IPN URL lookup amplification remains blocked on verified legacy reference/ack compatibility; SF-14 parsing and specialist acceptance remain pending. |
 | PAY-019 | IN_PROGRESS | Full usage measurement. |
 | PAY-020 | BLOCKED | Provider sandbox UAT. |
 | PAY-021 | TESTING | Broader regression/manual acceptance. |
@@ -1054,6 +1054,6 @@ Status counts: 16 IN_PROGRESS, 9 BLOCKED, 1 VERIFIED, 1 TESTING, 1 NOT_STARTED a
 
 ### Phase 01 checkpoint (2026-11-27)
 
-Live Git state confirmed Phase 00 ending HEAD `f6ec84bf9c3750996999da998961d3e6f6404991`, remote HEAD `db036d6be3769a0367901f7ce28b7a13df24d908`, 40 commits ahead at phase start, and a clean tree. The discrepancy in `CURRENT_STATE.md` was stale; it said 39. Phase 01 made documentation-only changes, so the application source HEAD is unchanged. The branch is 41 commits ahead after the Phase 01 documentation commit.
+Live Git state confirmed Phase 00 ending HEAD `f6ec84bf9c3750996999da998961d3e6f6404991`, remote HEAD `db036d6be3769a0367901f7ce28b7a13df24d908`, 40 commits ahead at phase start, and a clean tree. The discrepancy in `CURRENT_STATE.md` was stale; it said 39. Phase 01 made documentation-only changes, so the application source HEAD is unchanged. Two local documentation commits record this phase; the branch is 42 commits ahead at handover.
 
-PAY-005 and PAY-018 remain IN_PROGRESS. Review confirmed existing safeguards and prior local URL validation/redirect/body bounds, but `easypaisaIpnHandler` still performs a caller-triggered allowlisted URL fetch before transaction lookup and the shared inquiry claim. Safe pre-claim placement depends on which direct reference fields and callback retry/ack behavior legacy Easypaisa sends. The approved contract record does not settle this, so this source compatibility change remains BLOCKED; no provider fields or acknowledgment semantics were invented. TypeScript passed in Phase 01; no tests were run and no test status changed. See `PHASE_01_COMPLETION_REPORT.md` for boundaries and the next prompt.
+PAY-005 and PAY-018 remain IN_PROGRESS. Review confirmed existing safeguards and prior local URL validation/redirect/body bounds, but `easypaisaIpnHandler` still performs a caller-triggered allowlisted URL fetch before transaction lookup and the shared inquiry claim. Safe pre-claim placement depends on which direct reference fields and callback retry/ack behavior legacy Easypaisa sends. The approved contract record does not settle this, so this source compatibility change remains BLOCKED; no provider fields or acknowledgment semantics were invented. SF-14 is partially implemented in source, with direct callback parsing and specialist acceptance still pending. TypeScript passed in Phase 01; no tests were run and no test status changed. See `PHASE_01_COMPLETION_REPORT.md` for boundaries and the next prompt.
