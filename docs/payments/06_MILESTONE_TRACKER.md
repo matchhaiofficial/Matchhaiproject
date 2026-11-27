@@ -1,5 +1,9 @@
 # Milestone and PAY task tracker
 
+## Phase 05 reconciliation (2026-11-27)
+
+At starting HEAD `ca7c2c5243861cd68ef395819b31e6b4fe8d4abb` (45 commits ahead of remote), current source review found M05 wallet/domain and zone finance functions already present. Provider-funded domain integrations still depend on legacy Easypaisa funding evidence, while `payments.ts` supports synthetic top-up only. A new typed domain purpose/finalizer cannot be safely added without crossing the unresolved receipt and M01 security gates. No source gap was independently actionable; no source was changed. TypeScript passed and the focused M05 Convex set passed 154/154. M05/PAY-010/011/015 are IN_PROGRESS, not verified complete. Details and manual steps: [Phase 05 report](PHASE_05_COMPLETION_REPORT.md).
+
 ## Phase 02 reconciliation (2026-11-27)
 
 Live-source review at `a1e767d65cbe269cdae91bb703367d03d12d033e` found the bounded synthetic/core M02 implementation already present. No new source code was warranted. M02 and its mapped PAY tasks remain IN_PROGRESS because implementation evidence is not full provider, historical/deployed, manual, specialist or usage acceptance. See [PHASE_02_COMPLETION_REPORT.md](PHASE_02_COMPLETION_REPORT.md).
@@ -346,9 +350,9 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Required tests: BOOK-*; CHAL-*; WALK-*; SET-*; WD-*; REG-*; exact scenarios in test inventory.
 - Security considerations: Independent mock tests safe while real methods blocked.
 - Rollback strategy: B/D as defined above and in rollout runbook.
-- Current status: `NOT_STARTED`.
-- Blockers: Actual provider acceptance depends on M04.
-- Completion evidence: None for implementation; planning/source inspection only. No application tests executed.
+- Current status: `IN_PROGRESS`.
+- Blockers: Neutral receipt integration awaits M01/M02 acceptance; actual provider acceptance additionally depends on M04 contracts, entitlement and scenarios.
+- Completion evidence: Current wallet-funded booking/host-create logic, existing hold lifecycle, legacy provider finalizer and bounded financial guards were inspected. Provider-neutral purchase-purpose/receipt binding remains absent and depends on M01/M02 acceptance. See Phase 05 report; focused local checks ran at `ca7c2c5`, but full acceptance is not verified.
 - Associated commit SHA: — (no implementation commit).
 
 ### M06 — Refunds, reconciliation and administrative operations
@@ -634,9 +638,9 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Required tests: BOOK-*; FIN-003–008; REG-005,013; cases/evidence in `07_TEST_INVENTORY.md`.
 - Security considerations: Owner/server price/internal funding authority.
 - Rollback strategy: B/D as defined above; retain records and no duplicate financial recovery.
-- Current status: `NOT_STARTED`.
-- Blockers: Actual provider acceptance depends on connected slice; domain mock tests independent.
-- Completion evidence: None for implementation. Existing planning/source evidence is in this package; no runtime pass claimed.
+- Current status: `IN_PROGRESS`.
+- Blockers: Neutral receipt integration awaits M01/M02 acceptance; actual provider acceptance additionally depends on M04 contracts, entitlement and scenarios.
+- Completion evidence: Current seat wallet hold and host-create server-price/debit/retry paths plus legacy provider finalizers were inspected. Typed neutral receipt binding remains absent and awaits M01/M02 acceptance. Focused local checks ran at `ca7c2c5`; full acceptance is not verified.
 - Associated commit SHA: — (no implementation commit).
 
 ### PAY-011 — Team-side and authorized walk-in journeys
@@ -655,9 +659,9 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Required tests: CHAL-*; WALK-*; FIN-003–008; REG-007; cases/evidence in `07_TEST_INVENTORY.md`.
 - Security considerations: KYC/owner/captain enforced at write.
 - Rollback strategy: B/D as defined above; retain records and no duplicate financial recovery.
-- Current status: `NOT_STARTED`.
-- Blockers: Actual provider acceptance conditional; independent domain tests can proceed.
-- Completion evidence: None for implementation. Existing planning/source evidence is in this package; no runtime pass claimed.
+- Current status: `IN_PROGRESS`.
+- Blockers: Neutral receipt integration awaits M01/M02 acceptance; actual provider acceptance additionally depends on M04 contracts, entitlement and scenarios. Existing domain tests are independent.
+- Completion evidence: Current captain wallet holds/lifecycle and authorized walk-in validation/finalizers were inspected. External funding remains tied to legacy Easypaisa purpose evidence; typed neutral receipt integration awaits M01/M02 gates. Focused local checks ran at `ca7c2c5`; full acceptance is not verified.
 - Associated commit SHA: — (no implementation commit).
 
 ### PAY-012 — Raast RTP and QR umbrella
@@ -844,9 +848,9 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Required tests: SET-*; WD-*; REG-010,014; cases/evidence in `07_TEST_INVENTORY.md`.
 - Security considerations: No settlement restriction/fee allocation change without founder.
 - Rollback strategy: B/D as defined above; retain records and no duplicate financial recovery.
-- Current status: `NOT_STARTED`.
+- Current status: `IN_PROGRESS`.
 - Blockers: Actual settlement views need provider evidence; compatibility work independent.
-- Completion evidence: None for implementation. Existing planning/source evidence is in this package; no runtime pass claimed.
+- Completion evidence: Existing zone earnings/pilot/clearing, branch-aware history, withdrawal reservation, and admin decision code were inspected. No policy or payout change is required; provider settlement views and M06 operational acceptance remain gated. Focused local checks ran at `ca7c2c5`; full acceptance is not verified.
 - Associated commit SHA: — (no implementation commit).
 
 ### PAY-016 — Super Admin financial investigation

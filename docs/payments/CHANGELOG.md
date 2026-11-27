@@ -1,5 +1,11 @@
 # Payment migration changelog
 
+## 2026-11-27 — Phase 05 source reconciliation (M05)
+
+- Verified starting HEAD `ca7c2c5243861cd68ef395819b31e6b4fe8d4abb`, remote `db036d6be3769a0367901f7ce28b7a13df24d908`, 45 commits ahead, and preserved existing untracked materials.
+- Inspected current matchroom booking/create, team-side funding, walk-in authorization, synthetic receipt lifecycle, zone finance, withdrawal and admin decision paths. Existing domain and wallet functionality is present; provider-funded domain finalizers remain tied to legacy evidence. No safe, independently actionable source gap was found under the M01/M02 and synthetic-only boundaries.
+- Ran TypeScript successfully and nine focused Convex files (154/154 tests). No test status was changed; all 212 requirements remain. M05/PAY-010/011/015 remain IN_PROGRESS pending complete manual, receipt/provider and financial acceptance. See [Phase 05 completion report](PHASE_05_COMPLETION_REPORT.md).
+
 ## 2026-11-27 — Phase 02 source reconciliation (M02)
 
 - Verified branch `feature/payfast-gateway-migration`, starting HEAD `a1e767d65cbe269cdae91bb703367d03d12d033e`, remote HEAD `db036d6be3769a0367901f7ce28b7a13df24d908`, and 42 local commits ahead. Preserved the pre-existing untracked `docs/payments.zip`.

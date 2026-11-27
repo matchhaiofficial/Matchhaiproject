@@ -1,5 +1,9 @@
 # Decisions, assumptions and approval boundaries
 
+### DEC-048 — M05 source reconciliation and receipt gate (2026-11-27)
+
+Reviewed PAY-010/011/015 source at `ca7c2c5243861cd68ef395819b31e6b4fe8d4abb`. Existing wallet/domain booking, captain-side challenge, authorized walk-in, venue earnings and withdrawal workflows are present. External domain funding still relies on legacy Easypaisa records; the new synthetic lifecycle is limited to wallet top-up. Do not add domain mock success or a neutral receipt finalizer without an explicit server-derived purpose/fulfillment contract and the applicable M01/M02 acceptance gates. Do not broaden real-money paths. Focused TypeScript and 154 Convex tests pass at the reviewed checkpoint; these do not complete the original M05 acceptance rows. No payment, payout, settlement, commission, timing, or provider behavior changed. M05/PAY-010/011/015 remain IN_PROGRESS.
+
 ### DEC-046 — Keep Phase 02 within the existing synthetic core (2026-11-27)
 
 Founder authorization permits independent M02 implementation while M01 remains open. Live source review found the permitted synthetic intent/quote/attempt/receipt/application, owner status/history, additive compatibility and bounded-access foundations already present, so Phase 02 makes no source change. Retain explicit synthetic provenance; do not infer provider verification or add speculative adapter, reconciliation, refund or settlement structures before their contracts/milestones. Keep PAY-008 IN_PROGRESS to reflect existing synthetic implementation while real ingress/verifier acceptance remains contract-blocked. Preserve PAY-005/PAY-018 and M01 status; the legacy Easypaisa callback URL lookup ordering and acknowledgment/retry behavior remain unresolved and untouched. No connected schema operation, data migration, provider operation, deployment or push.

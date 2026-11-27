@@ -1,5 +1,9 @@
 # Standalone implementation handover
 
+## Phase 05 handover (2026-11-27)
+
+Starting HEAD: `ca7c2c5243861cd68ef395819b31e6b4fe8d4abb`; remote: `db036d6be3769a0367901f7ce28b7a13df24d908`; 45 commits ahead. PAY-010/011/015 review found existing wallet-funded booking/host-create, captain-side holds, authorized walk-ins, venue finance and withdrawal decision code. No independent source gap was safe to implement: provider domain finalizers remain legacy-evidence based, and synthetic intents/receipts support wallet top-up only. The exact queue, dependencies and manual acceptance sequence are in `PHASE_05_COMPLETION_REPORT.md`. TypeScript and the focused M05 Convex suite passed (9 files/154 tests); no source test rows were upgraded and all 212 requirements remain. Continue with founder manual acceptance of available non-provider flows. Do not begin actual provider domain integration until M01/M02 gates close; do not start M06 or M04/M09 restricted operations automatically.
+
 ## Phase 03 handover (2026-11-27)
 
 Phase 03 verified local HEAD `793dd23936399b44c7d3c4822a7d81ed449ef388`, remote `db036d6be3769a0367901f7ce28b7a13df24d908`, and 44 commits ahead. The founder-provided PayFast folder contains seven files; all were text-extracted. Two terms PDFs are incomplete (one physical page each although labeled page 1 of 11), and image-only areas were not separately OCRed. The 2024 technical guide establishes hosted checkout only; sanitized account correspondence confirms sandbox issuance and commercial intent, not direct native method authorization. No M01/M02/M03 application source gap was found and no tests were run because no source changed. M01/M02/M03 remain IN_PROGRESS; M04 remains blocked for method-specific native transport. See `PROVIDER_DOCUMENTATION_REVIEW.md` and `PHASE_03_COMPLETION_REPORT.md`.
