@@ -77,11 +77,11 @@ No synthetic or legacy implementation is described as PayFast-connected.
 | M08 | IN_PROGRESS | Retirement/readiness documentation and safeguards exist; direct dependencies and actual obligations/client evidence remain. |
 | M09 | BLOCKED | Separate production authorization absent. |
 
-No M01â€“M08 milestone is fully complete. M00 is the only VERIFIED milestone; this is not migration completion.
+No M01–M08 milestone is fully complete. M00 is the only VERIFIED milestone; this is not migration completion.
 
 ## 7. PAY task status reconciliation
 
-Canonical statuses in the updated tracker: 16 `IN_PROGRESS`, 9 `BLOCKED`, 1 `VERIFIED`, 1 `TESTING`, 1 `NOT_STARTED` (28 records including PAY-012Aâ€“E).
+Canonical statuses in the updated tracker: 16 `IN_PROGRESS`, 9 `BLOCKED`, 1 `VERIFIED`, 1 `TESTING`, 1 `NOT_STARTED` (28 records including PAY-012A–E).
 
 | Task | Status | Summary |
 | --- | --- | --- |
@@ -140,7 +140,7 @@ No provider transaction, native build, connected configuration change/deployment
 
 ## 14. Remaining effort and risks
 
-Effort is uncertain because provider access and founder manual acceptance are not available. A reasonable planning estimate is 1â€“3 engineering weeks for remaining independent M01â€“M03/usage work, then 2â€“5+ weeks for M05â€“M08 integration and readiness, excluding provider wait time, full manual/UAT time, specialist assessments and production authorization. Treat this as an order-of-magnitude estimate, not a commitment. Main risks are unverified provider contracts/entitlement, residual legacy Easypaisa dependencies, historical payment/obligation ambiguity, unmeasured Convex usage, broad acceptance gaps, and a public repository confidentiality boundary.
+Effort is uncertain because provider access and founder manual acceptance are not available. A reasonable planning estimate is 1–3 engineering weeks for remaining independent M01–M03/usage work, then 2–5+ weeks for M05–M08 integration and readiness, excluding provider wait time, full manual/UAT time, specialist assessments and production authorization. Treat this as an order-of-magnitude estimate, not a commitment. Main risks are unverified provider contracts/entitlement, residual legacy Easypaisa dependencies, historical payment/obligation ambiguity, unmeasured Convex usage, broad acceptance gaps, and a public repository confidentiality boundary.
 
 ## 15. Recommended remaining phase sequence
 
@@ -152,13 +152,13 @@ Effort is uncertain because provider access and founder manual acceptance are no
 6. M08 obligation/client compatibility and Easypaisa retirement/readiness.
 7. M09 only under separate explicit production authorization.
 
-## 16â€“20. Next phase handover
+## 16–20. Next phase handover
 
 **Exact next phase scope:** complete remaining M01 source/security hardening only, with PAY-005/PAY-018 evidence. Start by tracing and testing the documented optional IPN URL pre-claim amplification and independently reviewing remaining open security findings against current source. Preserve financial/business policy, historical data and all user changes. Continue only local/synthetic checks. Stop at unresolved specialist/connected/production boundaries and update the canonical trackers. Do not start PayFast transport or implement all remaining milestones in this phase.
 
 **Dependencies:** current approved source and `convex/_generated/ai/guidelines.md`; focused local tests; current `03_SECURITY_FINDINGS.md`; no provider dependency for independent M01 work. Specialist review remains a separate pending gate.
 
-**Proposed assignments if filesystem-capable subagents are available:** backend reviewerâ€”Convex financial boundaries and URL lookup path; frontend reviewerâ€”caller/flow impact only; security reviewerâ€”threat model and regression criteria; leadâ€”single-owner implementation, verification, integration and final tracker update. The delegated agents started in this recovery had no shell/filesystem capability and produced no code review; assignments are proposals, not evidence of an independent review.
+**Proposed assignments if filesystem-capable subagents are available:** backend reviewer—Convex financial boundaries and URL lookup path; frontend reviewer—caller/flow impact only; security reviewer—threat model and regression criteria; lead—single-owner implementation, verification, integration and final tracker update. The delegated agents started in this recovery had no shell/filesystem capability and produced no code review; assignments are proposals, not evidence of an independent review.
 
 **Likely files:** `convex/easypaisa.ts`, `convex/easypaisaHttp.ts`, `convex/easypaisaContracts.ts`, `convex/http.ts`, relevant payment/security tests, `docs/payments/03_SECURITY_FINDINGS.md`, `06_MILESTONE_TRACKER.md`, `07_TEST_INVENTORY.md`, `08_DECISION_LOG.md`, and `CHANGELOG.md`. Inspect callers/current files before editing; paths are starting candidates.
 
