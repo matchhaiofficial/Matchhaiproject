@@ -21,8 +21,9 @@ The founder's direction to continue independent M02 work while M01 remains open 
 | Local commits ahead at start | 42 |
 | Working tree at start | One pre-existing untracked `docs/payments.zip`; no tracked changes |
 | Approved application baseline | `ed173e603ed6a9cca9a7a9b934411821bc78f589` (preserved per existing history) |
-| Ending local HEAD | Documentation-only closeout commit; exact SHA recorded in final handover |
-| Ending remote HEAD / ahead | No push; remote remains `db036d6be3769a0367901f7ce28b7a13df24d908`; 43 commits ahead after the closeout commit |
+| Documentation closeout commit | `4c0e736cf4a81cac8a1f968399c804b8c6959f2c` |
+| Ending local HEAD | Report-reference documentation commit; exact SHA reported in final handover |
+| Ending remote HEAD / ahead | No push; remote remains `db036d6be3769a0367901f7ce28b7a13df24d908`; 44 commits ahead after the report-reference commit |
 | Ending working tree | Clean tracked tree; pre-existing untracked `docs/payments.zip` retained |
 
 No branch, other workspace, source baseline or existing local implementation commit was reset, rebased, discarded or overwritten. No subagents were assigned; all inspection was performed directly because no substantive delegated work was needed.
@@ -60,7 +61,7 @@ Documentation only:
 - `docs/payments/CHANGELOG.md`
 - `docs/payments/PHASE_02_COMPLETION_REPORT.md` (this report)
 
-No files were added outside this report or removed. No application-source implementation SHA exists for Phase 02 because the code review found no source change warranted. The documentation closeout SHA is the ending local HEAD reported by `git log`; no push was made.
+No files were added outside this report or removed. No application-source implementation SHA exists for Phase 02 because the code review found no source change warranted. The documentation closeout commit is `4c0e736cf4a81cac8a1f968399c804b8c6959f2c`; this report's SHA-reference update is the ending local HEAD reported in the final handover. No push was made.
 
 ## Verification
 
