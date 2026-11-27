@@ -180,3 +180,60 @@ describe("wallet operation integrity", () => {
     expect(await state()).toEqual(before);
   });
 });
+
+
+describe("wallet result preserves the intended integer cents", () => {
+  test.each(["credit", "debit", "hold"] as const)("%s rejects an unrepresentable one-cent result atomically", async operation => {
+    const { t, owner, state } = await fixture(operation === "credit" ? 90071992547409.89 : 90071992547409.9);
+    const before = await state();
+    const args = { userId: owner, amount: 0.01, reference: `synthetic-cent-${operation}` };
+    const result = operation === "credit" ? t.mutation(internal.wallet.addFunds, args)
+      : operation === "debit" ? t.mutation(internal.wallet.deductFundsInternal, args) : t.mutation(internal.wallet.holdFunds, args);
+    await expect(result).rejects.toThrow("preserve exact cents");
+    expect(await state()).toEqual(before);
+  });
+
+  test("a held balance cannot gain two cents for a one-cent reservation", async () => {
+    const { t, owner, state } = await fixture(1);
+    await t.run(ctx => ctx.db.patch(owner, { walletHeldBalance: 90071992547409.89 }));
+    const before = await state();
+    await expect(t.mutation(internal.wallet.holdFunds, { userId: owner, amount: 0.01, reference: "synthetic-cent-held" })).rejects.toThrow("preserve exact cents");
+    expect(await state()).toEqual(before);
+  });
+
+  test.each(["release-available", "release-held", "capture-held"] as const)("%s cannot lose the intended cent during result conversion", async operation => {
+    const { t, owner, state } = await fixture(operation === "release-available" ? 90071992547409.89 : 0);
+    await t.run(async ctx => {
+      await ctx.db.patch(owner, { walletHeldBalance: operation === "release-available" ? 0.01 : 90071992547409.9 });
+      await ctx.db.insert("walletTransactions", { userId: owner, type: "hold", amount: 0.01, status: "completed", reference: "synthetic-cent-original", createdAt: 1 });
+    });
+    const before = await state();
+    const args = { userId: owner, amount: 0.01, reference: "synthetic-cent-settlement", originalHoldReference: "synthetic-cent-original" };
+    await expect(operation === "capture-held" ? t.mutation(internal.wallet.captureHeldFunds, args)
+      : t.mutation(internal.wallet.releaseHeldFunds, args)).rejects.toThrow("preserve exact cents");
+    expect(await state()).toEqual(before);
+  });
+
+  test("an evidence-backed refund cannot overcredit during numeric conversion", async () => {
+    const { t, owner, state } = await fixture(90071992547409.89);
+    await t.run(ctx => ctx.db.insert("walletTransactions", { userId: owner, type: "withdrawal", amount: 0.01, status: "completed",
+      reference: "synthetic-cent-purchase", metadata: { source: "matchroom_create", currency: "PKR" }, createdAt: 1 }));
+    const before = await state();
+    await expect(t.mutation(internal.wallet.refundFunds, { userId: owner, amount: 0.01, reference: "synthetic-cent-refund",
+      metadata: { source: "matchroom_create_refund", originalReference: "synthetic-cent-purchase" } })).rejects.toThrow("preserve exact cents");
+    expect(await state()).toEqual(before);
+  });
+
+  test("representable large credit and debit remain exact and replay-safe", async () => {
+    const { t, owner, state } = await fixture(90071992547409.89);
+    const credit = { userId: owner, amount: 0.02, reference: "synthetic-representable-credit" };
+    await t.mutation(internal.wallet.addFunds, credit);
+    const credited = await state();
+    expect(credited.owner?.walletBalance).toBe(90071992547409.9);
+    expect(credited.ledger[0].amount).toBe(0.02);
+    await t.mutation(internal.wallet.addFunds, credit);
+    expect(await state()).toEqual(credited);
+    await t.mutation(internal.wallet.deductFundsInternal, { userId: owner, amount: 0.02, reference: "synthetic-representable-debit" });
+    expect((await state()).owner?.walletBalance).toBe(90071992547409.89);
+  });
+});

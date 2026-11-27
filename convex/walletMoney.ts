@@ -9,9 +9,12 @@ export function checkedMinorUnits(amount: number, allowZero = false): number {
 }
 
 export function walletSum(balance: number, delta: number): number {
-  const result = checkedMinorUnits(balance, true) + Math.round(delta * 100);
+  const deltaMinor = checkedMinorUnits(Math.abs(delta), true) * (delta < 0 ? -1 : 1);
+  const result = checkedMinorUnits(balance, true) + deltaMinor;
   if (!Number.isSafeInteger(result) || result < 0) throw new Error("Invalid resulting wallet balance.");
-  return result / 100;
+  const nextBalance = result / 100;
+  if (checkedMinorUnits(nextBalance, true) !== result) throw new Error("Resulting wallet balance cannot preserve exact cents.");
+  return nextBalance;
 }
 
 // Historical summaries must reject incompatible rows rather than silently

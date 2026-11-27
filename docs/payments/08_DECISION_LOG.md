@@ -59,6 +59,10 @@ Historical audit documents contain previous test/deploy claims; preserve them as
 
 ## Change control
 
+### DEC-042 — Preserve exact cents when wallet results become numeric balances (2026-11-27)
+
+Within DEC-014, strengthen shared walletSum: validate exact signed delta cents, retain safe/nonnegative integer checks, and reject a numeric result that converts back to different cents. Eight isolated mutation regressions/eighteen controls reproduced the defect at extreme valid balances before this fix; no actual live loss is inferred. Twelve additional caller controls cover all wallet effect classes, withdrawal reservation, real local admin-session decisions, atomic rollback and representable large-value compatibility/replay. Preserve numeric storage, existing balance/rate/entitlement/clearing policies and historical rows; an unrepresentable operation requires review rather than silently rounding money. Final focused99 pass and independent source review confirmed the change. No actual financial/provider/deployment operation.
+
 ### DEC-041 — Checked venue summary totals and consistent legacy clearing date (2026-11-27)
 
 Within DEC-014, compute summary monetary aggregates through validated nonnegative integer cents with safe accumulated range and exact numeric-cent roundtrip. Reject incompatible historical ledger values/available balances for review; never silently round or write repairs. Use the original eligibility expression for both the pending calculator and the next-clearing display, retaining its existing24-hour/resolvedAt fallback. Preserve raw room payout fallback/rates/pilot, branch filters, Karachi periods, clearing and entitlements. Fourteen baseline failures and corrected overflow-fixture detail remain test evidence; seventeen final numeric controls cover decimal drift, invalid values, overflow/representability, no writes and compatibility. This is local summary correctness, not full historical aggregate architecture, validation of every room source field, or deployed financial acceptance. No actual financial/provider/deployment operation.

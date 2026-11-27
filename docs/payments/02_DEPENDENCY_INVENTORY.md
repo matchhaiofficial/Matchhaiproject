@@ -1,5 +1,8 @@
 # Pinned dependency inventory and source evidence
 
+DEC-042 source refinement: shared walletMoney.walletSum checks signed delta precision and resulting numeric-cent roundtrip. Existing wallet credits/debits/hold/release/capture/refund/reservation and admin withdrawal decision call sites inherit the guard. Added caller regressions in walletIntegrity.test.ts, withdrawalBoundary.test.ts and withdrawalDecisionBoundary.test.ts; no endpoint/table/index or connected change.
+
+
 DEC-041 source refinement: walletMoney.sumMoney validates nonnegative historical summary inputs, accumulated safe cents and output roundtrip. zoneWallet.getSummary uses it for seven monetary aggregates, checks available balance and shares the existing legacy eligibility expression with the projected next date. New convex-test/zoneWalletMoneyBoundary.test.ts covers17 numeric/compatibility controls. Existing underlying room payout fallbacks and lifetime ledger/branch-history collections remain unchanged and open.
 
 

@@ -150,3 +150,15 @@ describe("administrative withdrawal decision integrity", () => {
     expect(await state()).toEqual(before);
   });
 });
+
+
+test.each(["reject", "approve"] as const)("admin %s refuses an inexact numeric result without changing withdrawal, notifications or audit", async decision => {
+  const { t, ownerId, withdrawalId, decide, state } = await fixture();
+  await t.run(async ctx => {
+    await ctx.db.patch(ownerId, { walletBalance: decision === "reject" ? 90071992547409.89 : 90071992547409.9 });
+    await ctx.db.patch(withdrawalId, { amount: 0.01, metadata: { source: "zone_admin_withdrawal_request", ...(decision === "reject" ? { fundsReservedAt: 1 } : {}) } });
+  });
+  const before = await state();
+  await expect(decide(decision)).rejects.toThrow("preserve exact cents");
+  expect(await state()).toEqual(before);
+});

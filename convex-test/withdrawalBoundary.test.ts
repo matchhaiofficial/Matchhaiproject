@@ -150,3 +150,11 @@ describe("withdrawal reservation authority", () => {
     expect(await state()).toEqual(before);
   });
 });
+
+
+test("withdrawal reservation cannot record one cent while leaving available cents unchanged", async () => {
+  const { actor, args, state } = await fixture({ walletBalance: 90071992547409.9 });
+  const before = await state();
+  await expect(actor.mutation(api.wallet.createZoneWithdrawalTransaction, { ...args, amount: 0.01 })).rejects.toThrow("preserve exact cents");
+  expect(await state()).toEqual(before);
+});
