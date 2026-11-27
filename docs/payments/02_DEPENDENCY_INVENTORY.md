@@ -6,6 +6,8 @@ See [plan](01_IMPLEMENTATION_PLAN.md), [security](03_SECURITY_FINDINGS.md), [ret
 
 ## 1. Traced core dependencies
 
+2026-11-27 native simulation: `payments.initiate/requestCancellation/getCapabilities` expose guarded synthetic commands from stored intent only. Server-only `MATCHHAI_PAYMENT_MOCK_SCENARIO` configures new attempts; stored scenario controls recovery. `src/features/payments/NativePaymentPanel.tsx` mounts in player wallet, reuses AppCard/AppButton/theme, confirms quotes and observes one owned status plus bounded ten-item cursor history. Default example flags remain zero/scenario empty. Internal bounded lifecycle is committed as `e143a60`. Original legacy top-up UI/routes/history remain compatible; no actual method or provider/connected action.
+
 2026-11-27 synthetic application: `payments.applyMockReceipt` composes existing `wallet.addFunds` in one parent mutation, with receipt proof and application audit. No second wallet implementation. `wallet.ts` customer metadata/history explicitly identifies mock/synthetic funds, using fixed labels and no raw payload. Additive receipt application pointer/timestamp and audit link; no historic balance/row rewrite or production transport.
 
 2026-11-27 receipt foundation: `paymentReceipts` is synthetic-only with attempt/scoped-reference/owner-application indexes. `payments.recordMockReceipt` has no production caller; `accountDeletion` checks pending receipts; all reset paths include/refuse native receipt records appropriately. Existing intent-created/user audit rows remain valid while new receipt events use explicit system actor kind. No ledger/balance changes or real provider receipt formats.

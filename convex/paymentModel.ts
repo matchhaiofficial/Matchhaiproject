@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 
 // Extend purpose structures only as each server-authoritative journey is integrated.
 export const paymentPurposeValidator = v.object({ kind: v.literal("wallet_topup") });
@@ -34,4 +34,11 @@ export function isSyntheticPaymentEnvironment(env: Record<string, string | undef
 
 export function assertSyntheticPaymentEnvironment(): void {
   if (!isSyntheticPaymentEnvironment(process.env)) throw new Error("Synthetic payment intents are unavailable in this environment.");
+}
+
+export function configuredMockScenario(env: Record<string, string | undefined>): Infer<typeof mockScenarioValidator> | null {
+  switch (env.MATCHHAI_PAYMENT_MOCK_SCENARIO) {
+    case "success": case "failure": case "pending": case "expired": return env.MATCHHAI_PAYMENT_MOCK_SCENARIO;
+    default: return null;
+  }
 }

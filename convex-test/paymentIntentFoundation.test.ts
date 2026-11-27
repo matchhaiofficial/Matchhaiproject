@@ -15,7 +15,7 @@ afterEach(() => {
 
 async function fixture(functionModules = modules) {
   for (const [key, value] of Object.entries({ MATCHHAI_ENV: "test", CONVEX_DEPLOYMENT: "dev:synthetic-payments",
-    MATCHHAI_PAYMENT_MOCK_ENABLED: "1", MATCHHAI_SYNTHETIC_PAYMENT_DATA: "1", MATCHHAI_SYNTHETIC_DATA_RESET_ENABLED: "0", SKIP_KYC_VERIFICATION: "0" })) vi.stubEnv(key, value);
+    MATCHHAI_PAYMENT_MOCK_SCENARIO: "", MATCHHAI_PAYMENT_MOCK_ENABLED: "1", MATCHHAI_SYNTHETIC_PAYMENT_DATA: "1", MATCHHAI_SYNTHETIC_DATA_RESET_ENABLED: "0", SKIP_KYC_VERIFICATION: "0" })) vi.stubEnv(key, value);
   noNetwork.mockClear();
   vi.stubGlobal("fetch", noNetwork);
   const t = convexTest(schema, functionModules);
@@ -608,7 +608,7 @@ describe("provider-independent synthetic intent foundation", () => {
     expect(first.legacy).toEqual(before.legacy);
     expect(first.events).toHaveLength(1);
     expect(await t.query(api.payments.getCapabilities, {})).toEqual({ syntheticIntentCreation: true, initiationAvailable: false,
-      unavailableReason: "payment_transport_not_implemented" });
+      unavailableReason: "payment_simulation_unavailable" });
     expect(JSON.stringify(view)).not.toContain("requestIdentity");
     expect(JSON.stringify(view)).not.toContain(args.requestKey);
   });

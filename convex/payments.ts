@@ -6,7 +6,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { requireCurrentUser } from "./authz";
 import { assertKycFullyVerified } from "./kycGate";
 import { checkedMinorUnits } from "./walletMoney";
-import { assertSyntheticPaymentEnvironment, isSyntheticPaymentEnvironment,
+import { assertSyntheticPaymentEnvironment, isSyntheticPaymentEnvironment, configuredMockScenario,
   paymentIntentViewValidator, paymentStatusViewValidator, paymentPurposeValidator, mockScenarioValidator, mockPaymentStateValidator } from "./paymentModel";
 
 // Deterministic simulator timings/budget only; these define no provider SLA.
@@ -375,10 +375,39 @@ export const beginMockAttempt = internalMutation({
 
 export const getCapabilities = query({
   args: {},
-  returns: v.object({ syntheticIntentCreation: v.boolean(), initiationAvailable: v.literal(false),
-    unavailableReason: v.literal("payment_transport_not_implemented") }),
-  handler: async () => ({ syntheticIntentCreation: isSyntheticPaymentEnvironment(process.env),
-    initiationAvailable: false as const, unavailableReason: "payment_transport_not_implemented" as const }),
+  returns: v.object({ syntheticIntentCreation: v.boolean(), initiationAvailable: v.boolean(),
+    unavailableReason: v.union(v.null(), v.literal("payment_simulation_unavailable")) }),
+  handler: async () => {
+    const enabled = isSyntheticPaymentEnvironment(process.env);
+    const available = enabled && configuredMockScenario(process.env) !== null;
+    return { syntheticIntentCreation: enabled, initiationAvailable: available,
+      unavailableReason: available ? null : "payment_simulation_unavailable" as const };
+  },
+});
+
+// The customer cannot select a provider, scenario, amount or paid outcome here.
+// Existing attempts recover their immutable server-selected scenario even after
+// configuration changes; a new attempt requires explicit simulator configuration.
+export const initiate = mutation({
+  args: { intentId: v.id("paymentIntents") },
+  returns: v.object({ attemptId: v.id("paymentTransactions"), status: mockPaymentStateValidator }),
+  handler: async (ctx, args): Promise<MockStartResult> => {
+    const actor = await requireCurrentUser(ctx);
+    assertSyntheticPaymentEnvironment();
+    const intent = await ctx.db.get(args.intentId);
+    if (!intent || intent.userId !== actor.user._id) throw new Error("Payment intent not found.");
+    const attempts = await ctx.db.query("paymentTransactions").withIndex("by_paymentIntentId", (q) => q.eq("paymentIntentId", intent._id)).take(2);
+    if (attempts.length > 1) throw new Error("Payment attempt identity requires review.");
+    const scenario = attempts[0]?.mockScenario ?? configuredMockScenario(process.env);
+    if (!scenario) throw new Error("Payment simulation is unavailable.");
+    return await ctx.runMutation(internal.payments.startMockSimulation, { intentId: intent._id, requestKey: `native:${intent._id}`, scenario });
+  },
+});
+
+export const requestCancellation = mutation({
+  args: { intentId: v.id("paymentIntents") },
+  returns: v.union(v.null(), v.object({ attemptId: v.id("paymentTransactions"), status: mockPaymentStateValidator })),
+  handler: async (ctx, args): Promise<MockStartResult | null> => await ctx.runMutation(internal.payments.cancelMockSimulation, args),
 });
 
 export const createIntent = mutation({

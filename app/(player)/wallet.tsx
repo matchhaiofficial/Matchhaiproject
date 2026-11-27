@@ -36,6 +36,8 @@ import {
     StatusPill,
 } from "../../src/components/AppPrimitives";
 import Screen from "../../src/components/Screen";
+import NativePaymentPanel from "../../src/features/payments/NativePaymentPanel";
+import AppErrorBoundary from "../../src/components/AppErrorBoundary";
 import SegmentedTabs from "../../src/components/SegmentedTabs";
 import { useAuth } from "../../src/context/AuthContext";
 import { usePerfLoadingDeps } from "../../src/hooks/usePerfLoadingDeps";
@@ -1084,6 +1086,13 @@ export default function WalletScreen() {
                   {WALLET_BALANCE_HELPER_TEXT}
                 </Text>
               </AppCard>
+
+              {userId && <AppErrorBoundary key={`payments:${userId}`} fallback={(reset) => (
+                <AppCard>
+                  <Text style={styles.addFundsSubtext}>Payment simulation status is unavailable. Retry to review it; no payment success has been assumed.</Text>
+                  <AppButton accessibilityRole="button" variant="secondary" onPress={reset}>Retry payment status</AppButton>
+                </AppCard>
+              )}><NativePaymentPanel /></AppErrorBoundary>}
 
               <AppCard style={styles.addFundsCard}>
                 <Text style={styles.addFundsTitle}>Add Funds</Text>

@@ -14,7 +14,7 @@ async function fixture(scenario: "success" | "failure" | "pending" | "expired" =
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-11-27T10:00:00Z"));
   for (const [key, value] of Object.entries({ MATCHHAI_ENV: "test", CONVEX_DEPLOYMENT: "dev:synthetic-payments",
-    MATCHHAI_PAYMENT_MOCK_ENABLED: "1", MATCHHAI_SYNTHETIC_PAYMENT_DATA: "1", MATCHHAI_SYNTHETIC_DATA_RESET_ENABLED: "0", SKIP_KYC_VERIFICATION: "0" })) vi.stubEnv(key, value);
+    MATCHHAI_PAYMENT_MOCK_SCENARIO: "", MATCHHAI_PAYMENT_MOCK_ENABLED: "1", MATCHHAI_SYNTHETIC_PAYMENT_DATA: "1", MATCHHAI_SYNTHETIC_DATA_RESET_ENABLED: "0", SKIP_KYC_VERIFICATION: "0" })) vi.stubEnv(key, value);
   noNetwork.mockClear();
   vi.stubGlobal("fetch", noNetwork);
   const t = convexTest(schema, modules);
@@ -39,6 +39,95 @@ async function fixture(scenario: "success" | "failure" | "pending" | "expired" =
 }
 
 describe("bounded synthetic lifecycle", () => {
+  test.each(["success", "failure", "pending", "expired"] as const)("public initiation uses server scenario %s and no client financial facts", async (scenario) => {
+    const f = await fixture();
+    vi.stubEnv("MATCHHAI_PAYMENT_MOCK_SCENARIO", scenario);
+    expect(await f.t.query(api.payments.getCapabilities, {})).toMatchObject({ initiationAvailable: true, unavailableReason: null });
+    const results = await Promise.all(Array.from({ length: 8 }, () => f.actor.mutation(api.payments.initiate, { intentId: f.intent.intentId })));
+    expect(new Set(results.map((r) => r.attemptId)).size).toBe(1);
+    expect((await f.state()).attempts[0]).toMatchObject({ mockScenario: scenario, amountMinor: 1001, attemptRequestKey: `native:${f.intent.intentId}` });
+    await f.tick(10001);
+    const s = await f.state();
+    expect(s.attempts[0].status).toBe(scenario === "success" ? "paid" : scenario === "failure" ? "failed" : "expired");
+    expect(s.ledger).toHaveLength(scenario === "success" ? 1 : 0);
+  });
+
+  test.each(["", "unknown"])("unconfigured scenario %s cannot start or advertise initiation", async (value) => {
+    const f = await fixture();
+    vi.stubEnv("MATCHHAI_PAYMENT_MOCK_SCENARIO", value);
+    expect(await f.t.query(api.payments.getCapabilities, {})).toMatchObject({ initiationAvailable: false });
+    const before = await f.state();
+    await expect(f.actor.mutation(api.payments.initiate, { intentId: f.intent.intentId })).rejects.toThrow("unavailable");
+    expect(await f.state()).toEqual(before);
+  });
+
+  test.each([
+    ["MATCHHAI_ENV", "production"], ["MATCHHAI_ENV", "staging"], ["CONVEX_DEPLOYMENT", "prod:synthetic-payments"],
+    ["MATCHHAI_PAYMENT_MOCK_ENABLED", "0"], ["MATCHHAI_SYNTHETIC_PAYMENT_DATA", "0"], ["MATCHHAI_SYNTHETIC_DATA_RESET_ENABLED", "1"],
+  ])("public %s=%s refuses initiation and cancellation", async (key, value) => {
+    const f = await fixture();
+    vi.stubEnv("MATCHHAI_PAYMENT_MOCK_SCENARIO", "success");
+    vi.stubEnv(key, value);
+    const before = await f.state();
+    expect(await f.t.query(api.payments.getCapabilities, {})).toMatchObject({ initiationAvailable: false, syntheticIntentCreation: false });
+    await expect(f.actor.mutation(api.payments.initiate, { intentId: f.intent.intentId })).rejects.toThrow();
+    await expect(f.actor.mutation(api.payments.requestCancellation, { intentId: f.intent.intentId })).rejects.toThrow();
+    expect(await f.state()).toEqual(before);
+  });
+
+  test("public recovery retains stored scenario after config changes or disappears", async () => {
+    const f = await fixture();
+    vi.stubEnv("MATCHHAI_PAYMENT_MOCK_SCENARIO", "success");
+    await f.actor.mutation(api.payments.initiate, { intentId: f.intent.intentId });
+    vi.stubEnv("MATCHHAI_PAYMENT_MOCK_ENABLED", "0");
+    await f.tick(501);
+    vi.stubEnv("MATCHHAI_PAYMENT_MOCK_ENABLED", "1");
+    vi.stubEnv("MATCHHAI_PAYMENT_MOCK_SCENARIO", "failure");
+    await f.actor.mutation(api.payments.initiate, { intentId: f.intent.intentId });
+    vi.stubEnv("MATCHHAI_PAYMENT_MOCK_SCENARIO", "");
+    await f.actor.mutation(api.payments.initiate, { intentId: f.intent.intentId });
+    expect((await f.state()).attempts[0]).toMatchObject({ mockScenario: "success", mockRecoveryCount: 1 });
+    await f.tick(501);
+    expect((await f.state()).user?.walletBalance).toBe(22.35);
+  });
+
+  test("public cancellation preserves its owner and synthetic environment gates", async () => {
+    const f = await fixture();
+    vi.stubEnv("MATCHHAI_PAYMENT_MOCK_SCENARIO", "success");
+    await f.actor.mutation(api.payments.initiate, { intentId: f.intent.intentId });
+    const before = await f.state();
+    await expect(f.t.mutation(api.payments.requestCancellation, { intentId: f.intent.intentId })).rejects.toThrow();
+    vi.stubEnv("MATCHHAI_SYNTHETIC_DATA_RESET_ENABLED", "1");
+    await expect(f.actor.mutation(api.payments.requestCancellation, { intentId: f.intent.intentId })).rejects.toThrow();
+    expect(await f.state()).toEqual(before);
+    vi.stubEnv("MATCHHAI_SYNTHETIC_DATA_RESET_ENABLED", "0");
+    expect(await f.actor.mutation(api.payments.requestCancellation, { intentId: f.intent.intentId })).toMatchObject({ status: "cancelled" });
+  });
+
+  test.each(["scenario", "amount", "provider", "paid"])("public input cannot add %s", async (field) => {
+    const f = await fixture();
+    vi.stubEnv("MATCHHAI_PAYMENT_MOCK_SCENARIO", "failure");
+    const before = await f.state();
+    await expect(f.actor.mutation(api.payments.initiate, { intentId: f.intent.intentId, [field]: "success" } as never)).rejects.toThrow();
+    expect(await f.state()).toEqual(before);
+  });
+
+  test.each(["anonymous", "foreign"] as const)("public %s actor cannot initiate or cancel an owned quote", async (kind) => {
+    const f = await fixture();
+    vi.stubEnv("MATCHHAI_PAYMENT_MOCK_SCENARIO", "success");
+    if (kind === "foreign") await f.t.run(async (ctx) => {
+      const owner = await ctx.db.get(f.userId);
+      if (!owner) throw new Error("Missing fixture owner");
+      const { _id, _creationTime, ...fields } = owner;
+      await ctx.db.insert("users", { ...fields, authId: "foreign", email: "foreign@example.test", username: "foreign", usernameLower: "foreign" });
+    });
+    const actor = kind === "anonymous" ? f.t : f.t.withIdentity({ subject: "foreign" });
+    const before = await f.state();
+    await expect(actor.mutation(api.payments.initiate, { intentId: f.intent.intentId })).rejects.toThrow();
+    await expect(actor.mutation(api.payments.requestCancellation, { intentId: f.intent.intentId })).rejects.toThrow();
+    expect(await f.state()).toEqual(before);
+  });
+
   test.each(["start", "cancel"] as const)("%s refuses a foreign scheduled job pointer without affecting either job", async (operation) => {
     const f = await fixture();
     const first = await f.start();

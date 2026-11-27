@@ -8,6 +8,12 @@ Original planning snapshot: November 26, 2026, documentation-only commit `db036d
 
 ### Execution checkpoint — 2026-11-27 (Asia/Karachi)
 
+Native simulation final verification: TypeScript, full serial Convex26/506 and full Jest83 suites/451 passes/43 existing TODOs all pass. Sixteen native UI cases cover exact cents, lost-response retry, server-only initiation, receipt-vs-application, cancel, explicit terminal states, disabled history, distinct selection loading and bounded pagination. Actual-source review found no concrete authority/privacy/false-success defect; parent ran all checks. No existing TODO removed or timeout changed. Real method/device/build/deployment/usage and retirement gates remain open; no provider/connected action or push.
+
+Native backend final check: TypeScript and full serial Convex26/506 pass, including39 lifecycle/public-command cases and131 quote/receipt/application/status cases. Expanded native UI16 passed; final full Jest compatibility run is in progress. Defaults remain disabled, existing legacy behavior retained, no actual provider/connected/native-build action.
+
+Native simulation slice in progress (DEC-035): previous bounded internal lifecycle committed locally as `e143a60` (TypeScript, Convex26/486, Jest82/435/43TODO passed). New public initiate/cancel accept only owned intent ID and reuse internal guards; no caller scenario/provider/amount/success. New initiation requires explicitly configured server synthetic scenario plus all existing synthetic environment/data/reset gates. Existing attempts retain their stored scenario after config changes; recovery is not tied to new-scenario availability. Example flags remain zero and scenario empty; no actual configuration changed. Native shared panel mounts in player wallet with existing components/fonts, quote confirmation, exact-cent input, stable lost-response identity, owned reactive status, cancellation/recovery and ten-item cursor history. Test funds labeled throughout; mutation responses cannot become optimistic success. Local boundary isolates query errors and resets state on owner changes. Original legacy UI/history retained until retirement gates. First162 focused backend and expanded16 UI cases pass; TypeScript passes. Independent actual-source reviewer found no concrete authority/privacy/false-success defect; added distinct-selection loading control from review. Full broader checks in progress. RNTL skill targets13/14, installed12.9 API was inspected and retained without upgrades; tests use its supported screen/userEvent/matchers. No native build/device/provider/connected action or push.
+
 Lifecycle final verification: TypeScript, serial full Convex26 files/486 passes and full Jest82 suites/435 passes/43 existing TODOs all pass after the scheduler identity fix. Independent actual-source reviewer confirmed the fix without running tests. Two original pointer regressions and resumed cold timeouts are retained below; no TODO removed or timeout changed. Public initiation remains unavailable. No real provider, native build, connected operation, reset or push.
 
 Bounded lifecycle checkpoint (DEC-034): previous owned-status slice committed locally as `1ae474c`. Added internal synthetic start/recovery/cancel and scheduled complete/expire/application stages. Nineteen focused cases pass, including concurrent start coalescing, exact credit, failure/expiry, one pending expiry, cancellation, conflicting requests/ownership, disabled recovery/deadline, stale worker, two-recovery cap, failed application retaining receipt and recovery after deadline, and KYC controls. Actual source reviewer identified a mislinked job-pointer gap; two regressions failed /17 controls before exact scheduled function/argument identity checks fixed it. Reviewer confirmed the final source fix, ran no tests. Initial resumed foundation run had two cold timeouts /175 passes; serial rerun passed144 (131 foundation/13 initial lifecycle) without timeout changes. Final TypeScript passes; full checks in progress. New lifecycle tests are feature evidence, not pre-existing vulnerability reproduction except the two explicit pointer regressions. Public initiation remains unavailable; no native flow, actual provider/connected operation or push.
@@ -170,9 +176,9 @@ Every record below carries the requested fields. Exact source paths/functions an
 | PAY-004 | M02 | Incremental additive schema and compatibility | IN_PROGRESS |
 | PAY-005 | M01 | Financial hardening and processing extraction | IN_PROGRESS |
 | PAY-006 | M02 | Secure configuration and isolated migration QA | IN_PROGRESS |
-| PAY-007 | M03 | Native shared interface and mock integration | NOT_STARTED |
+| PAY-007 | M03 | Native shared interface and mock integration | IN_PROGRESS |
 | PAY-008 | M02 | Verification, callback intake and atomic application | NOT_STARTED |
-| PAY-009 | M03 | Wallet top-up vertical slice first | NOT_STARTED |
+| PAY-009 | M03 | Wallet top-up vertical slice first | IN_PROGRESS |
 | PAY-010 | M05 | Matchroom seat and host-create payments | NOT_STARTED |
 | PAY-011 | M05 | Team-side and authorized walk-in journeys | NOT_STARTED |
 | PAY-012 | M04 | Raast RTP and QR umbrella | BLOCKED |
@@ -250,9 +256,9 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Security considerations: No undocumented provider transport.
 - Rollback strategy: B as defined above and in rollout runbook.
 - Current status: `IN_PROGRESS`.
-- Blockers: Connected child work conditional; core independent. Public/native mock integration, complete merged history/usage and actual method acceptance remain pending; internal bounded lifecycle, receipt/application and retention slices are locally verified.
-- Completion evidence: Synthetic quote/attempt/receipt/application/owned status/retention and internal bounded lifecycle:131 foundation plus19 lifecycle cases; TypeScript/full Convex26/486 pass. Full Jest82/435/43TODO passes; current checkpoint above. Real method and connected acceptance remain pending.
-- Associated commit SHA: Local history through `1ae474c`; exact slice evidence above.
+- Blockers: Connected child work conditional; core independent. Public/native mock integration is locally implemented with final checks in progress; complete merged history/usage, deployed/device and actual method acceptance remain pending.
+- Completion evidence: Synthetic quote/attempt/receipt/application/owned status/retention and internal bounded lifecycle:131 foundation plus39 lifecycle/public-command cases; TypeScript/full Convex26/506 pass. Full Jest83/451/43TODO passes; current checkpoint above. Real method and connected acceptance remain pending.
+- Associated commit SHA: Local history through `e143a60`; exact slice evidence above.
 
 ### M03 — Native payment interfaces and mock integration
 
@@ -268,10 +274,10 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Required tests: UI-*; FIN-001–002; NATIVE recovery cases; exact scenarios in test inventory.
 - Security considerations: No cards, hosted fallback or client paid authority.
 - Rollback strategy: A/B as defined above and in rollout runbook.
-- Current status: `NOT_STARTED`.
+- Current status: `IN_PROGRESS`.
 - Blockers: Build/device execution separately scoped.
-- Completion evidence: None for implementation; planning/source inspection only. No application tests executed.
-- Associated commit SHA: — (no implementation commit).
+- Completion evidence: Native shared simulation panel/public commands implemented locally;16 UI cases and focused backend162 pass, TypeScript passes. Full TypeScript, Convex26/506 and Jest83/451/43TODO pass. Actual device/build and real provider acceptance pending.
+- Associated commit SHA: Internal lifecycle `e143a60`; current public/native slice uncommitted until final checks.
 
 ### M04 — Verified PayFast direct API implementation
 
@@ -531,10 +537,10 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Required tests: UI-*; NATIVE-*; FIN-001–002; cases/evidence in `07_TEST_INVENTORY.md`.
 - Security considerations: No client success authority, secret persistence or mock activation.
 - Rollback strategy: A/B as defined above; retain records and no duplicate financial recovery.
-- Current status: `NOT_STARTED`.
+- Current status: `IN_PROGRESS`.
 - Blockers: Native build/device execution separately scoped; mock/component work independent.
-- Completion evidence: None for implementation. Existing planning/source evidence is in this package; no runtime pass claimed.
-- Associated commit SHA: — (no implementation commit).
+- Completion evidence: Native shared simulation panel/public commands implemented locally;16 UI cases and focused backend162 pass, TypeScript passes. Full TypeScript, Convex26/506 and Jest83/451/43TODO pass; actual device/build and sandbox evidence remain pending.
+- Associated commit SHA: Internal lifecycle `e143a60`; current public/native slice uncommitted until final checks.
 
 ### PAY-008 — Verification, callback intake and atomic application
 
@@ -573,10 +579,10 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Required tests: FIN-001–002,006; LIFE-*; UI-001,007,011; UAT-*; cases/evidence in `07_TEST_INVENTORY.md`.
 - Security considerations: No unverified success or production mock.
 - Rollback strategy: B/C as defined above; retain records and no duplicate financial recovery.
-- Current status: `NOT_STARTED`.
+- Current status: `IN_PROGRESS`.
 - Blockers: Actual sandbox slice awaits contracts, entitlement and test authorization.
-- Completion evidence: None for implementation. Existing planning/source evidence is in this package; no runtime pass claimed.
-- Associated commit SHA: — (no implementation commit).
+- Completion evidence: Native shared simulation panel/public commands implemented locally;16 UI cases and focused backend162 pass, TypeScript passes. Full TypeScript, Convex26/506 and Jest83/451/43TODO pass; actual device/build and sandbox evidence remain pending.
+- Associated commit SHA: Internal lifecycle `e143a60`; current public/native slice uncommitted until final checks.
 
 ### PAY-010 — Matchroom seat and host-create payments
 
