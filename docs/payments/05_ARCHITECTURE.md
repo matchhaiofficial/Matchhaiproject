@@ -1,5 +1,9 @@
 # Payment architecture and financial invariants
 
+## Phase 03 provider boundary note (2026-11-27)
+
+The supplied PayFast Merchant Integration Guide v2.3 documents hosted web checkout and its hosted notification shape. It does not establish an approved native direct method adapter, nor complete financial receipt binding. Keep the provider-neutral intent/attempt/receipt/application core and the synthetic M03 flow unchanged. A future PayFast adapter must use separate method contracts and account entitlements; it must not reuse the hosted hash as proof of amount/currency/provider-transaction identity or import PayFast behavior into the direct Easypaisa legacy callback.
+
 ## Phase 02 source status (2026-11-27)
 
 The current bounded M02 implementation is a synthetic wallet-top-up slice. `convex/paymentModel.ts` defines runtime purpose, quote, status, synthetic-state and environment validators; `convex/payments.ts` owns quote creation, synthetic attempt reservation/lifecycle, receipt recording, atomic wallet application, owner-scoped status/history and capability projection. Synthetic proof is explicitly distinguished from provider verification. `convex/schema.ts` adds only intent/receipt/event records and optional attempt links while retaining the legacy Easypaisa provider and historical optional fields. These records do not claim a generic PayFast adapter, real verification, reconciliation, refund or settlement behavior.

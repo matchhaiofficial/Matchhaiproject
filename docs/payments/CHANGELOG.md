@@ -279,4 +279,11 @@ Source review with actual filesystem/tool access identified two further isolatio
 
 Append dated changes with responsible task/milestone, actual implementation SHA, executed evidence and pending tests. Preserve earlier factual source references. Do not write anticipated provider/test/deployment outcomes as completed history.
 
+## 2026-11-27 — Phase 03 provider documentation reconciliation and closeout
+
+- Reviewed all seven files in the founder-provided `docs/payfast-documentation/` folder and reconciled them against PF-01–08. The v2.3 guide documents hosted checkout/GET notification, not a complete native direct method. Account-specific onboarding correspondence confirms sandbox credentials were issued (values omitted) and commercial method scope, but not direct API entitlement.
+- The two terms PDF files each contain only one physical page although their text labels page 1 of 11; full agreements remain unavailable. Embedded/image-only material was not independently OCRed. These limitations are recorded in `PROVIDER_DOCUMENTATION_REVIEW.md`.
+- No evidence resolves the distinct legacy Easypaisa callback blocker; no independent source gap was identified in M02 or M03. No application source changed and no tests were run. All milestone/task/test statuses and the 212 acceptance requirements remain unchanged.
+- PayFast native RTP/QR, bank account, Easypaisa/JazzCash, inquiry, callbacks, refunds/reversals, reconciliation and settlement remain method-specific M04 evidence gates. No provider action, native build, deployment or push occurred.
+
 DEC-043 venue history and cent display is now committed at 727ccb0. It adds a bounded owner-indexed venue transaction page, retains pagination split/continue metadata through branch filtering, validates safe row projections, and switches the venue wallet to explicit continuation and cent-preserving display. Recovery checks passed: TypeScript, Convex 14/14, UI 3/3. These are focused slice checks only. Legacy numeric paging, lifetime collections, deployed usage/billing, device and provider acceptance remain open. No provider, connected, build, index-push, reset, deployment or push operation occurred.

@@ -588,3 +588,7 @@ Apply this matrix to every existing Test ID row; the row's scenario is the expec
 | UAT | Provider merchant/method acceptance; M04/M07 | Verified contract, entitlement, isolated sandbox, approved test credentials and separate founder authorization | All cases remain BLOCKED until provider evidence and Test Order ID procedure are established. |
 
 The recovery executed only TypeScript and the DEC-043 focused suites (Convex 14/14, UI 3/3). Those runs do not close manual, provider, native-device, deployed-usage or specialist acceptance rows.
+
+### Phase 03 documentation-only review (2026-11-27)
+
+Reviewed current M01/M02/M03 implementation evidence and all seven files in `docs/payfast-documentation/`. No application source changed, so no tests or typecheck were run in this documentation-only phase. Existing historical results remain attached to their original checkpoints. No test row was marked passed or otherwise changed; all 212 original acceptance requirements remain preserved. M03's synthetic wallet panel has prior local UI/backend test evidence, but manual cold-reopen, native-device, accessibility, full application regression and all provider UAT remain outstanding. The provider documentation review records exactly which supplied pages were extractable and the limitations of the incomplete terms PDFs.

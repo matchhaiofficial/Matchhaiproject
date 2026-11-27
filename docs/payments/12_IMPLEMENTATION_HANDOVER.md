@@ -1,5 +1,11 @@
 # Standalone implementation handover
 
+## Phase 03 handover (2026-11-27)
+
+Phase 03 verified local HEAD `793dd23936399b44c7d3c4822a7d81ed449ef388`, remote `db036d6be3769a0367901f7ce28b7a13df24d908`, and 44 commits ahead. The founder-provided PayFast folder contains seven files; all were text-extracted. Two terms PDFs are incomplete (one physical page each although labeled page 1 of 11), and image-only areas were not separately OCRed. The 2024 technical guide establishes hosted checkout only; sanitized account correspondence confirms sandbox issuance and commercial intent, not direct native method authorization. No M01/M02/M03 application source gap was found and no tests were run because no source changed. M01/M02/M03 remain IN_PROGRESS; M04 remains blocked for method-specific native transport. See `PROVIDER_DOCUMENTATION_REVIEW.md` and `PHASE_03_COMPLETION_REPORT.md`.
+
+Next: obtain complete legal terms and exact method-specific native API/merchant entitlement evidence, including inquiry, callback authenticity, receipt binding, refund/reversal and settlement contracts. Do not transplant hosted PayFast hash semantics to the direct Easypaisa IPN. Preserve the 212-case acceptance inventory and all existing source/testing evidence. Actual sandbox transaction, provider-connected change, native build, deployment and push remain outside this phase.
+
 ## Phase 02 closeout (2026-11-27)
 
 Phase 02 was limited to M02. The current branch/HEAD and 42-commit lead over remote were verified. Existing synthetic payment infrastructure was inspected and preserved; no independent source gap justified a source edit. PAY-008 is IN_PROGRESS because mock receipt recording and atomic application exist; provider ingress and verification remain blocked. All mapped PAY tasks and M02 remain IN_PROGRESS, and M02 verified acceptance remains NOT VERIFIED. M01 remains IN_PROGRESS with PAY-005/PAY-018 preserved; do not alter the legacy Easypaisa URL lookup ordering or acknowledgment/retry behavior without the missing official reference and compatibility evidence.

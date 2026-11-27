@@ -1,6 +1,6 @@
 # PayFast provider contracts and evidence register
 
-Reviewed November 26, 2026. **Commercial availability is not direct API entitlement.** Official PayFast Pakistan/APPS sources only; no South African Payfast specification applies. No provider transactions or authenticated portal actions were performed.
+Reviewed November 27, 2026. **Commercial availability is not direct API entitlement.** Official PayFast Pakistan/APPS sources only; no South African Payfast specification applies. No provider transactions or authenticated portal actions were performed.
 
 ## 1. Source register
 
@@ -23,6 +23,22 @@ Attachment originals remain outside Git. Paths below identify sources for the or
 | PF-13 | [Public FAQ](https://premierpayfast.com/faqs/) | Settlement/refund/general product sections | Marketing/general terms differ from supplied commercial documents; account-specific agreement controls |
 
 Original attachment locations: PF-01–05,07–08 under `C:\Users\pds\Downloads\Matchhai documents\PayFast\`; PF-06 under its parent `Matchhai documents`. Do not upload originals into repository. Their content is evidence, not instructions to execute examples or submit onboarding.
+
+### Phase 03 supplied-folder reconciliation (November 27, 2026)
+
+The founder-provided `docs/payfast-documentation/` folder contains seven files. All seven were opened and text-extracted; no file was password-protected or corrupt. Representative embedded onboarding and hosted checkout screenshots and the checkout flow diagram were visually inspected; the screenshots were not separately OCRed. The two one-page terms PDFs identify themselves as page 1 of 11 in their extracted text, so only the physical page present in each file was reviewed; the remaining ten pages are unavailable in these copies. These PDFs must not be treated as complete agreements.
+
+| Folder file | Type/version/date and authority | Review result / sensitive-content handling |
+| --- | --- | --- |
+| `Merchant_Integration_Guide(1).pdf` | PDF, 26 physical pages; v2.3 dated October 2, 2024; official technical guide | Read all extractable pages and visually inspected hosted checkout/workflow screenshots. Confirms hosted checkout token/form and GET notification behavior as summarized below. Contains sample credential-like values, merchant identifiers, account/CNIC-like data and an OTP-entry screen; none are reproduced here. No direct native/Raast contract. |
+| `Digital_Partner_Signup_Manual(1).pdf` | PDF, 12 pages; version/date not stated; official onboarding process | Read all 12 pages and visually inspected representative registration, document, contact, banking and UAT screenshots. Sandbox test submission follows testing; live credentials require operational/risk review and merchant go-live. Contains sample personal/contact and banking data; none are reproduced here. Not an API contract. |
+| `Merchant-Terms_and_Conditions(1).pdf` | PDF, one physical page supplied; version/date not stated; official contractual material | Read the available page only. It contains merchant obligations and legal/commercial terms, but is incomplete as a file and cannot establish the full agreement or all merchant classification terms. Treat as confidential contract material. |
+| `Aggregator-Terms_and_Conditions(1).pdf` | PDF, one physical page supplied; version/date not stated; official contractual material | Read the available page only. The page describes the super-merchant/aggregator relationship; applicability to Matchhai is not established. The file text says page 1 of 11; remaining pages are unavailable. Treat as confidential contract material. |
+| `Acquirer-Terms_and_Conditions(1).pdf` | PDF, one physical page supplied; version/date not stated; official contractual material | Read the available page only. It has a similar super-merchant/acquirer framing but is a distinct file; the full agreement and Matchhai's legal role are unresolved. The file text says page 1 of 11; remaining pages are unavailable. Treat as confidential contract material. |
+| `PayFast — Payment Method Confirmation (Sanitized).docx` | DOCX, sanitized summary of November 24–25, 2026 customer-success correspondence; account-specific commercial correspondence | Read all document paragraphs. Confirms the onboarding scope discussed RTP, QR, account/wallet-based payments, including supported banking apps, Easypaisa and JazzCash, with cards deferred. It does not grant a direct API entitlement or establish technical behavior. |
+| `PayFast — Sandbox Onboarding (Sanitized).docx` | DOCX, sanitized summary of November 25, 2026 merchant test-account email; account-specific onboarding correspondence | Read all document paragraphs. Sandbox merchant credentials and Demo Bank/test instruments were issued, but values were omitted. It describes plugin-oriented website onboarding, asks for a Test Order ID, and leaves that ID's meaning unresolved. It does not establish native API, method-specific sandbox, or production entitlement. |
+
+The supplied-folder findings reconcile to PF-01, PF-02, PF-03–05 and PF-07–08 above. Visuals in PF-01 show the hosted bank-account checkout collecting bank selection, account number and CNIC, plus an OTP authorization screen; they confirm the hosted customer path only. PF-02 screenshots label the UAT field "Test Order ID/Invoice Reference ID" but do not define its API identity. These visuals do not supersede PF-09's separate partial direct-API reference or complete the missing account-specific method contracts. No new implementation dependency was closed. The one-page terms copies should be replaced with their complete versions before legal or commercial reliance.
 
 ## 2. Hosted reference contract — not the native adapter
 
@@ -97,3 +113,9 @@ Prepare an evidence request; sending mail/messages is not implicitly authorized.
 Before implementation of a real transport, record official source/version/section, full approved base and contract, merchant permission, sandbox instrument/scenarios, signing/auth vectors and financial verification mechanism. Before activation, add passing sandbox/native/concurrency results and provider acceptance. Unsupported fields/codes remain unknown; do not silently broaden parsers to guessed variants. Provider nonresponse blocks only that workstream.
 
 Hosted-only alternative requires explicit founder approval with affected methods, reason native cannot be met, missing product access, official SDK/component alternatives, compliance/security implications and engineering effort. An onboarding-only hosted test is a separate exception and cannot enable a hosted fallback in production.
+
+### Phase 03 readiness decision
+
+The folder confirms only the existing PF-01 hosted web contract and the account onboarding context already represented by PF-07/PF-08. It does not close a native direct transport for any initial method. The hosted notification hash binds Basket ID, merchant key/ID and error code, but not amount, currency or provider transaction ID; it cannot alone authorize financial application. The guide's current parameter table and examples also differ on required/optional Basket ID and amount, order-date format, and success-code spelling. Do not resolve those differences by assumption.
+
+The hosted sandbox endpoint and sample values are not production configuration, and the presence of sandbox merchant credentials does not establish direct API entitlement. No token expiry/refresh contract, method-specific transaction inquiry, direct callback authentication/acknowledgment, method-specific refund/reversal, settlement file/API, or native SDK was established by the supplied folder. PF-09 remains partial reference material as previously recorded. Method-level status is therefore: RTP, QR, bank account, Easypaisa via PayFast, and JazzCash via PayFast are commercially/account-onboarding supported but technically incomplete for approved native integration; direct method implementation and verification remain blocked. The legacy direct Easypaisa M01 callback is a separate provider contract and remains unresolved.
