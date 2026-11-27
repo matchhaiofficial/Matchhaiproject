@@ -120,7 +120,7 @@ Historical results remain dated and tied to their checkpoint. The latest committ
 
 ## 9. Outstanding verification and manual handover
 
-The full inventory remains in `07_TEST_INVENTORY.md` (129 currently enumerated scenario rows; original planning inventory was 212 acceptance cases). The founder still needs to coordinate manual application acceptance across player/venue/admin paths and account/role/continuation/retry behavior. Required prerequisites include approved local/synthetic fixtures and, only where authorized, test environment/device access. Expected outcomes are the existing acceptance criteria in the inventory; release impact is blocking for payment integrity, security, provider, and retirement gates. The three DEC-043 UI checks and 14 backend checks are automated evidence, not manual acceptance.
+The full inventory remains in `07_TEST_INVENTORY.md` (162 scenario records currently; original planning inventory was 212 acceptance cases). Current inventory row states are 13 VERIFIED, 14 BLOCKED, and 135 NOT_STARTED; these are test-record states, not task counts. Historical test records may have later evidence in dated checkpoints, so that evidence remains distinct until each row is reconciled. No scenario was dropped. The founder still needs to coordinate manual application acceptance across player/venue/admin paths and account/role/continuation/retry behavior. Required prerequisites include approved local/synthetic fixtures and, only where authorized, test environment/device access. Expected outcomes are the existing acceptance criteria in the inventory; release impact is blocking for payment integrity, security, provider, and retirement gates. The three DEC-043 UI checks and 14 backend checks are automated evidence, not manual acceptance.
 
 ## 10. External provider dependencies
 
@@ -169,3 +169,44 @@ Effort is uncertain because provider access and founder manual acceptance are no
 ### Exact starting prompt for the next phase conversation
 
 > Continue in `D:\matchhai_payfast` on `feature/payfast-gateway-migration`. Read `AGENTS.md`, `convex/_generated/ai/guidelines.md`, `docs/payments/CURRENT_STATE.md`, `PHASE_00_RECOVERY_REPORT.md`, and the current security findings/tracker/test inventory. Phase 00 ended at the local HEAD recorded in the recovery report; preserve it and all working-tree changes. Execute only the next bounded phase: finish remaining M01 financial/security source hardening (PAY-005/PAY-018), starting with the documented optional IPN URL pre-claim amplification and independent current-source review of open findings. Reproduce relevant defects with focused local tests, fix surgically, and record test outcomes. Do not start PayFast transport or M04 without verified account-specific contracts and separate sandbox authorization. Do not perform provider transactions, connected configuration/deployment, native builds, production actions, destructive operations or push. Keep code completion separate from verified acceptance and update canonical payment docs.
+
+### Test inventory handover context
+
+The canonical inventory records Test ID, scenario, status, blocker/retest condition, completion evidence, and commit SHA. Apply this phase/prerequisite context to each listed ID by its prefix: AUTH/SEC/FIN are primarily M01?M02 (plus M04/M08 controls); VER/CB/LIFE are M02/M04/M07; BOOK/CHAL/WALK are M05; REF/WD/SET are M05?M07; MIG is M02/M08; PERF is continuous and consolidated in M07; UI/NATIVE are M03?M07; REG is M00/M07; UAT is M04/M07. Each scenario text is its expected behavior/acceptance target, with the existing inventory blocker and evidence columns recording the current case-specific result. Ordinary regression uses local synthetic fixtures. Native tests require approved internal builds/devices, not Expo Go. UAT requires verified contracts, merchant entitlement, isolated sandbox and separate authorization. Specialist security/privacy assessments require an appropriately authorized independent reviewer; none ran in Phase 00. Provider UAT, native device/build, deployed usage and specialist cases remain release blockers where the inventory says so.
+
+### Remaining effort by PAY task
+
+These are rough engineering person-days after prerequisites are available. They exclude provider wait time, founder/manual execution, specialist-review scheduling and production work. Cross-cutting tasks overlap, so the ranges are not additive. Confidence is low because provider contracts, deployed-state evidence and acceptance scope are incomplete.
+
+| Task | Estimate | Assumptions / uncertainty |
+| --- | ---: | --- |
+| PAY-001 | 0?1 | VERIFIED; routine revalidation only. |
+| PAY-002 | 3?8 | Official account documents arrive; assessment only, adapter excluded. |
+| PAY-003 | 4?8 | Close neutral-core gaps; synthetic architecture exists. |
+| PAY-004 | 3?7 | Compatibility/schema review; deployment evidence excluded. |
+| PAY-005 | 3?8 | Residual findings only; new financial defects may expand scope. |
+| PAY-006 | 2?5 | Local config/security follow-up; connected setup excluded. |
+| PAY-007 | 2?5 | Native mock UX; device/build execution excluded. |
+| PAY-008 | 3?7 | Synthetic application closure; real callback depends on PAY-002. |
+| PAY-009 | 3?6 | Mock top-up completion; provider top-up excluded. |
+| PAY-010 | 5?10 | Remaining domain-purpose integration and regression fixes. |
+| PAY-011 | 4?9 | Team/walk-in integration and regression fixes. |
+| PAY-012 | 1?2 | Coordination only; child work is separate. |
+| PAY-012A | 2?5 | RTP assessment after official documents. |
+| PAY-012B | 2?5 | QR assessment after official documents. |
+| PAY-012C | 4?8 | RTP implementation if supported and authorized. |
+| PAY-012D | 4?8 | QR implementation if supported and authorized. |
+| PAY-012E | 3?6 | Lifecycle validation after sandbox access. |
+| PAY-013 | 8?15 | First supported method; each additional method may add 3?7 days. |
+| PAY-014 | 7?14 | Refund/reconciliation/settlement; formats and policy unresolved. |
+| PAY-015 | 4?8 | Zone operations and acceptance, no policy changes. |
+| PAY-016 | 4?8 | Admin investigation surface and audited workflows. |
+| PAY-017 | 5?12 | Source retirement and client/obligation inventory; drain period excluded. |
+| PAY-018 | 3?8 | Remaining regressions; specialist assessment excluded. |
+| PAY-019 | 4?8 | Source inventory/local measurement; deployed usage access external. |
+| PAY-020 | 3?6 | Sandbox preparation after authorization/access; provider wait excluded. |
+| PAY-021 | 4?8 | Consolidate/fix regression gaps; manual execution excluded. |
+| PAY-022 | 5?10 | Readiness and isolated rollback rehearsal; production rehearsal excluded. |
+| PAY-023 | 1?3 engineering days | Evidence package only; founder decision/wait excluded. |
+
+These estimates are planning ranges, not commitments. External gates can make M04/M07/M08 elapsed time unbounded.

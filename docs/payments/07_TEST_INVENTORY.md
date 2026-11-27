@@ -566,3 +566,21 @@ Expo Go can support component work, not complete stable app-link/custom-native S
 When adding a test, retain stable ID; record related PAY/SF/milestone, layer/environment, owner, prerequisite, expected balance/ledger/domain result, status, actual command/result, commit, sanitized artifact, reviewer, remaining blocker and retest trigger. Unsupported provider scenarios remain BLOCKED or gain a recorded approved scope exclusion; never silently convert missing capability to a passing mock. No task is complete on written code alone.
 
 Phase 00 test reconciliation: inventory currently lists 129 scenario rows; original planning inventory was 212 acceptance cases. No scenario was removed or assumed passed. Recovery ran TypeScript (pass), `convex-test/zoneWalletHistoryBoundary.test.ts` (14/14 pass), and `__tests__/ui/ZoneWalletHistory.test.tsx` (3/3 pass). Full suites, manual/device acceptance, provider UAT, deployment, usage measurement and specialist assessment were not run here. Preserve all existing manual test requirements and statuses.
+
+## Founder manual test handover context (Phase 00)
+
+Apply this matrix to every existing Test ID row; the row's scenario is the expected behavior, and its blocker/evidence/commit columns remain authoritative for that individual case. Current inventory comprises 162 scenario records; original planning inventory was 212 acceptance cases. Current recorded statuses are 13 VERIFIED, 14 BLOCKED, and 135 NOT_STARTED; retain these statuses unless matching current source and executed evidence justify changing the individual row.
+
+| Test ID family | Functionality / phase | Prerequisites and environment | Remaining manual/automated acceptance and release impact |
+| --- | --- | --- | --- |
+| AUTH, SEC, FIN | Identity/security/financial invariants; primarily M01-M02, with M04/M08 controls | Local synthetic fixtures for ordinary boundary tests; security reviewer for specialist assessment | Manual/admin role and privacy checks remain; security and financial-integrity failures block release. |
+| VER, CB, LIFE | Verification, callback, payment lifecycle; M02/M04/M07 | Mock/local until documented contract is available; isolated provider sandbox and separate authorization for provider cases | Callback authenticity, receipt binding, retries and recovery; provider cases BLOCKED without official contracts. |
+| BOOK, CHAL, WALK | Booking, team challenge, walk-in; M05 | Synthetic local accounts/fixtures; parallel actors for concurrency | Founder manual end-to-end flows remain; fulfillment/hold/overbooking failures block release. |
+| REF, WD, SET | Refunds, withdrawals, settlement; M05-M07 | Synthetic ledger fixtures; authorized admin test identity; provider/bank evidence only when separately authorized | Internal refund vs instrument refund and transfer/settlement distinction; financial integrity blocks release. |
+| MIG | Historical compatibility and retention; M02/M08 | Synthetic legacy-shaped records; connected historical inventory only with separate authorization | Old records/client compatibility and obligation retention; retirement gate blocks release. |
+| PERF | Usage, bounds, backlog; continuous/M07 | Local bounded fixtures; deployed usage/billing requires separate access | No unbounded reads/jobs or retry storms; actual deployed measurements remain open release evidence. |
+| UI, NATIVE | Native UI and device lifecycle; M03-M07 | Local mocked UI tests; approved internal Android/iOS build and devices for NATIVE cases | Manual interruption, resume, accessibility and deep-link cases remain; native/device acceptance blocks release. |
+| REG | Existing app regression; M00/M07 | Local synthetic accounts; approved test device/environment for manual cases | Run affected ordinary product flows and preserve results; regressions block affected release. |
+| UAT | Provider merchant/method acceptance; M04/M07 | Verified contract, entitlement, isolated sandbox, approved test credentials and separate founder authorization | All cases remain BLOCKED until provider evidence and Test Order ID procedure are established. |
+
+The recovery executed only TypeScript and the DEC-043 focused suites (Convex 14/14, UI 3/3). Those runs do not close manual, provider, native-device, deployed-usage or specialist acceptance rows.
