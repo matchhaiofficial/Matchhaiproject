@@ -6,6 +6,8 @@ See [plan](01_IMPLEMENTATION_PLAN.md), [security](03_SECURITY_FINDINGS.md), [ret
 
 ## 1. Traced core dependencies
 
+2026-11-27 challenge refund recovery: teamChallenges.repairRejectedRefundsForCaptain uses additive by_captainAUid_status_teamAPaymentStatus to read11/process10, with hasMore and unchanged wallet refund proof. Player wallet retains one focus command, mounts keyed ChallengeRefundRecovery for explicit continuation and suppresses stale focus/owner callbacks.20 backend and7 UI cases pass before broad checks; no actual index deployment, provider operation or policy change.
+
 2026-11-27 creation retry: `requestToJoinMatchroom` reuses scoped pending join-request reads and preserves original creation ordering. `latestRetryBookingIntent` replaces its creator/room historical scan with at most ten indexed documents via bookingIntents.by_creator_room_payment_status_createdAt; exact previous unpaid/status/tie semantics are preserved.35 focused cases pass and source reviewer found no concrete defect; broad checks pending. No actual index deployment or historical correction.
 
 2026-11-27 join-request follow-up: `matchrooms.readRelatedJoinRequests` serves captain response and paid cleanup using two additive notification indexes, across both request type names and direct/legacy requester identity. Aggregate limit of 512 refuses excess work for review. Required captain response binds actor to addressed notification before writes. Source reviewer confirmed the bounds and authorization fix;21 focused tests pass before broad checks. Third creation room-wide scan/bulk refund repair remain open; no deployed index/actual operation claimed.

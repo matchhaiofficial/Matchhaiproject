@@ -37,6 +37,7 @@ import {
 } from "../../src/components/AppPrimitives";
 import Screen from "../../src/components/Screen";
 import NativePaymentPanel from "../../src/features/payments/NativePaymentPanel";
+import ChallengeRefundRecovery, { type ChallengeRefundRepairResult } from "../../src/features/payments/ChallengeRefundRecovery";
 import AppErrorBoundary from "../../src/components/AppErrorBoundary";
 import SegmentedTabs from "../../src/components/SegmentedTabs";
 import { useAuth } from "../../src/context/AuthContext";
@@ -426,8 +427,18 @@ export default function WalletScreen() {
   const convexClient = useConvex();
 
   const userId = user?._id as Id<"users"> | undefined;
+  const currentWalletUserRef = useRef(userId);
+  currentWalletUserRef.current = userId;
+  const [refundRemainder, setRefundRemainder] = useState<{ ownerId: Id<"users">; hasMore: boolean } | null>(null);
   const startCheckout = useAction((api as any).easypaisa.startCheckout);
   const repairRejectedRefunds = useMutation(api.teamChallenges.repairRejectedRefundsForCaptain);
+  const handleRefundRepairResult = useCallback((ownerId: Id<"users">, result: ChallengeRefundRepairResult) => {
+    if (currentWalletUserRef.current !== ownerId) return;
+    setRefundRemainder({ ownerId, hasMore: result.hasMore });
+    if (result.creditedAmount > 0) showToast({
+      type: "success", title: "Refund restored", message: `PKR ${result.creditedAmount} was returned to your wallet.`,
+    });
+  }, [showToast]);
 
   const walletSummary = useQuery(
     api.wallet.getSummary,
@@ -573,21 +584,13 @@ export default function WalletScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      let focusActive = true;
       fetchServiceData();
       if (userId) {
         repairRejectedRefunds({ actorUid: userId })
-          .then((result: any) => {
-            const creditedAmount = Number(result?.creditedAmount || 0);
-            if (creditedAmount > 0) {
-              showToast({
-                type: "success",
-                title: "Refund restored",
-                message: `PKR ${creditedAmount} was returned to your wallet.`,
-              });
-            }
-          })
+          .then((result) => { if (focusActive) handleRefundRepairResult(userId, result); })
           .catch((error) => {
-            Logger.warn("Wallet", "Failed to repair rejected challenge refunds", error);
+            if (focusActive) Logger.warn("Wallet", "Failed to repair rejected challenge refunds", error);
           });
       }
       const orderRefNum = String(activeOrderRef || params.orderRefNum || "");
@@ -611,6 +614,7 @@ export default function WalletScreen() {
         }
       }
       return () => {
+        focusActive = false;
         if (retryTimer) clearTimeout(retryTimer);
       };
     }, [
@@ -621,6 +625,7 @@ export default function WalletScreen() {
       params.orderRefNum,
       params.paymentStatus,
       repairRejectedRefunds,
+      handleRefundRepairResult,
       showToast,
       userId,
     ]),
@@ -1086,6 +1091,9 @@ export default function WalletScreen() {
                   {WALLET_BALANCE_HELPER_TEXT}
                 </Text>
               </AppCard>
+
+              {userId && refundRemainder?.ownerId === userId && refundRemainder.hasMore && <ChallengeRefundRecovery key={`refunds:${userId}`}
+                actorUid={userId} onResult={(result) => handleRefundRepairResult(userId, result)} />}
 
               {userId && <AppErrorBoundary key={`payments:${userId}`} fallback={(reset) => (
                 <AppCard>

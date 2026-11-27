@@ -30,7 +30,7 @@ describe("zone admin reactive subscriptions", () => {
       challenges.indexOf("export const proposeVenue"),
     );
 
-    expect(repair).toContain('.withIndex("by_captainAUid_and_status"');
+    expect(repair).toContain('.withIndex("by_captainAUid_status_teamAPaymentStatus"');
     expect(repair).not.toContain('.withIndex("by_status"');
   });
 

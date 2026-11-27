@@ -29,11 +29,98 @@ async function fixture() {
     metadata: { flow: "team_challenge", side: "teamA", ...(linked ? { challengeId: String(challengeId) } : {}) }, createdAt: 1000000,
   }));
   const state = () => t.run(async (ctx) => ({ users: await ctx.db.query("users").take(10), challenge: await ctx.db.get(challengeId),
+    challenges: await ctx.db.query("teamChallenges").take(2000),
     ledger: await ctx.db.query("walletTransactions").take(2000), notifications: await ctx.db.query("notifications").take(20) }));
   return { t, actor: t.withIdentity({ subject: "refund_captain" }), userId, otherId, teamId, challengeId, source, state };
 }
 
+async function provenBatch(count: number) {
+  const f = await fixture();
+  await f.source();
+  await f.t.run(async (ctx) => {
+    const challenge = await ctx.db.get(f.challengeId);
+    if (!challenge) throw new Error("Missing fixture challenge");
+    const { _id, _creationTime, ...fields } = challenge;
+    for (let i = 1; i < count; i++) {
+      const id = await ctx.db.insert("teamChallenges", fields);
+      await ctx.db.insert("walletTransactions", { userId: f.userId, type: "withdrawal", amount: 15, status: "completed", reference: `synthetic-batch-source-${i}`,
+        metadata: { flow: "team_challenge", side: "teamA", challengeId: String(id) }, createdAt: 1000000 });
+    }
+  });
+  return f;
+}
+
 describe("legacy team original-payment refunds", () => {
+  test("eight concurrent commands progress through the same paid-only queue without double credit", async () => {
+    const f = await provenBatch(25);
+    const results = await Promise.all(Array.from({ length: 8 }, () => f.actor.mutation(api.teamChallenges.repairRejectedRefundsForCaptain, { actorUid: f.userId })));
+    expect(results.map((r) => r.repairedCount).sort((a, b) => b - a)).toEqual([10, 10, 5, 0, 0, 0, 0, 0]);
+    expect(results.reduce((sum, r) => sum + r.creditedAmount, 0)).toBe(375);
+    const s = await f.state();
+    expect(s.users.find((u) => u._id === f.userId)?.walletBalance).toBe(475);
+    expect(s.ledger.filter((row) => row.type === "refund")).toHaveLength(25);
+    expect(s.challenges.every((c) => c.teamAPaymentStatus === "unpaid")).toBe(true);
+  });
+
+  test("invalid evidence later in a batch rolls back earlier credit and its marker", async () => {
+    const f = await provenBatch(1);
+    await f.t.run(async (ctx) => {
+      const original = await ctx.db.get(f.challengeId);
+      if (!original) throw new Error("Missing fixture challenge");
+      const { _id, _creationTime, ...fields } = original;
+      await ctx.db.insert("teamChallenges", fields);
+    });
+    const before = await f.state();
+    await expect(f.actor.mutation(api.teamChallenges.repairRejectedRefundsForCaptain, { actorUid: f.userId })).rejects.toThrow(/original|review/i);
+    expect(await f.state()).toEqual(before);
+  });
+
+  test("large non-paid history and foreign paid rows do not hide or consume the repair queue", async () => {
+    const f = await provenBatch(1);
+    await f.t.run(async (ctx) => {
+      const original = await ctx.db.get(f.challengeId);
+      if (!original) throw new Error("Missing fixture challenge");
+      const { _id, _creationTime, ...fields } = original;
+      for (let i = 0; i < 1200; i++) await ctx.db.insert("teamChallenges", { ...fields, teamAPaymentStatus: i % 2 ? "unpaid" : "pending" });
+      await ctx.db.insert("teamChallenges", { ...fields, captainAUid: f.otherId });
+    });
+    expect(await f.actor.mutation(api.teamChallenges.repairRejectedRefundsForCaptain, { actorUid: f.userId }))
+      .toMatchObject({ repairedCount: 1, creditedAmount: 15, hasMore: false });
+    const s = await f.state();
+    expect(s.users.find((u) => u._id === f.userId)?.walletBalance).toBe(115);
+    expect(s.challenges.find((c) => c.captainAUid === f.otherId)?.teamAPaymentStatus).toBe("paid");
+    expect(s.ledger.filter((row) => row.type === "refund")).toHaveLength(1);
+  });
+
+  test.each(["anonymous", "foreign_expected", "foreign_omitted"] as const)("%s cannot redirect the refund queue", async (kind) => {
+    const f = await provenBatch(1);
+    const before = await f.state();
+    const actor = kind === "anonymous" ? f.t : f.t.withIdentity({ subject: "refund_other" });
+    if (kind === "foreign_omitted") {
+      expect(await actor.mutation(api.teamChallenges.repairRejectedRefundsForCaptain, {})).toMatchObject({ repairedCount: 0, creditedAmount: 0, hasMore: false });
+    } else {
+      await expect(actor.mutation(api.teamChallenges.repairRejectedRefundsForCaptain, { actorUid: f.userId })).rejects.toThrow();
+    }
+    expect(await f.state()).toEqual(before);
+  });
+
+  test.each([11, 25])("%s proven refunds recover in bounded commands without skipping the remainder", async (count) => {
+    const f = await provenBatch(count);
+    let remaining = count;
+    while (remaining > 0) {
+      const batch = Math.min(remaining, 10);
+      const result = await f.actor.mutation(api.teamChallenges.repairRejectedRefundsForCaptain, { actorUid: f.userId });
+      remaining -= batch;
+      expect(result).toMatchObject({ ok: true, repairedCount: batch, creditedAmount: batch * 15, hasMore: remaining > 0 });
+      const s = await f.state();
+      expect(s.users.find((u) => u._id === f.userId)?.walletBalance).toBe(100 + (count - remaining) * 15);
+      expect(s.challenges.filter((c) => c.teamAPaymentStatus === "paid")).toHaveLength(remaining);
+    }
+    const before = await f.state();
+    expect(await f.actor.mutation(api.teamChallenges.repairRejectedRefundsForCaptain, { actorUid: f.userId })).toMatchObject({ repairedCount: 0, creditedAmount: 0, hasMore: false });
+    expect(await f.state()).toEqual(before);
+  });
+
   test("a historical paid marker without original payment cannot credit", async () => {
     const { actor, userId, state } = await fixture();
     const before = await state();

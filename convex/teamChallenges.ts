@@ -769,20 +769,23 @@ export const respond = mutation({
 
 export const repairRejectedRefundsForCaptain = mutation({
   args: { actorUid: v.optional(v.id("users")) },
+  returns: v.object({ ok: v.literal(true), repairedCount: v.number(), creditedAmount: v.number(), hasMore: v.boolean() }),
   handler: async (ctx, args) => {
     const userId = await getAuthenticatedUserId(ctx, args.actorUid);
+    // A command processes bounded work; completed repairs leave this paid-only
+    // index so the next explicit command progresses without a historical cursor.
+    const batchSize = 10;
     const rejectedChallenges = await ctx.db
       .query("teamChallenges")
-      .withIndex("by_captainAUid_and_status", (q) =>
-        q.eq("captainAUid", userId).eq("status", "rejected"),
+      .withIndex("by_captainAUid_status_teamAPaymentStatus", (q) =>
+        q.eq("captainAUid", userId).eq("status", "rejected").eq("teamAPaymentStatus", "paid"),
       )
-      .collect();
+      .take(batchSize + 1);
 
     let repairedCount = 0;
     let creditedMinorUnits = 0;
 
-    for (const challenge of rejectedChallenges) {
-      if (challenge.teamAPaymentStatus !== "paid") continue;
+    for (const challenge of rejectedChallenges.slice(0, batchSize)) {
 
       const refundResult = await refundChallengerPaymentForRejectedChallenge(ctx, challenge._id, challenge);
       if (!refundResult.refunded) continue;
@@ -799,7 +802,7 @@ export const repairRejectedRefundsForCaptain = mutation({
       }
     }
 
-    return { ok: true, repairedCount, creditedAmount: creditedMinorUnits / 100 };
+    return { ok: true as const, repairedCount, creditedAmount: creditedMinorUnits / 100, hasMore: rejectedChallenges.length > batchSize };
   },
 });
 

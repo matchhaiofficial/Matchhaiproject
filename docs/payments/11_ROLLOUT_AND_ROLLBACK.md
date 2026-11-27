@@ -1,5 +1,7 @@
 # Production readiness, rollout and rollback
 
+Captain refund recovery (DEC-038): retain by_captainAUid_status_teamAPaymentStatus and additive hasMore compatibility. New clients expose explicit remaining checks; old clients preserve arguments/results and progress on another focus/retry because completed markers leave the paid queue. Verify actual index creation, client versions and historical rows under separate deployment authorization. Each command remains atomic; invalid evidence requires review, without skipping or erasing liabilities. Source row bounds do not prove total bytes/billing limits. No actual operation performed.
+
 Creation retry index (DEC-037): retain bookingIntents.by_creator_room_payment_status_createdAt with the earlier scope indexes on rollback. Verify actual creation and historical compatibility under separate deployment authorization; no connected codegen/index push performed. Nonfinite selected timestamp requires review without rewriting old history. Source-bounded document counts are not deployed byte/billing measurements.
 
 Join-request scope indexes (DEC-036): retain new notifications room/type/fromUid/status and room/type/fromUid/data.requesterUid/status indexes on rollback. Verify actual compatible index creation/legacy rows under separately authorized deployment; no connected push performed. Overflow refuses work for review without committing partial approvals/holds. New recipient binding enforces the existing all-captain rule; do not roll it back to an any-captain proxy decision.

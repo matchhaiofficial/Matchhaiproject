@@ -59,6 +59,10 @@ Historical audit documents contain previous test/deploy claims; preserve them as
 
 ## Change control
 
+### DEC-038 — Bounded verified challenge-refund recovery with explicit continuation (2026-11-27)
+
+Continues M01 integrity/usage authority. Existing owner/KYC-protected repair processes at most ten rejected paid challenges per command through unchanged original-evidence/refund primitives; it reads one extra row for additive hasMore. Paid markers clear only after valid refund proof and completed/recognized credit, so repeated commands progress through the same indexed queue without historical truncation or duplicate funds. Failure rolls back the command for review, preserving liabilities; no automatic skip. Original fields/arguments remain compatible, and old clients can progress on another focus/retry. New native UI offers explicit remaining checks, no loop, no caller money/reference, and generic errors. Owner and focus/mount lifetime checks prevent late cross-account financial toasts. This is resource-bounded recovery, not a new refund eligibility/amount/fee/waiting-period rule. Actual indexes/client compatibility/byte costs remain separate deployment acceptance; no actual operations authorized.
+
 ### DEC-037 — Bound creation retries while preserving existing intent selection (2026-11-27)
 
 Extends DEC-036's scoped notification reader to the third creation-time scan and restores original earliest pending-notification ordering across formats. Creator/room unpaid intent recovery uses an additive compound index and at most ten document reads across the exact existing non-cancelled/non-expired schema statuses, retaining stable explicit-createdAt ties. Existing confirmed/rejected unpaid compatibility is preserved, not redefined as new eligibility. Nonfinite selected history requires review. No new admission/payment/refund policy, historical rewrite, backfill or actual index deployment. Four failed regression cases are retained;35 focused cases and independent source review precede broad checks. Remaining captain refund bulk scan and measured deployed usage remain separate obligations.
