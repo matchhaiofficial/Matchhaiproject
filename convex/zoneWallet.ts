@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { Doc, Id } from "./_generated/dataModel";
 import { query } from "./_generated/server";
 import { getOwnedZoneForCurrentUser } from "./authz";
+import { checkedMinorUnits, sumMoney } from "./walletMoney";
 
 const KARACHI_OFFSET_MS = 5 * 60 * 60 * 1000;
 const PENDING_VENUE_PAYOUT_REVIEW_LIMIT = 200;
@@ -122,13 +123,14 @@ function isZoneWithdrawalTransaction(tx: any) {
     (tx.metadata as any)?.source === "zone_admin_withdrawal_request";
 }
 
+function getVenuePayoutEligibleAt(room: any) {
+  return Number(room.venuePayoutEligibleAt || (Number(room.resultVerification?.resolvedAt || 0) + 24 * 60 * 60 * 1000));
+}
+
 function getPendingVenuePayoutAmount(room: any, zone: any, now = Date.now()) {
   if (!room || room.status !== "completed" || room.resultVerification?.status !== "resolved") return 0;
   if (room.venuePayoutStatus === "paid") return 0;
-  const eligibleAt = Number(
-    room.venuePayoutEligibleAt ||
-    (Number(room.resultVerification?.resolvedAt || 0) + 24 * 60 * 60 * 1000),
-  );
+  const eligibleAt = getVenuePayoutEligibleAt(room);
   // Keep showing an overdue-but-not-yet-credited payout until the one-shot
   // settlement callback commits it. This prevents a misleading zero during
   // scheduler latency or a transient callback retry.
@@ -187,6 +189,7 @@ export const getSummary = query({
     const actor = await getOwnedZoneForCurrentUser(ctx);
     if (!actor.zone) return null;
 
+    checkedMinorUnits(actor.user.walletBalance ?? 0, true);
     const { branchIds, branchNameById } = buildBranchMaps(actor.zone);
     const requestedBranchId = normalizeRequestedBranchId(args.branchId);
     if (requestedBranchId && !branchIds.has(requestedBranchId)) {
@@ -224,11 +227,9 @@ export const getSummary = query({
         pendingVenuePayouts.push(room);
       }
     }
-    const pendingEarnings = (await Promise.all(
-      pendingVenuePayouts.map((room) => getPendingVenuePayoutAmount(room, actor.zone, pendingPayoutNow)),
-    )).reduce((sum, amount) => sum + amount, 0);
+    const pendingEarnings = sumMoney(pendingVenuePayouts.map(room => getPendingVenuePayoutAmount(room, actor.zone, pendingPayoutNow)));
     const nextPayoutEligibleAt = pendingVenuePayouts.reduce<number | null>((earliest, room) => {
-      const eligibleAt = Number(room.venuePayoutEligibleAt || 0);
+      const eligibleAt = getVenuePayoutEligibleAt(room);
       if (!Number.isFinite(eligibleAt) || eligibleAt <= 0) return earliest;
       return earliest === null || eligibleAt < earliest ? eligibleAt : earliest;
     }, null);
@@ -249,18 +250,12 @@ export const getSummary = query({
     const completedWithdrawals = withdrawalTxns.filter((tx) => tx.status === "completed");
     const pendingWithdrawalTxns = withdrawalTxns.filter((tx) => tx.status === "pending");
 
-    const totalEarned = payoutTxns.reduce((sum, tx) => sum + tx.amount, 0);
-    const totalWithdrawn = completedWithdrawals.reduce((sum, tx) => sum + tx.amount, 0);
-    const pendingWithdrawalAmount = pendingWithdrawalTxns.reduce((sum, tx) => sum + tx.amount, 0);
-    const todayEarned = payoutTxns
-      .filter((tx) => tx.createdAt >= startOfToday)
-      .reduce((sum, tx) => sum + tx.amount, 0);
-    const weekEarned = payoutTxns
-      .filter((tx) => tx.createdAt >= startOfWeek)
-      .reduce((sum, tx) => sum + tx.amount, 0);
-    const monthEarned = payoutTxns
-      .filter((tx) => tx.createdAt >= startOfMonth)
-      .reduce((sum, tx) => sum + tx.amount, 0);
+    const totalEarned = sumMoney(payoutTxns.map(tx => tx.amount));
+    const totalWithdrawn = sumMoney(completedWithdrawals.map(tx => tx.amount));
+    const pendingWithdrawalAmount = sumMoney(pendingWithdrawalTxns.map(tx => tx.amount));
+    const todayEarned = sumMoney(payoutTxns.filter(tx => tx.createdAt >= startOfToday).map(tx => tx.amount));
+    const weekEarned = sumMoney(payoutTxns.filter(tx => tx.createdAt >= startOfWeek).map(tx => tx.amount));
+    const monthEarned = sumMoney(payoutTxns.filter(tx => tx.createdAt >= startOfMonth).map(tx => tx.amount));
 
     return {
       availableBalance: actor.user.walletBalance ?? 0,

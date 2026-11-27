@@ -13,3 +13,17 @@ export function walletSum(balance: number, delta: number): number {
   if (!Number.isSafeInteger(result) || result < 0) throw new Error("Invalid resulting wallet balance.");
   return result / 100;
 }
+
+// Historical summaries must reject incompatible rows rather than silently
+// rounding them. Accumulate integer cents, and ensure the numeric result can
+// represent those same cents before returning it to a client.
+export function sumMoney(amounts: Iterable<number>): number {
+  let totalMinor = 0;
+  for (const amount of amounts) {
+    totalMinor += checkedMinorUnits(amount, true);
+    if (!Number.isSafeInteger(totalMinor)) throw new Error("Financial total exceeds the safe minor-unit range. Review required.");
+  }
+  const total = totalMinor / 100;
+  if (checkedMinorUnits(total, true) !== totalMinor) throw new Error("Financial total cannot preserve exact cents. Review required.");
+  return total;
+}
