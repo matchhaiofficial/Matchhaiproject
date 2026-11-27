@@ -1,5 +1,11 @@
 # Payment architecture and financial invariants
 
+## Phase 02 source status (2026-11-27)
+
+The current bounded M02 implementation is a synthetic wallet-top-up slice. `convex/paymentModel.ts` defines runtime purpose, quote, status, synthetic-state and environment validators; `convex/payments.ts` owns quote creation, synthetic attempt reservation/lifecycle, receipt recording, atomic wallet application, owner-scoped status/history and capability projection. Synthetic proof is explicitly distinguished from provider verification. `convex/schema.ts` adds only intent/receipt/event records and optional attempt links while retaining the legacy Easypaisa provider and historical optional fields. These records do not claim a generic PayFast adapter, real verification, reconciliation, refund or settlement behavior.
+
+No additional provider adapter, transport/configuration, provider verification evidence, generic fulfillment/reconciliation state machine or speculative financial table was added. Those boundaries need official contracts or belong to later milestones. Existing focused implementation evidence is recorded in [Phase 02 completion report](PHASE_02_COMPLETION_REPORT.md); deployed schema/index, old-client and resource-cost acceptance remain outstanding. M01's unresolved Easypaisa callback ordering and acknowledgment dependency remains a separate open gate.
+
 Complete owner-history refinement (DEC-039): owner/provider-filtered indexed streams merge on createdAt, implicit creation time and ID; cross-page lookup deduplication and safe enrichment preserve provider identity. Six consumed source rows plus one prefetch and at most six lookup documents bound each page, with1MiB source budget. Cursor binds owner/filters; native explicitly continues short/empty pages and shows loaded counts. Compatibility endpoints remain. This local implementation does not prove deployed performance or remaining SF-11 paths.
 
 

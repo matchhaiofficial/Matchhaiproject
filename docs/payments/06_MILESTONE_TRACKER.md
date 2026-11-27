@@ -1,5 +1,11 @@
 # Milestone and PAY task tracker
 
+## Phase 02 reconciliation (2026-11-27)
+
+Live-source review at `a1e767d65cbe269cdae91bb703367d03d12d033e` found the bounded synthetic/core M02 implementation already present. No new source code was warranted. M02 and its mapped PAY tasks remain IN_PROGRESS because implementation evidence is not full provider, historical/deployed, manual, specialist or usage acceptance. See [PHASE_02_COMPLETION_REPORT.md](PHASE_02_COMPLETION_REPORT.md).
+
+Founder authorization is recorded for independent M02 work while M01 remains open. This does not complete M01. Preserve the unresolved PAY-005/PAY-018 legacy Easypaisa callback URL lookup ordering and acknowledgment/retry contract; do not change that behavior or enable dependent functionality. PAY-008's existing synthetic receipt/application foundation is implementation-in-progress; real ingress/verifier remains contract-blocked.
+
 Shared wallet result conversion refinement (DEC-042, SF-07): venue summary changes are committed locally as `5cc6a8f` (TypeScript, Convex29/579 and Jest86/462/43TODO passed). Actual isolated mutations then reproduced eight failures/eighteen controls at extreme but individually valid numeric balances: dividing a safe integer-cent result by100 can map back to a different cent count, overcrediting a one-cent operation or leaving its debit/held reduction unchanged. walletSum now validates signed delta cents and requires the numeric result to round-trip to exactly the intended cents before any caller commits. This fixes credit/debit/hold/release/capture/refund/withdrawal/admin call sites without a new balance cap, rounding repair, policy change or ledger rewrite. Nine wallet controls plus two authenticated admin decisions and one withdrawal reservation case were added;99 focused cases pass, including exact replay and representable large-value credit/debit. Invalid-result tests verify unchanged balances/ledger and, for admin decisions, notifications/audit. Independent actual-source reviewer confirmed the final fix without tests. Final verification passes: TypeScript, full serial Convex 29 files / 591 tests and full Jest 86 suites / 462 passes / 43 existing TODOs. No timeout increased or TODO removed. These are synthetic/local boundary results, not evidence of live loss or deployed remediation. No actual provider/connected/native-build/reset/push operation.
 
 
@@ -284,9 +290,9 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Security considerations: No undocumented provider transport.
 - Rollback strategy: B as defined above and in rollout runbook.
 - Current status: `IN_PROGRESS`.
-- Blockers: Connected child work conditional; core independent. Public/native mock integration is locally implemented with final checks in progress; complete merged history/usage, deployed/device and actual method acceptance remain pending.
-- Completion evidence: Synthetic quote/attempt/receipt/application/owned status/retention and internal bounded lifecycle:131 foundation plus39 lifecycle/public-command cases; TypeScript/full Convex26/506 pass. Full Jest83/451/43TODO passes; current checkpoint above. Real method and connected acceptance remain pending.
-- Associated commit SHA: Local history through `e143a60`; exact slice evidence above.
+- Blockers: PAY-005/PAY-018 M01 acceptance remains open; provider contracts/ingress, deployed compatibility and usage measurement remain pending. No M01-dependent behavior is changed.
+- Completion evidence: Live source review confirms typed synthetic quote/intent, attempt reservation and lifecycle, receipt recording, atomic wallet application, owned status/history, pending-receipt deletion protection, reset compatibility and bounded/indexed access. Prior focused/full checks remain historical evidence only; this review ran no code test suite.
+- Associated source history: local implementation through `a1e767d`; detailed attribution and exact limitations are in the Phase 02 report.
 
 ### M03 — Native payment interfaces and mock integration
 
@@ -482,8 +488,8 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Security considerations: Centralized actor/KYC and explicit environment.
 - Rollback strategy: A/B as defined above; retain records and no duplicate financial recovery.
 - Current status: `IN_PROGRESS`.
-- Blockers: Remaining public lifecycle/recovery/cancel and merged history contracts pending; actual provider capabilities remain separately gated.
-- Completion evidence: Typed synthetic quote/attempt/receipt/application, owned projections and unavailable-capability DTO;121 focused foundation cases at application commit; current verification checkpoint above.
+- Blockers: A provider adapter contract and provider-neutral real verification are not implemented; real provider capability remains gated. Cross-purpose/domain journeys remain assigned to later milestones.
+- Completion evidence: Current source exposes typed synthetic wallet-top-up intent/quote, attempt, capability, status, cancellation and bounded owner history. Receipt/application are explicitly synthetic. Prior focused checks are historical; Phase 02 did not rerun tests.
 - Associated commit SHA: Local history through `8cd5228`; exact slice evidence above.
 
 ### PAY-004 — Incremental additive schema and compatibility
@@ -503,7 +509,7 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Security considerations: Retention; no destructive import or false evidence backfill.
 - Rollback strategy: B as defined above; retain records and no duplicate financial recovery.
 - Current status: `IN_PROGRESS`.
-- Blockers: Historical runtime inventory and actual migration execution pending; actual provider/receipt formats, deployed historical inventory and migration acceptance remain pending.
+- Blockers: Historical runtime/client inventory, deployed index/schema behavior, backfill/migration planning and acceptance remain pending. No connected migration or data rewrite was authorized.
 - Completion evidence: Additive synthetic intent/event/receipt schema, optional attempt links/application fields and legacy compatibility tests; pending receipts block deletion and all reset definitions cover native records. Attempt schema widened compatibly in `2f3a29d`, with optional native/hosted fields and provider isolation; no existing row rewritten or connected migration executed.
 - Associated commit SHA: Local history through `8cd5228`; exact slice evidence above.
 
@@ -546,7 +552,7 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Rollback strategy: B/C as defined above; retain records and no duplicate financial recovery.
 - Current status: `IN_PROGRESS`.
 - Blockers: Actual environment/credentials configuration requires explicit nonproduction scope; PayFast method/merchant configuration remains unimplemented.
-- Completion evidence: Explicit synthetic-only write gate, fail-closed environment tests and disabled example flags; initiation remains unavailable. No connected configuration changed.
+- Completion evidence: Synthetic writes require two server-side flags, a recognized development environment and `dev:` binding; configuration examples disable mocks and leave the outcome unset. Real provider configuration remains intentionally absent. No connected configuration changed.
 - Associated commit SHA: Local history through `8cd5228`; exact slice evidence above.
 
 ### PAY-007 — Native shared interface and mock integration
@@ -586,9 +592,9 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Required tests: VER-*; CB-*; FIN-*; LIFE-*; cases/evidence in `07_TEST_INVENTORY.md`.
 - Security considerations: Complete environment/merchant/amount/currency/receipt binding.
 - Rollback strategy: B/C/D as defined above; retain records and no duplicate financial recovery.
-- Current status: `NOT_STARTED`.
-- Blockers: Connected parsers/auth blocked until complete official contract; core work independent.
-- Completion evidence: None for implementation. Existing planning/source evidence is in this package; no runtime pass claimed.
+- Current status: `IN_PROGRESS`.
+- Blockers: Official provider receipt, callback, inquiry and acknowledgment/retry contracts remain unavailable. PAY-005/PAY-018 M01 acceptance is also open; the specific legacy Easypaisa URL lookup ordering is not changed here.
+- Completion evidence: Synthetic receipt recording and idempotent atomic wallet application already exist in `convex/payments.ts`, with explicitly synthetic provenance and no public fabricated-success input. Real provider intake/verification and full acceptance are not implemented. See Phase 02 report.
 - Associated commit SHA: — (no implementation commit).
 
 ### PAY-009 — Wallet top-up vertical slice first
@@ -924,7 +930,7 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Rollback strategy: B/C as defined above; retain records and no duplicate financial recovery.
 - Current status: `IN_PROGRESS`.
 - Blockers: Measured baseline and provider policy not yet established.
-- Completion evidence: Locally verified shared legacy inquiry claims/cooldown and bounded jobs, provider-scoped reads, bounded owned synthetic quote pages and constant-bound attempt lookups; measured deployed usage/full merged-history acceptance remain pending.
+- Completion evidence: Source contains shared legacy inquiry claims/cooldown, bounded jobs, provider-scoped reads, bounded owned synthetic quote pages and constant-bound attempt/receipt lookups. Deployed usage/billing measurement, full merged-history acceptance and unresolved adjacent growing scans remain open; no performance improvement is claimed from measurement.
 - Associated commit SHA: Local history through `8cd5228`; exact slice evidence above.
 
 ### PAY-020 — Actual sandbox UAT and Test Order ID

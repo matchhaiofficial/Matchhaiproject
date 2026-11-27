@@ -1,5 +1,9 @@
 # Decisions, assumptions and approval boundaries
 
+### DEC-046 — Keep Phase 02 within the existing synthetic core (2026-11-27)
+
+Founder authorization permits independent M02 implementation while M01 remains open. Live source review found the permitted synthetic intent/quote/attempt/receipt/application, owner status/history, additive compatibility and bounded-access foundations already present, so Phase 02 makes no source change. Retain explicit synthetic provenance; do not infer provider verification or add speculative adapter, reconciliation, refund or settlement structures before their contracts/milestones. Keep PAY-008 IN_PROGRESS to reflect existing synthetic implementation while real ingress/verifier acceptance remains contract-blocked. Preserve PAY-005/PAY-018 and M01 status; the legacy Easypaisa callback URL lookup ordering and acknowledgment/retry behavior remain unresolved and untouched. No connected schema operation, data migration, provider operation, deployment or push.
+
 Prepared November 26, 2026. This register replaces dependence on chat history. [README authority](00_README.md), [provider gaps](04_PROVIDER_CONTRACTS.md) and [handover](12_IMPLEMENTATION_HANDOVER.md) apply. No implementation started.
 
 ## Approved founder requirements

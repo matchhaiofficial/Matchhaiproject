@@ -1,6 +1,12 @@
 # Standalone implementation handover
 
-## Current checkpoint — Phase 01 (2026-11-27)
+## Phase 02 closeout (2026-11-27)
+
+Phase 02 was limited to M02. The current branch/HEAD and 42-commit lead over remote were verified. Existing synthetic payment infrastructure was inspected and preserved; no independent source gap justified a source edit. PAY-008 is IN_PROGRESS because mock receipt recording and atomic application exist; provider ingress and verification remain blocked. All mapped PAY tasks and M02 remain IN_PROGRESS, and M02 verified acceptance remains NOT VERIFIED. M01 remains IN_PROGRESS with PAY-005/PAY-018 preserved; do not alter the legacy Easypaisa URL lookup ordering or acknowledgment/retry behavior without the missing official reference and compatibility evidence.
+
+The next authorized work should be M01 only after its documented legacy callback evidence/acceptance is supplied, or another explicitly independent M02 acceptance task. Do not begin PayFast transport, connected configuration/schema work, native build, deployment or Phase 03 automatically. See [Phase 02 report](PHASE_02_COMPLETION_REPORT.md) for the exact next prompt and acceptance blockers.
+
+## Historical checkpoint — Phase 01 (superseded by Phase 02 above)
 
 The code checkpoint is `f6ec84bf9c3750996999da998961d3e6f6404991` on `feature/payfast-gateway-migration`; remote is `db036d6be3769a0367901f7ce28b7a13df24d908`. Phase 01 reconciled the stale ahead-count (40 at start), preserved all existing application work and left source unchanged. The acceptance inventory is 162 general scenarios plus 50 method cases = 212 requirements; no case was removed. TypeScript passed; Phase 01 ran no tests. Three delegated agents could not read the repository and gave no source review.
 

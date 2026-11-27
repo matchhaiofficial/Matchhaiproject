@@ -1,5 +1,12 @@
 # Payment migration changelog
 
+## 2026-11-27 — Phase 02 source reconciliation (M02)
+
+- Verified branch `feature/payfast-gateway-migration`, starting HEAD `a1e767d65cbe269cdae91bb703367d03d12d033e`, remote HEAD `db036d6be3769a0367901f7ce28b7a13df24d908`, and 42 local commits ahead. Preserved the pre-existing untracked `docs/payments.zip`.
+- Reviewed Convex guidance, payment requirements, synthetic payment service/model/schema, wallet processing, account deletion, configuration examples and existing tests. The independent synthetic/core M02 slice was already implemented; no source change or test rerun was warranted.
+- PAY-008 is reconciled as IN_PROGRESS to reflect existing synthetic receipt and atomic application code. Provider ingress/verification and M02 acceptance remain open. Preserved all 212 acceptance rows and all M01/PAY-005/PAY-018 blockers.
+- No test, deployment, connected configuration/schema action, provider transaction, native build, data migration or push was performed. See [Phase 02 completion report](PHASE_02_COMPLETION_REPORT.md).
+
 ## Phase 01 — M01 residual scope and checkpoint reconciliation (2026-11-27)
 
 Verified the Phase 00 ending HEAD `f6ec84bf9c3750996999da998961d3e6f6404991`, remote `db036d6be3769a0367901f7ce28b7a13df24d908`, 40 commits ahead, and clean tree. Corrected the stale 39-commit state note. Reconciled the inventory as 162 general scenario rows plus 50 provider/method rows, preserving all 212 acceptance requirements and existing statuses; corrected the stale 129-row summary and repaired malformed dash encoding in the Phase 00 report. Reviewed residual PAY-005/PAY-018 source. Existing safeguards and URL host/redirect/body bounds are present, while `easypaisaIpnHandler` still fetches the optional caller-supplied URL before transaction lookup/shared claim. Safe remediation depends on verified legacy direct-reference and callback acknowledgment/retry semantics; this change remains blocked and no behavior was guessed. No source files changed. TypeScript passed; no tests were run. Three delegated agents lacked filesystem/shell access and provided no review. See `PHASE_01_COMPLETION_REPORT.md`; M01 implementation and acceptance remain IN_PROGRESS/NOT VERIFIED.
