@@ -1,5 +1,8 @@
 # Payment architecture and financial invariants
 
+Complete owner-history refinement (DEC-039): owner/provider-filtered indexed streams merge on createdAt, implicit creation time and ID; cross-page lookup deduplication and safe enrichment preserve provider identity. Six consumed source rows plus one prefetch and at most six lookup documents bound each page, with1MiB source budget. Cursor binds owner/filters; native explicitly continues short/empty pages and shows loaded counts. Compatibility endpoints remain. This local implementation does not prove deployed performance or remaining SF-11 paths.
+
+
 **R:** target design; not implemented. Baseline evidence lives in [02_DEPENDENCY_INVENTORY.md](02_DEPENDENCY_INVENTORY.md); P0 fixes in [03_SECURITY_FINDINGS.md](03_SECURITY_FINDINGS.md); provider constraints in [04_PROVIDER_CONTRACTS.md](04_PROVIDER_CONTRACTS.md).
 
 Local implementation boundary: M01 now has legacy funding/purpose/evidence guards, safe projections, original hold/refund limits and shared legacy inquiry claims/scheduling. These harden existing behavior; they do not implement the provider-independent intent/attempt/receipt/event architecture below or establish an official PayFast contract. New core tables, native mock flow, method adapters and connected acceptance remain separately tracked. Legacy timing is isolated under DEC-022 and must not be reused as PayFast policy.

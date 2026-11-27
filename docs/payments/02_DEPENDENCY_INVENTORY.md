@@ -1,5 +1,8 @@
 # Pinned dependency inventory and source evidence
 
+DEC-039 source additions: wallet.listCompleteHistoryPage uses convex-helpers/server/stream at the already-installed0.1.123 direct pin; package and lock root agree with unchanged resolved module. Additive walletTransactions.by_userId_and_reference and paymentTransactions.by_userId_and_provider_and_orderRefNum bound cross-page joins. Existing createdAt indexes supply lazy sorted streams. Player wallet now calls the complete endpoint; old capped/offset endpoints remain for compatibility. New tests: convex-test/walletCompleteHistory.test.ts and __tests__/ui/WalletCompleteHistory.test.tsx. No connected index/codegen operation.
+
+
 Baseline `ed173e603ed6a9cca9a7a9b934411821bc78f589`; source refs are immutable baseline anchors. Repository-wide scan used tracked baseline files, not new migration documents. Line indexes below are reproducible search evidence, not assertions that every mention is executable. Read callers and actual authorization/financial sinks before classifying code as active/dead. No application source was changed.
 
 See [plan](01_IMPLEMENTATION_PLAN.md), [security](03_SECURITY_FINDINGS.md), [retirement](09_EASYPAISA_RETIREMENT.md). This file supplies exact paths to their grouped recommendations. The scan excludes binary attachments and the lockfile from textual matching; technology declarations/lockfile presence were inspected separately, not installed or upgraded. It is not a full Git-object secret audit or live deployment audit.

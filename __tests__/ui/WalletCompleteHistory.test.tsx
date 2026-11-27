@@ -1,0 +1,128 @@
+import React from "react";
+import { render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { useAction, useConvex, useMutation, useQuery } from "convex/react";
+import { useFocusEffect } from "expo-router";
+import { getFunctionName } from "convex/server";
+import WalletScreen from "../../app/(player)/wallet";
+
+const mockToast = jest.fn();
+jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
+let mockUser = { _id: "wallet-owner", email: "owner@example.test", username: "owner" };
+jest.mock("../../src/context/AuthContext", () => ({ useAuth: () => ({ user: mockUser, loading: false }) }));
+jest.mock("../../src/hooks/useToast", () => ({ useToast: () => ({ showToast: mockToast }) }));
+jest.mock("../../src/hooks/usePerfLoadingDeps", () => ({ usePerfLoadingDeps: () => {} }));
+jest.mock("../../src/hooks/useRouteLogger", () => ({ useRouteLogger: () => {} }));
+jest.mock("../../src/components/Screen", () => {
+  const React = require("react");
+  const { View } = require("react-native");
+  return { __esModule: true, default: ({ children }: { children: React.ReactNode }) => React.createElement(View, null, children) };
+});
+jest.mock("../../src/components/AppHeader", () => ({ __esModule: true, default: () => null }));
+jest.mock("../../src/features/payments/NativePaymentPanel", () => ({ __esModule: true, default: () => null }));
+jest.mock("../../src/components/AppModalPrimitives", () => ({ AppDrawer: () => null, AppDialog: () => null,
+  AppModalBody: () => null, AppModalFooter: () => null, AppModalHeader: () => null }));
+jest.mock("../../src/services/convex/bookingRequestService", () => ({
+  getUserRequests: jest.fn(async () => ({ ok: true, data: [] })), getOffersForUser: jest.fn(async () => ({ ok: true, data: [] })),
+}));
+jest.mock("../../src/utils/perfInstrumentation", () => ({ Perf: { measureAsync: (_name: string, work: () => unknown) => work(), metric: () => {} } }));
+
+const repair = jest.fn();
+const empty = { ok: true, repairedCount: 0, creditedAmount: 0, hasMore: false };
+beforeEach(() => {
+  mockUser = { _id: "wallet-owner", email: "owner@example.test", username: "owner" };
+  mockToast.mockReset();
+  repair.mockReset().mockResolvedValue(empty);
+  (useFocusEffect as jest.Mock).mockImplementation((effect) => React.useEffect(effect, [effect]));
+  (useMutation as jest.Mock).mockReturnValue(repair);
+  const action = jest.fn();
+  (useAction as jest.Mock).mockReturnValue(action);
+  const client = { query: jest.fn(async () => ({ page: [], isDone: true, continueCursor: null, total: 0 })) };
+  (useConvex as jest.Mock).mockReturnValue(client);
+  (useQuery as jest.Mock).mockImplementation((reference, args) => {
+    if (args === "skip") return undefined;
+    const name = getFunctionName(reference);
+    if (name === "wallet:getSummary") return { balance: 100, heldBalance: 0 };
+    if (name === "bookings:listIntentsByUser") return [];
+    if (name === "easypaisa:getCapability") return { available: false, reason: "Unavailable" };
+    return undefined;
+  });
+});
+
+const historyRow = (title: string) => ({ id: title, title, amount: 10, createdAt: 100, kind: "deposit", status: "completed", reference: null });
+const openTransactions = async () => {
+  const user = userEvent.setup();
+  await user.press(screen.getByText(/^Transactions \(/));
+  return user;
+};
+
+test("an empty page offers explicit continuation and uses the complete-history cursor", async () => {
+  const query = jest.fn().mockResolvedValueOnce({ page: [], isDone: false, continueCursor: "older-cursor" })
+    .mockResolvedValueOnce({ page: [historyRow("Older transaction")], isDone: true, continueCursor: null });
+  (useConvex as jest.Mock).mockReturnValue({ query });
+  render(<WalletScreen />);
+  const user = await openTransactions();
+  const button = await screen.findByRole("button", { name: "Load older transactions" });
+  expect(query).toHaveBeenCalledTimes(1);
+  expect(screen.getByText("No matching transactions on this page")).toBeOnTheScreen();
+  await user.press(button);
+  expect(await screen.findByText("Older transaction")).toBeOnTheScreen();
+  expect(query).toHaveBeenCalledTimes(2);
+  expect(getFunctionName(query.mock.calls[1][0])).toBe("wallet:listCompleteHistoryPage");
+  expect(query.mock.calls[1][1]).toMatchObject({ cursor: "older-cursor", userId: "wallet-owner" });
+  expect(screen.queryByRole("button", { name: "Load older transactions" })).not.toBeOnTheScreen();
+  expect(screen.queryByText(/total|Contact support if you need a complete statement/)).not.toBeOnTheScreen();
+});
+
+test("a failed continuation preserves loaded records and retries the same cursor", async () => {
+  const query = jest.fn().mockResolvedValueOnce({ page: [historyRow("Recent transaction")], isDone: false, continueCursor: "same-cursor" })
+    .mockRejectedValueOnce(new Error("secret-backend-details"))
+    .mockResolvedValueOnce({ page: [historyRow("Older transaction")], isDone: true, continueCursor: null });
+  (useConvex as jest.Mock).mockReturnValue({ query });
+  render(<WalletScreen />);
+  const user = await openTransactions();
+  await user.press(await screen.findByRole("button", { name: "Load older transactions" }));
+  const retry = await screen.findByRole("button", { name: "Retry history" });
+  expect(screen.getByText("Recent transaction")).toBeOnTheScreen();
+  expect(screen.queryByText("secret-backend-details")).not.toBeOnTheScreen();
+  await user.press(retry);
+  expect(await screen.findByText("Older transaction")).toBeOnTheScreen();
+  expect(query.mock.calls.slice(1).map(([, args]) => args.cursor)).toEqual(["same-cursor", "same-cursor"]);
+});
+
+test("a loaded previous account and its late continuation cannot appear under the new account", async () => {
+  let resolve!: (value: any) => void;
+  const pending = new Promise(done => { resolve = done; });
+  const query = jest.fn().mockResolvedValueOnce({ page: [historyRow("Owner private transaction")], isDone: false, continueCursor: "owner-cursor" })
+    .mockReturnValueOnce(pending)
+    .mockResolvedValueOnce({ page: [historyRow("Other transaction")], isDone: true, continueCursor: null });
+  (useConvex as jest.Mock).mockReturnValue({ query });
+  const view = render(<WalletScreen />);
+  const user = await openTransactions();
+  await user.press(await screen.findByRole("button", { name: "Load older transactions" }));
+  mockUser = { _id: "wallet-other", email: "other@example.test", username: "other" };
+  view.rerender(<WalletScreen />);
+  expect(screen.queryByText("Owner private transaction")).not.toBeOnTheScreen();
+  expect(await screen.findByText("Other transaction")).toBeOnTheScreen();
+  resolve({ page: [historyRow("Late private transaction")], isDone: false, continueCursor: "private-cursor" });
+  await pending;
+  expect(screen.queryByText("Late private transaction")).not.toBeOnTheScreen();
+  expect(screen.getByText("Other transaction")).toBeOnTheScreen();
+  expect(screen.queryByRole("button", { name: "Load older transactions" })).not.toBeOnTheScreen();
+});
+
+test("unmounted history responses cannot surface through a new wallet instance", async () => {
+  let resolve!: (value: any) => void;
+  const pending = new Promise(done => { resolve = done; });
+  const query = jest.fn().mockReturnValueOnce(pending)
+    .mockResolvedValueOnce({ page: [], isDone: true, continueCursor: null });
+  (useConvex as jest.Mock).mockReturnValue({ query });
+  const first = render(<WalletScreen />);
+  await waitFor(() => expect(query).toHaveBeenCalledTimes(1));
+  first.unmount();
+  render(<WalletScreen />);
+  await openTransactions();
+  resolve({ page: [historyRow("Unmounted private transaction")], isDone: false, continueCursor: "private-cursor" });
+  await pending;
+  expect(screen.queryByText("Unmounted private transaction")).not.toBeOnTheScreen();
+  expect(mockToast).not.toHaveBeenCalled();
+});

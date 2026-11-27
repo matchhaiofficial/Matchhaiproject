@@ -1,6 +1,8 @@
 import { query, mutation, internalMutation } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
+import { stream, mergedStream } from "convex-helpers/server/stream";
+import schema from "./schema";
 import { Doc, Id } from "./_generated/dataModel";
 import { notifySuperAdminsWithdrawalReviewNeeded, notifyZoneAdminWithdrawalRequested } from "./withdrawalNotifications";
 import { requireCurrentUser, requireSelf } from "./authz";
@@ -500,6 +502,74 @@ export const listHistoryPage = query({
         ? `History is limited to the most recent ${WALLET_HISTORY_SCAN_LIMIT} records per source.`
         : "walletTransactions and paymentTransactions are merged after user-scoped reads to preserve existing transaction semantics.",
     };
+  },
+});
+
+// Complete traversal uses index keys (including the implicit creation time and
+// document ID), never a numeric offset into a moving, truncated collection.
+const completeHistoryFilters = v.object({
+  type: v.optional(v.string()), status: v.optional(v.string()),
+  dateRange: v.optional(v.string()), amountRange: v.optional(v.string()),
+});
+type HistorySource = { source: "wallet"; row: Doc<"walletTransactions"> }
+  | { source: "payment"; row: Doc<"paymentTransactions"> };
+
+export const listCompleteHistoryPage = query({
+  args: { userId: v.id("users"), limit: v.optional(v.number()),
+    cursor: v.optional(v.union(v.string(), v.null())), filters: v.optional(completeHistoryFilters) },
+  returns: v.object({ page: v.array(walletHistoryRowValidator), isDone: v.boolean(), continueCursor: nullableHistoryString }),
+  handler: async (ctx, args) => {
+    const { user } = await requireSelf(ctx, args.userId);
+    const limit = args.limit ?? 20;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new Error("Invalid history page size.");
+    const filters = { type: args.filters?.type || "all", status: args.filters?.status || "all",
+      dateRange: args.filters?.dateRange || "all", amountRange: args.filters?.amountRange || "all" };
+    const filterKey = JSON.stringify(filters);
+    let cursor: string | null = null;
+    if (args.cursor != null) {
+      try {
+        if (args.cursor.length > 2048) throw new Error();
+        const saved = JSON.parse(args.cursor);
+        const key = JSON.parse(saved.key);
+        if (saved.version !== 1 || saved.owner !== user._id || saved.filters !== filterKey
+          || !Array.isArray(key) || key.length !== 3
+          || !Number.isFinite(key[0]) || !Number.isFinite(key[1]) || typeof key[2] !== "string"
+          || !(ctx.db.normalizeId("walletTransactions", key[2]) || ctx.db.normalizeId("paymentTransactions", key[2]))) throw new Error();
+        cursor = saved.key;
+      } catch { throw new Error("Invalid history cursor. Refresh history."); }
+    }
+    const wallet = stream(ctx.db, schema).query("walletTransactions")
+      .withIndex("by_userId_and_createdAt", q => q.eq("userId", user._id)).order("desc")
+      .map<HistorySource>(async row => ({ source: "wallet", row }));
+    const payments = stream(ctx.db, schema).query("paymentTransactions")
+      .withIndex("by_userId_and_provider_and_createdAt", q => q.eq("userId", user._id).eq("provider", "easypaisa"))
+      .order("desc").map<HistorySource>(async row => ({ source: "payment", row }));
+    const rows = mergedStream([wallet, payments], ["createdAt", "_creationTime", "_id"])
+      .map(async item => {
+        if (item.source === "payment") {
+          // Suppress linked attempts even when the ledger row is on another page.
+          const linked = await ctx.db.query("walletTransactions")
+            .withIndex("by_userId_and_reference", q => q.eq("userId", user._id).eq("reference", `easypaisa:${item.row.orderRefNum}`)).first();
+          if (linked) return null;
+        }
+        const row = item.source === "wallet" ? buildWalletHistoryRows([item.row], [])[0] : buildWalletHistoryRows([], [item.row])[0];
+        return matchesWalletHistoryFilters(row, filters) ? { item, row } : null;
+      });
+    // At most six consumed source rows + one merge lookahead. Lookups happen
+    // after merging, and only once per consumed row (dedup OR enrichment).
+    // The byte budget counts source documents; the row cap also bounds large
+    // legacy metadata/payload lookups. Short/empty pages still have a cursor.
+    const result = await rows.paginate({ numItems: limit, cursor, maximumRowsRead: 6, maximumBytesRead: 1024 * 1024 });
+    const page = await Promise.all(result.page.map(async ({ item, row }) => {
+      if (item.source !== "wallet" || !item.row.reference?.startsWith("easypaisa:")) return row;
+      const orderRefNum = item.row.reference.slice("easypaisa:".length);
+      const payment = await ctx.db.query("paymentTransactions")
+        .withIndex("by_userId_and_provider_and_orderRefNum", q => q.eq("userId", user._id).eq("provider", "easypaisa")
+          .eq("orderRefNum", orderRefNum)).first();
+      return buildWalletHistoryRows([item.row], payment ? [payment] : [])[0];
+    }));
+    return { page, isDone: result.isDone, continueCursor: result.isDone ? null
+      : JSON.stringify({ version: 1, owner: user._id, filters: filterKey, key: result.continueCursor }) };
   },
 });
 

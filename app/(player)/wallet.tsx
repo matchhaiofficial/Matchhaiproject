@@ -451,8 +451,18 @@ export default function WalletScreen() {
   const [walletHistoryDone, setWalletHistoryDone] = useState(false);
   const [walletHistoryLoading, setWalletHistoryLoading] = useState(false);
   const [walletHistoryLoadingMore, setWalletHistoryLoadingMore] = useState(false);
-  const [walletHistoryTotal, setWalletHistoryTotal] = useState(0);
-  const [walletHistoryTruncated, setWalletHistoryTruncated] = useState(false);
+  const historyScope = JSON.stringify([userId, transactionFilters]);
+  const historyScopeRef = useRef(historyScope);
+  historyScopeRef.current = historyScope;
+  const [loadedHistoryScope, setLoadedHistoryScope] = useState(historyScope);
+  const [walletHistoryError, setWalletHistoryError] = useState(false);
+  const historyRequestRef = useRef(0);
+  const historyBusyRef = useRef<string | null>(null);
+  const historyMountedRef = useRef(true);
+  useEffect(() => {
+    historyMountedRef.current = true;
+    return () => { historyMountedRef.current = false; historyRequestRef.current++; };
+  }, []);
 
   const bookingIntents = useQuery(
     api.bookings.listIntentsByUser,
@@ -538,49 +548,34 @@ export default function WalletScreen() {
   }, []);
 
   const fetchWalletHistoryPage = useCallback(async (options?: { append?: boolean }) => {
-    if (!userId) {
-      setWalletHistory([]);
-      setWalletHistoryCursor(null);
-      setWalletHistoryDone(true);
-      setWalletHistoryTotal(0);
-      setWalletHistoryTruncated(false);
-      return;
-    }
     const append = options?.append === true;
-    if (append && (walletHistoryLoadingMore || walletHistoryDone)) return;
-    if (append) {
-      setWalletHistoryLoadingMore(true);
-    } else {
-      setWalletHistoryLoading(true);
+    if (!userId || (append && (historyBusyRef.current === historyScope || walletHistoryDone || loadedHistoryScope !== historyScope))) return;
+    const requestId = ++historyRequestRef.current;
+    historyBusyRef.current = historyScope;
+    const current = () => historyMountedRef.current && historyScopeRef.current === historyScope && historyRequestRef.current === requestId;
+    if (append) setWalletHistoryLoadingMore(true);
+    else {
+      setWalletHistory([]); setWalletHistoryCursor(null); setWalletHistoryDone(false);
+      setLoadedHistoryScope(historyScope); setWalletHistoryLoading(true);
     }
+    setWalletHistoryError(false);
     try {
-      const result: any = await convexClient.query((api as any).wallet.listHistoryPage, {
-        userId,
-        limit: WALLET_HISTORY_PAGE_SIZE,
-        cursor: append ? walletHistoryCursor : null,
-        filters: transactionFilters,
+      const result = await convexClient.query(api.wallet.listCompleteHistoryPage, {
+        userId, limit: WALLET_HISTORY_PAGE_SIZE, cursor: append ? walletHistoryCursor : null, filters: transactionFilters,
       });
-      const page = Array.isArray(result?.page) ? result.page : [];
-      setWalletHistory((current) => append ? mergeWalletHistory(current, page) : page);
-      setWalletHistoryCursor(result?.continueCursor ?? null);
-      setWalletHistoryDone(Boolean(result?.isDone));
-      setWalletHistoryTotal(Number(result?.total || page.length));
-      setWalletHistoryTruncated(Boolean(result?.truncated));
-    } catch (error) {
-      Logger.error("Wallet", "Failed to fetch wallet history page", error);
+      if (!current()) return;
+      setWalletHistory(previous => append ? mergeWalletHistory(previous, result.page) : result.page);
+      setWalletHistoryCursor(result.continueCursor);
+      setWalletHistoryDone(result.isDone);
+    } catch {
+      if (current()) setWalletHistoryError(true);
     } finally {
-      setWalletHistoryLoading(false);
-      setWalletHistoryLoadingMore(false);
+      if (current()) {
+        historyBusyRef.current = null;
+        setWalletHistoryLoading(false); setWalletHistoryLoadingMore(false);
+      }
     }
-  }, [
-    convexClient,
-    mergeWalletHistory,
-    transactionFilters,
-    userId,
-    walletHistoryCursor,
-    walletHistoryDone,
-    walletHistoryLoadingMore,
-  ]);
+  }, [convexClient, historyScope, loadedHistoryScope, mergeWalletHistory, transactionFilters, userId, walletHistoryCursor, walletHistoryDone]);
 
   useFocusEffect(
     useCallback(() => {
@@ -681,7 +676,7 @@ export default function WalletScreen() {
     Number(transactionFilters.status !== DEFAULT_WALLET_FILTERS.status) +
     Number(transactionFilters.dateRange !== DEFAULT_WALLET_FILTERS.dateRange) +
     Number(transactionFilters.amountRange !== DEFAULT_WALLET_FILTERS.amountRange);
-  const walletTransactions = walletHistory || [];
+  const walletTransactions = loadedHistoryScope === historyScope ? walletHistory : [];
   const filteredWalletHistory = walletTransactions;
   const hasActiveCheckout = ACTIVE_CHECKOUT_STATUSES.has(
     String(checkoutStatus?.status || ""),
@@ -985,7 +980,7 @@ export default function WalletScreen() {
           { key: "overview", label: "Overview" },
           {
             key: "transactions",
-            label: `Transactions (${walletHistoryTotal || walletHistory.length || 0}${walletHistoryTruncated ? "+" : ""})`,
+            label: `Transactions (${walletTransactions.length}${walletHistoryDone ? "" : "+"})`,
           },
         ]}
         value={activeTab}
@@ -1012,17 +1007,8 @@ export default function WalletScreen() {
                   <Text style={styles.transactionFilterSummary}>
                     {filteredWalletHistory.length} of {walletTransactions.length} transaction
                     {walletTransactions.length === 1 ? "" : "s"}
-                    {walletHistoryTotal > walletTransactions.length
-                      ? ` loaded (${walletHistoryTotal}${walletHistoryTruncated ? "+ recent" : " total"})`
-                      : walletHistoryTruncated
-                        ? " (recent history)"
-                        : ""}
+                    {walletHistoryDone ? " loaded" : " loaded; older records may remain"}
                   </Text>
-                  {walletHistoryTruncated ? (
-                    <Text style={styles.transactionFilterSummary}>
-                      Older transactions are not included in this view. Contact support if you need a complete statement.
-                    </Text>
-                  ) : null}
                 </View>
                 <Pressable
                   onPress={() => setFilterDrawerOpen(true)}
@@ -1053,10 +1039,9 @@ export default function WalletScreen() {
               </AppCard>
             ) : (
               <AppCard variant="empty" style={styles.emptyCard}>
-                <Text style={styles.emptyTitle}>No transactions yet</Text>
+                <Text style={styles.emptyTitle}>{walletHistoryDone ? "No matching transactions" : "No matching transactions on this page"}</Text>
                 <Text style={styles.emptyText}>
-                  Your payment and booking transaction history will appear
-                  here.
+                  {walletHistoryDone ? "Your payment and booking transaction history will appear here." : "Load older transactions to continue checking your history."}
                 </Text>
               </AppCard>
             )
@@ -1065,14 +1050,15 @@ export default function WalletScreen() {
           initialNumToRender={10}
           windowSize={11}
           ListFooterComponent={
-            walletHistoryLoadingMore ? (
-              <View style={styles.loaderWrap}>
-                <ActivityIndicator color={COLORS.accent} />
-              </View>
-            ) : null
+            <View style={styles.loaderWrap}>
+              {walletHistoryError && <Text style={styles.emptyText}>History is unavailable. Retry to continue.</Text>}
+              {(walletHistoryLoadingMore || walletHistoryLoading) ? <ActivityIndicator color={COLORS.accent} />
+                : (walletHistoryError || !walletHistoryDone) && <AppButton accessibilityRole="button" variant="secondary"
+                  onPress={() => fetchWalletHistoryPage({ append: walletHistoryCursor !== null })}>
+                  {walletHistoryError ? "Retry history" : "Load older transactions"}
+                </AppButton>}
+            </View>
           }
-          onEndReached={() => fetchWalletHistoryPage({ append: true })}
-          onEndReachedThreshold={0.4}
         />
       ) : (
         <ScrollView

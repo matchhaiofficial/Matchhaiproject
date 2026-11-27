@@ -1,5 +1,8 @@
 # Production readiness, rollout and rollback
 
+Complete-history compatibility (DEC-039): retain walletTransactions.by_userId_and_reference and paymentTransactions.by_userId_and_provider_and_orderRefNum, original history indexes/endpoints and existing ledger/payment rows. New clients use listCompleteHistoryPage and its versioned owner/filter cursor; never feed these cursors to legacy offset paging. Verify actual indexes, deployed byte/read usage, old/new clients and device pagination under separate authorization. No connected deployment/codegen, data rewrite or financial reset performed.
+
+
 Captain refund recovery (DEC-038): retain by_captainAUid_status_teamAPaymentStatus and additive hasMore compatibility. New clients expose explicit remaining checks; old clients preserve arguments/results and progress on another focus/retry because completed markers leave the paid queue. Verify actual index creation, client versions and historical rows under separate deployment authorization. Each command remains atomic; invalid evidence requires review, without skipping or erasing liabilities. Source row bounds do not prove total bytes/billing limits. No actual operation performed.
 
 Creation retry index (DEC-037): retain bookingIntents.by_creator_room_payment_status_createdAt with the earlier scope indexes on rollback. Verify actual creation and historical compatibility under separate deployment authorization; no connected codegen/index push performed. Nonfinite selected timestamp requires review without rewriting old history. Source-bounded document counts are not deployed byte/billing measurements.
