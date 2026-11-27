@@ -2944,16 +2944,45 @@ function getMatchJoinRequesterUid(notification: any) {
   return String(notification?.fromUid || data?.requesterUid || "");
 }
 
-async function closePendingJoinRequestsForJoinedUser(
-  ctx: any,
+// Resource guard, not an eligibility/captain policy. Refuse excess history rather
+// than partially accept approvals or commit a hold with incomplete cleanup.
+const MAX_MATCH_JOIN_REQUEST_NOTIFICATIONS = 512;
+
+async function readRelatedJoinRequests(
+  ctx: MutationCtx,
   matchroomId: Id<"matchrooms">,
-  joinedUid: string,
+  requesterUid: Id<"users">,
+  pendingOnly: boolean,
+) {
+  const notifications: Doc<"notifications">[] = [];
+  for (const type of MATCH_JOIN_REQUEST_TYPES) {
+    const direct = await ctx.db.query("notifications")
+      .withIndex("by_matchroomId_type_fromUid_status", (q) => {
+        const scoped = q.eq("matchroomId", matchroomId).eq("type", type).eq("fromUid", requesterUid);
+        return pendingOnly ? scoped.eq("status", "pending") : scoped;
+      }).take(MAX_MATCH_JOIN_REQUEST_NOTIFICATIONS - notifications.length + 1);
+    notifications.push(...direct);
+    if (notifications.length > MAX_MATCH_JOIN_REQUEST_NOTIFICATIONS) throw new Error("Join request notification history requires review.");
+    // Legacy rows omit fromUid. A present fromUid always wins over data hints,
+    // matching getMatchJoinRequesterUid and preventing cross-requester updates.
+    const legacy = await ctx.db.query("notifications")
+      .withIndex("by_matchroomId_type_fromUid_requesterUid_status", (q) => {
+        const scoped = q.eq("matchroomId", matchroomId).eq("type", type).eq("fromUid", undefined).eq("data.requesterUid", String(requesterUid));
+        return pendingOnly ? scoped.eq("status", "pending") : scoped;
+      }).take(MAX_MATCH_JOIN_REQUEST_NOTIFICATIONS - notifications.length + 1);
+    notifications.push(...legacy);
+    if (notifications.length > MAX_MATCH_JOIN_REQUEST_NOTIFICATIONS) throw new Error("Join request notification history requires review.");
+  }
+  return notifications;
+}
+
+async function closePendingJoinRequestsForJoinedUser(
+  ctx: MutationCtx,
+  matchroomId: Id<"matchrooms">,
+  joinedUid: Id<"users">,
   now: number,
 ) {
-  const notifications = await ctx.db
-    .query("notifications")
-    .withIndex("by_matchroomId", (q: any) => q.eq("matchroomId", matchroomId))
-    .collect();
+  const notifications = await readRelatedJoinRequests(ctx, matchroomId, joinedUid, true);
 
   for (const notification of notifications) {
     if (
@@ -6223,6 +6252,9 @@ export const respondToMatchroomJoinRequest = mutation({
     if (!isCaptainResponder) {
       throw new Error("Only captains can respond to join requests");
     }
+    if (approvalRequired && String(notif.toUid) !== String(actor._id)) {
+      throw new Error("You can only submit your own captain approval.");
+    }
 
     if (isRoomExpired(room)) {
       await ctx.db.patch(args.notificationId, { status: "rejected", updatedAt: now });
@@ -6235,16 +6267,8 @@ export const respondToMatchroomJoinRequest = mutation({
     const requesterUsername = notif.fromUsername || "Player";
     const role = data?.role || "Flex";
     const targetTeam = data?.targetTeam || "Any";
-    const relatedNotifications = approvalRequired && requesterUid
-      ? (await ctx.db
-          .query("notifications")
-          .withIndex("by_matchroomId", (q) => q.eq("matchroomId", matchroomId as Id<"matchrooms">))
-          .collect()).filter((notification) => {
-            return (
-              isMatchJoinRequestNotification(notification) &&
-              getMatchJoinRequesterUid(notification) === requesterUid
-            );
-          })
+    const relatedNotifications = approvalRequired && requester
+      ? await readRelatedJoinRequests(ctx, room._id, requester._id, false)
       : [notif];
 
     if (!requesterUid) {
@@ -6520,7 +6544,7 @@ async function confirmMatchroomSeatIntentForUser(
         paymentStatus: "paid",
         updatedAt: now,
       });
-      await closePendingJoinRequestsForJoinedUser(ctx, room._id, payerUid, now);
+      await closePendingJoinRequestsForJoinedUser(ctx, room._id, payer._id, now);
       return { ok: true, matchroomId: room._id, alreadyConfirmed: true };
     }
 
@@ -6635,7 +6659,7 @@ async function confirmMatchroomSeatIntentForUser(
         updatedAt: now,
       });
     }
-    await closePendingJoinRequestsForJoinedUser(ctx, intent.matchroomId, payerUid, now);
+    await closePendingJoinRequestsForJoinedUser(ctx, intent.matchroomId, payer._id, now);
 
     await acceptSeatPaymentNotifications(ctx, payer._id, args.intentId, now);
 

@@ -1823,6 +1823,8 @@ export default defineSchema({
     .index("by_teamId_type_status", ["teamId", "type", "status"])
     .index("by_matchroomId", ["matchroomId"])
     .index("by_matchroomId_type_status", ["matchroomId", "type", "status"])
+    .index("by_matchroomId_type_fromUid_status", ["matchroomId", "type", "fromUid", "status"])
+    .index("by_matchroomId_type_fromUid_requesterUid_status", ["matchroomId", "type", "fromUid", "data.requesterUid", "status"])
     .index("by_entityKey", ["entityKey"])
     .index("by_dedupeKey", ["dedupeKey"])
     // Dedupe lookups inspect the newest records first. Keeping creation time

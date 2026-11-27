@@ -6,6 +6,8 @@ See [plan](01_IMPLEMENTATION_PLAN.md), [security](03_SECURITY_FINDINGS.md), [ret
 
 ## 1. Traced core dependencies
 
+2026-11-27 join-request follow-up: `matchrooms.readRelatedJoinRequests` serves captain response and paid cleanup using two additive notification indexes, across both request type names and direct/legacy requester identity. Aggregate limit of 512 refuses excess work for review. Required captain response binds actor to addressed notification before writes. Source reviewer confirmed the bounds and authorization fix;21 focused tests pass before broad checks. Third creation room-wide scan/bulk refund repair remain open; no deployed index/actual operation claimed.
+
 2026-11-27 native simulation: `payments.initiate/requestCancellation/getCapabilities` expose guarded synthetic commands from stored intent only. Server-only `MATCHHAI_PAYMENT_MOCK_SCENARIO` configures new attempts; stored scenario controls recovery. `src/features/payments/NativePaymentPanel.tsx` mounts in player wallet, reuses AppCard/AppButton/theme, confirms quotes and observes one owned status plus bounded ten-item cursor history. Default example flags remain zero/scenario empty. Internal bounded lifecycle is committed as `e143a60`. Original legacy top-up UI/routes/history remain compatible; no actual method or provider/connected action.
 
 2026-11-27 synthetic application: `payments.applyMockReceipt` composes existing `wallet.addFunds` in one parent mutation, with receipt proof and application audit. No second wallet implementation. `wallet.ts` customer metadata/history explicitly identifies mock/synthetic funds, using fixed labels and no raw payload. Additive receipt application pointer/timestamp and audit link; no historic balance/row rewrite or production transport.

@@ -32,6 +32,138 @@ async function fixture() {
 }
 
 describe("seat confirmation notification read boundary", () => {
+  test.each([true, false])("a captain cannot submit another captain's required decision accept=%s", async (accept) => {
+    const f = await fixture();
+    const target = await f.t.run(async (ctx) => {
+      const owner = await ctx.db.get(f.otherId);
+      if (!owner) throw new Error("Missing fixture captain");
+      const { _id, _creationTime, ...fields } = owner;
+      const captainB = await ctx.db.insert("users", { ...fields, authId: "captain_b", email: "captain_b@example.test", username: "captain_b", usernameLower: "captain_b" });
+      await ctx.db.patch(f.roomId, { captainUidA: String(f.otherId), captainUidB: String(captainB) });
+      const data = { requesterUid: String(f.userId), approvalRequired: true, requiredCaptainUids: [String(f.otherId), String(captainB)] };
+      await ctx.db.insert("notifications", { toUid: f.otherId, fromUid: f.userId, matchroomId: f.roomId, type: "match.join_request", status: "accepted", data, createdAt: 1, updatedAt: 1 });
+      return await ctx.db.insert("notifications", { toUid: captainB, fromUid: f.userId, matchroomId: f.roomId, type: "match.join_request", status: "pending", data, createdAt: 1, updatedAt: 1 });
+    });
+    const before = await f.state();
+    await expect(f.t.withIdentity({ subject: "seat_other" }).mutation(api.matchrooms.respondToMatchroomJoinRequest,
+      { notificationId: target, hostUid: String(f.otherId), accept })).rejects.toThrow(/own.*approval|approval.*recipient/i);
+    expect(await f.state()).toEqual(before);
+  });
+
+  test("two captains approving their own notifications satisfy the unchanged approval requirement", async () => {
+    const f = await fixture();
+    const { captainB, first, second } = await f.t.run(async (ctx) => {
+      const owner = await ctx.db.get(f.otherId);
+      if (!owner) throw new Error("Missing fixture captain");
+      const { _id, _creationTime, ...fields } = owner;
+      const captainB = await ctx.db.insert("users", { ...fields, authId: "captain_b", email: "captain_b@example.test", username: "captain_b", usernameLower: "captain_b" });
+      await ctx.db.patch(f.roomId, { captainUidA: String(f.otherId), captainUidB: String(captainB) });
+      const data = { requesterUid: String(f.userId), approvalRequired: true, requiredCaptainUids: [String(f.otherId), String(captainB)] };
+      const base = { fromUid: f.userId, matchroomId: f.roomId, type: "match.join_request", status: "pending" as const, data, createdAt: 1, updatedAt: 1 };
+      return { captainB, first: await ctx.db.insert("notifications", { ...base, toUid: f.otherId }), second: await ctx.db.insert("notifications", { ...base, toUid: captainB }) };
+    });
+    expect(await f.t.withIdentity({ subject: "seat_other" }).mutation(api.matchrooms.respondToMatchroomJoinRequest,
+      { notificationId: first, hostUid: String(f.otherId), accept: true })).toMatchObject({ ok: true, message: "Approval recorded. Waiting for the remaining captain approvals." });
+    expect((await f.state()).notifications.find((n) => n._id === second)?.status).toBe("pending");
+    expect(await f.t.withIdentity({ subject: "captain_b" }).mutation(api.matchrooms.respondToMatchroomJoinRequest,
+      { notificationId: second, hostUid: String(captainB), accept: true })).toMatchObject({ ok: true, message: "All captains approved. The player must now pay to confirm the slot." });
+    expect((await f.state()).ledger).toHaveLength(0);
+  });
+
+  test("large unrelated history and terminal requests do not block payer cleanup or change other owners", async () => {
+    const f = await fixture();
+    const ids = await f.t.run(async (ctx) => {
+      for (let i = 0; i < 600; i++) {
+        await ctx.db.insert("notifications", { toUid: f.otherId, fromUid: f.otherId, matchroomId: f.roomId, type: "match.join_request",
+          status: "pending", data: { requesterUid: String(f.otherId) }, createdAt: 1, updatedAt: 1 });
+        await ctx.db.insert("notifications", { toUid: f.otherId, fromUid: f.userId, matchroomId: f.roomId, type: "match.join_request",
+          status: "accepted", data: { requesterUid: String(f.userId) }, createdAt: 1, updatedAt: 1 });
+      }
+      const direct = await ctx.db.insert("notifications", { toUid: f.otherId, fromUid: f.userId, matchroomId: f.roomId,
+        type: "match.join_request", status: "pending", data: { requesterUid: String(f.otherId) }, createdAt: 1, updatedAt: 1 });
+      const legacy = await ctx.db.insert("notifications", { toUid: f.otherId, matchroomId: f.roomId,
+        type: "match_join_request", status: "pending", data: { requesterUid: String(f.userId) }, createdAt: 1, updatedAt: 1 });
+      const conflicting = await ctx.db.insert("notifications", { toUid: f.otherId, fromUid: f.otherId, matchroomId: f.roomId,
+        type: "match_join_request", status: "pending", data: { requesterUid: String(f.userId) }, createdAt: 1, updatedAt: 1 });
+      const otherType = await ctx.db.insert("notifications", { toUid: f.otherId, fromUid: f.userId, matchroomId: f.roomId,
+        type: "unrelated", status: "pending", createdAt: 1, updatedAt: 1 });
+      return { direct, legacy, conflicting, otherType };
+    });
+    const before = await f.state();
+    await f.pay();
+    const after = await f.state();
+    expect(after.user).toMatchObject({ walletBalance: 85, walletHeldBalance: 15 });
+    for (const id of [ids.direct, ids.legacy]) expect(after.notifications.find((n) => n._id === id)?.status).toBe("accepted");
+    for (const n of before.notifications.filter((n) => n._id !== ids.direct && n._id !== ids.legacy))
+      expect(after.notifications.find((row) => row._id === n._id)).toEqual(n);
+  });
+
+  test.each([512, 513])("mixed legacy/direct/types share a single %s-item resource budget", async (count) => {
+    const f = await fixture();
+    await f.t.run(async (ctx) => {
+      for (let i = 0; i < count; i++) await ctx.db.insert("notifications", { toUid: f.otherId, matchroomId: f.roomId,
+        ...(i % 2 ? {} : { fromUid: f.userId }), type: i % 4 < 2 ? "match_join_request" : "match.join_request",
+        status: "pending", data: { requesterUid: String(f.userId) }, createdAt: 1, updatedAt: 1 });
+    });
+    const before = await f.state();
+    if (count > 512) {
+      await expect(f.pay()).rejects.toThrow(/join.*notification.*review/i);
+      expect(await f.state()).toEqual(before);
+    } else {
+      await f.pay();
+      const after = await f.state();
+      expect(after.notifications.filter((n) => n.type === "match_join_request" || n.type === "match.join_request").every((n) => n.status === "accepted")).toBe(true);
+      expect(after.ledger.filter((row) => row.type === "hold")).toHaveLength(1);
+    }
+  });
+
+  test("captain approval retains an already accepted legacy co-captain record", async () => {
+    const f = await fixture();
+    const target = await f.t.run(async (ctx) => {
+      const captainB = await ctx.db.insert("users", { authId: "captain_b", email: "captain_b@example.test", fullName: "Captain B", username: "captain_b", usernameLower: "captain_b", accountType: "player",
+        isOnline: false, kycVerificationStatus: "verified", createdAt: 1, updatedAt: 1 });
+      await ctx.db.patch(f.roomId, { captainUidA: String(f.otherId), captainUidB: String(captainB) });
+      await ctx.db.insert("notifications", { toUid: captainB, matchroomId: f.roomId, type: "match_join_request", status: "accepted",
+        data: { requesterUid: String(f.userId), approvalRequired: true }, createdAt: 1, updatedAt: 1 });
+      return await ctx.db.insert("notifications", { toUid: f.otherId, fromUid: f.userId, matchroomId: f.roomId, type: "match.join_request", status: "pending",
+        data: { requesterUid: String(f.userId), approvalRequired: true, requiredCaptainUids: [String(f.otherId), String(captainB)] }, createdAt: 1, updatedAt: 1 });
+    });
+    expect(await f.t.withIdentity({ subject: "seat_other" }).mutation(api.matchrooms.respondToMatchroomJoinRequest,
+      { notificationId: target, hostUid: String(f.otherId), accept: true })).toMatchObject({ ok: true, message: "All captains approved. The player must now pay to confirm the slot." });
+    const after = await f.state();
+    expect(after.ledger).toHaveLength(0);
+    expect(after.notifications.find((n) => n._id === target)?.status).toBe("accepted");
+  });
+
+  test.each([
+    ["match_join_request", false], ["match_join_request", true], ["match.join_request", false], ["match.join_request", true],
+  ] as const)("excess payer join history %s legacy=%s rolls back all financial writes", async (type, legacy) => {
+    const f = await fixture();
+    await f.t.run(async (ctx) => {
+      for (let i = 0; i < 513; i++) await ctx.db.insert("notifications", { toUid: f.otherId, matchroomId: f.roomId,
+        ...(legacy ? {} : { fromUid: f.userId }), type, status: "pending", data: { requesterUid: String(f.userId) }, createdAt: 1, updatedAt: 1 });
+    });
+    const before = await f.state();
+    await expect(f.pay()).rejects.toThrow(/join.*notification.*review/i);
+    expect(await f.state()).toEqual(before);
+  });
+
+  test.each([
+    ["match_join_request", false], ["match_join_request", true], ["match.join_request", false], ["match.join_request", true],
+  ] as const)("captain response refuses excess related %s legacy=%s before changing approvals", async (type, legacy) => {
+    const f = await fixture();
+    const ids = await f.t.run(async (ctx) => {
+      const ids = [];
+      for (let i = 0; i < 513; i++) ids.push(await ctx.db.insert("notifications", { toUid: f.otherId, matchroomId: f.roomId,
+        ...(legacy ? {} : { fromUid: f.userId }), type, status: "pending", data: { requesterUid: String(f.userId), approvalRequired: true }, createdAt: 1, updatedAt: 1 }));
+      return ids;
+    });
+    const before = await f.state();
+    await expect(f.t.withIdentity({ subject: "seat_other" }).mutation(api.matchrooms.respondToMatchroomJoinRequest,
+      { notificationId: ids[0], hostUid: String(f.otherId), accept: false })).rejects.toThrow(/join.*notification.*review/i);
+    expect(await f.state()).toEqual(before);
+  });
+
   test.each(["match_seat_invitation", "match.payment_required"])("excess matching %s history is explicit review and rolls back the hold", async (type) => {
     const { t, userId, intentId, pay, state } = await fixture();
     await t.run(async (ctx) => {
