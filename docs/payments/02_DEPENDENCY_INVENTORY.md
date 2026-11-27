@@ -1,5 +1,8 @@
 # Pinned dependency inventory and source evidence
 
+DEC-040 source addition: zoneWallet.getSummary uses matchrooms.by_zoneOwnerUid_status_resultVerificationStatus_venuePayoutStatus for completed/resolved candidates in absent/pending payout-marker states. Combined limit200 plus sentinel refuses partial summaries. New convex-test/zonePendingPayoutVisibility.test.ts covers historical crowding, legacy markers, aggregate overflow, branch boundary and query-only effects; existing zoneWalletSettlement.test.ts preserves clearing/once-only settlement. The same module's lifetime wallet collection and branch-history collection remain unresolved. No connected index/codegen change.
+
+
 DEC-039 source additions: wallet.listCompleteHistoryPage uses convex-helpers/server/stream at the already-installed0.1.123 direct pin; package and lock root agree with unchanged resolved module. Additive walletTransactions.by_userId_and_reference and paymentTransactions.by_userId_and_provider_and_orderRefNum bound cross-page joins. Existing createdAt indexes supply lazy sorted streams. Player wallet now calls the complete endpoint; old capped/offset endpoints remain for compatibility. New tests: convex-test/walletCompleteHistory.test.ts and __tests__/ui/WalletCompleteHistory.test.tsx. No connected index/codegen operation.
 
 

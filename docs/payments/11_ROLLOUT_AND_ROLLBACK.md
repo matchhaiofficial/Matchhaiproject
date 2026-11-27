@@ -1,5 +1,8 @@
 # Production readiness, rollout and rollback
 
+Venue liability visibility (DEC-040): retain matchrooms.by_zoneOwnerUid_status_resultVerificationStatus_venuePayoutStatus and original owner/status index for compatible callers. Verify actual index creation and historical absent/pending/paid markers under separate deployment authority. More than200 resolved unpaid candidates now requires full review instead of silently understating pending amounts; provide operational review before acceptance. Do not remove liabilities, rewrite markers or weaken payout/clearing policy to clear this gate. Lifetime ledger/branch-history reads remain open. No connected operation performed.
+
+
 Complete-history compatibility (DEC-039): retain walletTransactions.by_userId_and_reference and paymentTransactions.by_userId_and_provider_and_orderRefNum, original history indexes/endpoints and existing ledger/payment rows. New clients use listCompleteHistoryPage and its versioned owner/filter cursor; never feed these cursors to legacy offset paging. Verify actual indexes, deployed byte/read usage, old/new clients and device pagination under separate authorization. No connected deployment/codegen, data rewrite or financial reset performed.
 
 

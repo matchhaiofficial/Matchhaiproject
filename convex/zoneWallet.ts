@@ -1,10 +1,11 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
-import { Id } from "./_generated/dataModel";
+import { Doc, Id } from "./_generated/dataModel";
 import { query } from "./_generated/server";
 import { getOwnedZoneForCurrentUser } from "./authz";
 
 const KARACHI_OFFSET_MS = 5 * 60 * 60 * 1000;
+const PENDING_VENUE_PAYOUT_REVIEW_LIMIT = 200;
 
 function getKarachiPeriodStarts(now = Date.now()) {
   const local = new Date(now + KARACHI_OFFSET_MS);
@@ -174,6 +175,14 @@ function serializeTransaction(
 // available balance. Time windows use Asia/Karachi business-day boundaries.
 export const getSummary = query({
   args: { branchId: v.optional(v.string()) },
+  returns: v.union(v.null(), v.object({
+    availableBalance: v.number(), pendingBalance: v.number(), pendingEarnings: v.number(),
+    pendingEarningCount: v.number(), nextPayoutEligibleAt: v.union(v.number(), v.null()),
+    totalEarned: v.number(), totalWithdrawn: v.number(), todayEarned: v.number(), weekEarned: v.number(), monthEarned: v.number(),
+    pendingWithdrawals: v.number(), transactionCount: v.number(), zoneId: v.string(), zoneName: v.string(),
+    selectedBranchId: v.union(v.string(), v.null()), selectedBranchName: v.union(v.string(), v.null()),
+    branchFilteringAvailable: v.literal(true), timezone: v.literal("Asia/Karachi"),
+  })),
   handler: async (ctx, args) => {
     const actor = await getOwnedZoneForCurrentUser(ctx);
     if (!actor.zone) return null;
@@ -191,16 +200,21 @@ export const getSummary = query({
       .order("desc")
       .collect();
 
-    // Completed rooms retain a pending venue payout marker during the 24-hour
-    // clearing window. This indexed, bounded read makes those earnings visible
-    // immediately while keeping them out of the withdrawable wallet balance.
-    const completedRooms = await ctx.db
-      .query("matchrooms")
-      .withIndex("by_zoneOwnerUid_and_status", (q) =>
-        q.eq("zoneOwnerUid", String(actor.user._id)).eq("status", "completed"),
-      )
-      .order("desc")
-      .take(200);
+    // Paid and unresolved historical rooms must not crowd an older liability
+    // out of a recent-completed window. Include absent legacy payout markers;
+    // both exact ranges share one resource cap and refuse partial totals.
+    const completedRooms: Doc<"matchrooms">[] = [];
+    for (const payoutStatus of [undefined, "pending"] as const) {
+      const candidates = await ctx.db.query("matchrooms")
+        .withIndex("by_zoneOwnerUid_status_resultVerificationStatus_venuePayoutStatus", q =>
+          q.eq("zoneOwnerUid", String(actor.user._id)).eq("status", "completed")
+            .eq("resultVerification.status", "resolved").eq("venuePayoutStatus", payoutStatus))
+        .order("desc").take(PENDING_VENUE_PAYOUT_REVIEW_LIMIT + 1 - completedRooms.length);
+      completedRooms.push(...candidates);
+      if (completedRooms.length > PENDING_VENUE_PAYOUT_REVIEW_LIMIT) {
+        throw new Error("Pending venue payout history exceeds the review limit. A complete liability review is required.");
+      }
+    }
     const pendingPayoutNow = Date.now();
     const pendingVenuePayouts: any[] = [];
     for (const room of completedRooms) {
@@ -265,8 +279,8 @@ export const getSummary = query({
       zoneName: (actor.zone as any).venueBrandName || "Zone",
       selectedBranchId: requestedBranchId,
       selectedBranchName: requestedBranchId ? branchNameById.get(requestedBranchId) || null : null,
-      branchFilteringAvailable: true,
-      timezone: "Asia/Karachi",
+      branchFilteringAvailable: true as const,
+      timezone: "Asia/Karachi" as const,
     };
   },
 });
