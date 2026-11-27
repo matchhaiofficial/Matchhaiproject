@@ -205,10 +205,10 @@ Every record below carries the requested fields. Exact source paths/functions an
 | PAY-005 | M01 | Financial hardening and processing extraction | IN_PROGRESS |
 | PAY-006 | M02 | Secure configuration and isolated migration QA | IN_PROGRESS |
 | PAY-007 | M03 | Native shared interface and mock integration | IN_PROGRESS |
-| PAY-008 | M02 | Verification, callback intake and atomic application | NOT_STARTED |
+| PAY-008 | M02 | Verification, callback intake and atomic application | IN_PROGRESS |
 | PAY-009 | M03 | Wallet top-up vertical slice first | IN_PROGRESS |
-| PAY-010 | M05 | Matchroom seat and host-create payments | NOT_STARTED |
-| PAY-011 | M05 | Team-side and authorized walk-in journeys | NOT_STARTED |
+| PAY-010 | M05 | Matchroom seat and host-create payments | IN_PROGRESS |
+| PAY-011 | M05 | Team-side and authorized walk-in journeys | IN_PROGRESS |
 | PAY-012 | M04 | Raast RTP and QR umbrella | BLOCKED |
 | PAY-012A | M04 | Verify RTP contract and availability | BLOCKED |
 | PAY-012B | M04 | Verify QR contract and availability | BLOCKED |
@@ -216,15 +216,15 @@ Every record below carries the requested fields. Exact source paths/functions an
 | PAY-012D | M04 | Implement approved native QR | BLOCKED |
 | PAY-012E | M07 | Validate Raast lifecycle and reconciliation | BLOCKED |
 | PAY-013 | M04 | Native PayFast Easypaisa, JazzCash and bank methods | BLOCKED |
-| PAY-014 | M06 | Refund, reversal, reconciliation and settlement operations | NOT_STARTED |
-| PAY-015 | M05 | Zone finance and withdrawal compatibility | NOT_STARTED |
-| PAY-016 | M06 | Super Admin financial investigation | NOT_STARTED |
-| PAY-017 | M08 | Final complete direct Easypaisa retirement | NOT_STARTED |
+| PAY-014 | M06 | Refund, reversal, reconciliation and settlement operations | IN_PROGRESS |
+| PAY-015 | M05 | Zone finance and withdrawal compatibility | IN_PROGRESS |
+| PAY-016 | M06 | Super Admin financial investigation | IN_PROGRESS |
+| PAY-017 | M08 | Final complete direct Easypaisa retirement | IN_PROGRESS |
 | PAY-018 | M01 | Continuous security and financial integrity validation | IN_PROGRESS |
 | PAY-019 | M02 | Convex usage controls and measurement | IN_PROGRESS |
 | PAY-020 | M07 | Actual sandbox UAT and Test Order ID | BLOCKED |
-| PAY-021 | M00 | Continuous app regression validation | IN_PROGRESS |
-| PAY-022 | M08 | Production migration and rollback readiness | NOT_STARTED |
+| PAY-021 | M00 | Continuous app regression validation | TESTING |
+| PAY-022 | M08 | Production migration and rollback readiness | IN_PROGRESS |
 | PAY-023 | M08 | Founder approval and release readiness | NOT_STARTED |
 
 Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues every changed milestone, consolidating M07. PAY-009 spans mock M03 and real sandbox M04. Method adapters depend on the completed mock slice, not an already-working real method: the first approved adapter plus PAY-009 jointly establishes real sandbox top-up, avoiding a dependency cycle. PAY-004 introduces later purpose/refund/settlement structures only when M05/M06 need them. PAY-015 starts compatibility M05 and operational evidence M06. PAY-017 replaces/disables earlier but finally retires in M08. PAY-022/023 prepare M08 and execute production only under M09 authorization. PAY-012 is an umbrella with five required child records. PAY-013 separately gates each method via method-specific tests.
@@ -1016,3 +1016,38 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 Before each phase: problem/current behavior/root cause/proposed solution/expected behavior/files/regressions/required tests. After: actual changes/additions/removals/preserved behavior/reasons/challenges/security/performance, commands/results/not-run reasons, remaining risks/dependencies, branch/full SHA/deployment/next action. Keep test inventory, decision log and changelog current.
 
 Provider nonresponse isolates only dependent work. Failed financial/security checks block dependent changes. Commercial-policy/destructive/real-money/production actions require their own decisions. Documentation or written code alone never completes an implementation task. No application source, baseline test, schema migration, transaction, build or deployment occurred in documentation establishment.
+
+DEC-043 venue history and cent display is now committed at 727ccb0. It adds a bounded owner-indexed venue transaction page, retains pagination split/continue metadata through branch filtering, validates safe row projections, and switches the venue wallet to explicit continuation and cent-preserving display. Recovery checks passed: TypeScript, Convex 14/14, UI 3/3. These are focused slice checks only. Legacy numeric paging, lifetime collections, deployed usage/billing, device and provider acceptance remain open. No provider, connected, build, index-push, reset, deployment or push operation occurred.
+
+
+## Phase 00 reconciliation - 2026-11-27
+
+This evidence summary supersedes conflicting historical status snapshots; retain execution checkpoints below as chronology. The local branch started at `001eec93732547d85b216ab3b4a8bab2c7f44b96`, 37 commits ahead of remote `db036d6be3769a0367901f7ce28b7a13df24d908`; the approved application baseline is an ancestor. DEC-043 was the interrupted uncommitted slice. It is now committed at `727ccb0`, with TypeScript and focused Convex 14/14 and UI 3/3 passing. No full suites or manual/provider/deployment acceptance were run in recovery.
+
+| PAY task | Current status | Remaining gate |
+| --- | --- | --- |
+| PAY-001 | VERIFIED | Baseline/workspace evidence recorded. |
+| PAY-002 | BLOCKED | Official PayFast contract and account entitlement. |
+| PAY-003 | IN_PROGRESS | Complete purposes and acceptance. |
+| PAY-004 | IN_PROGRESS | Compatibility/deployed index evidence. |
+| PAY-005 | IN_PROGRESS | Remaining security/source review. |
+| PAY-006 | IN_PROGRESS | Connected config/operational acceptance. |
+| PAY-007 | IN_PROGRESS | Native/manual acceptance. |
+| PAY-008 | IN_PROGRESS | Real callback contract remains blocked. |
+| PAY-009 | IN_PROGRESS | Actual provider top-up/UAT. |
+| PAY-010 | IN_PROGRESS | Complete matchroom journey acceptance. |
+| PAY-011 | IN_PROGRESS | Complete team/walk-in acceptance. |
+| PAY-012, PAY-012A-E | BLOCKED | RTP/QR contracts, entitlement and UAT. |
+| PAY-013 | BLOCKED | PayFast method contracts and acceptance. |
+| PAY-014 | IN_PROGRESS | Reconciliation/reversal/settlement. |
+| PAY-015 | IN_PROGRESS | Complete zone operations and acceptance. |
+| PAY-016 | IN_PROGRESS | Complete admin finance surface. |
+| PAY-017 | IN_PROGRESS | Direct Easypaisa references remain. |
+| PAY-018 | IN_PROGRESS | Residual security and specialist acceptance. |
+| PAY-019 | IN_PROGRESS | Full usage measurement. |
+| PAY-020 | BLOCKED | Provider sandbox UAT. |
+| PAY-021 | TESTING | Broader regression/manual acceptance. |
+| PAY-022 | IN_PROGRESS | Readiness rehearsal and deployed evidence. |
+| PAY-023 | NOT_STARTED | Founder release acceptance. |
+
+Status counts: 16 IN_PROGRESS, 9 BLOCKED, 1 VERIFIED, 1 TESTING, 1 NOT_STARTED across 28 records. Milestones: M00 VERIFIED; M01/M02/M03/M05/M06/M07/M08 IN_PROGRESS; M04 BLOCKED; M09 BLOCKED. No M01-M08 milestone is complete. See `PHASE_00_RECOVERY_REPORT.md` for the implementation and verification reconciliation. The next bounded phase is residual M01 financial/security hardening, PAY-005/PAY-018.

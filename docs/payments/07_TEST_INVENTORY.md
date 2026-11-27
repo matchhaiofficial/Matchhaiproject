@@ -564,3 +564,5 @@ Expo Go can support component work, not complete stable app-link/custom-native S
 ## Pending-test record extension
 
 When adding a test, retain stable ID; record related PAY/SF/milestone, layer/environment, owner, prerequisite, expected balance/ledger/domain result, status, actual command/result, commit, sanitized artifact, reviewer, remaining blocker and retest trigger. Unsupported provider scenarios remain BLOCKED or gain a recorded approved scope exclusion; never silently convert missing capability to a passing mock. No task is complete on written code alone.
+
+Phase 00 test reconciliation: inventory currently lists 129 scenario rows; original planning inventory was 212 acceptance cases. No scenario was removed or assumed passed. Recovery ran TypeScript (pass), `convex-test/zoneWalletHistoryBoundary.test.ts` (14/14 pass), and `__tests__/ui/ZoneWalletHistory.test.tsx` (3/3 pass). Full suites, manual/device acceptance, provider UAT, deployment, usage measurement and specialist assessment were not run here. Preserve all existing manual test requirements and statuses.

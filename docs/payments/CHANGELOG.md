@@ -267,3 +267,5 @@ Source review with actual filesystem/tool access identified two further isolatio
 - No application code, provider transaction, native build, connected configuration, migration or deployment performed. No push. Independent reviewer tooling unavailable; no independent review result claimed.
 
 Append dated changes with responsible task/milestone, actual implementation SHA, executed evidence and pending tests. Preserve earlier factual source references. Do not write anticipated provider/test/deployment outcomes as completed history.
+
+DEC-043 venue history and cent display is now committed at 727ccb0. It adds a bounded owner-indexed venue transaction page, retains pagination split/continue metadata through branch filtering, validates safe row projections, and switches the venue wallet to explicit continuation and cent-preserving display. Recovery checks passed: TypeScript, Convex 14/14, UI 3/3. These are focused slice checks only. Legacy numeric paging, lifetime collections, deployed usage/billing, device and provider acceptance remain open. No provider, connected, build, index-push, reset, deployment or push operation occurred.

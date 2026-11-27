@@ -184,3 +184,11 @@ Founder execution directive supplied in the implementation chat authorizes conti
 `gh repo view matchhaiofficial/Matchhaiproject --json visibility,isPrivate` returned `PUBLIC` / `false`. The founder directive forbids publishing new sensitive vulnerability details when the repository is public. Keep sensitive implementation/regression evidence local; do not push such changes pending an explicit confidentiality resolution. Repository visibility and permissions must not be changed. Safe local work continues.
 
 Append decision ID/date/authority/reason/source/affected tasks/tests and superseded decision. Do not erase an approved constraint or rewrite an unresolved capability as confirmed. Routine code choices within scope need no founder approval; financial/commercial policy, destructive data operations, real-money or production changes do. A failing financial/security gate cannot be waived silently by continuing another dependent milestone.
+
+### DEC-043 - Complete bounded venue branch history and accurate native amounts (2026-11-27)
+
+Within DEC-014, add `listCompleteTransactionsPage` using the existing owner/createdAt index and a native pagination with server-fixed four-source-row/2 MiB budgets. Preserve split/continue metadata through branch filtering; use a safe row projection and bounded legacy branch joins. Empty filtered pages remain traversable. Validate historical display amounts/timestamps without rewriting records. The native venue wallet uses this endpoint, keeps explicit load-more, and displays cents. Preserve old endpoint compatibility and existing business rules. Focused recovery checks passed (TypeScript, Convex 14/14, UI 3/3); broad, device, deployed usage and provider acceptance remain open. No connected/provider/build operation.
+
+### DEC-044 - Phase 00 recovery and next-phase boundary (2026-11-27)
+
+Actual repository evidence supersedes prior status snapshots. Recovery found 37 local commits at start, preserved the interrupted DEC-043 slice and completed it locally. Current task/milestone evidence is reconciled in `06_MILESTONE_TRACKER.md` and `PHASE_00_RECOVERY_REPORT.md`. Next bounded phase is residual M01 security hardening (PAY-005/PAY-018). Keep M04 blocked until official account-specific contracts and permissions exist. No provider transaction, connected change, native build, deployment or push occurred.

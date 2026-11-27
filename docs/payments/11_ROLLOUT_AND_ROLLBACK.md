@@ -101,3 +101,5 @@ On-call responsibilities must be assigned before release: fintech owner handles 
 Credential compromise: disable affected initiation, restrict exposure, rotate through approved server configuration, preserve needed old callback verification/obligations, assess affected receipts and notify provider as applicable. Never publish secret values in incident evidence.
 
 Rollback rehearsal uses synthetic data/isolated environments and demonstrates old/new readers, in-flight receipt recovery, no duplicate credit/refund, schema compatibility, job termination and historical retention. Application rollback is not financial recovery.
+
+DEC-043 compatibility: deploy the additive page endpoint before its native caller only under separate release authorization; retain the old numeric branch endpoint and owner/createdAt index. Measure complete source/identity/join reads and test split/empty branch pages on devices. Source limits do not prove deployed billing bounds. No deployment or index operation was performed.
