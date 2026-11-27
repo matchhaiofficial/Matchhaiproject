@@ -36,7 +36,7 @@ import { getZoneBranchOption, ZoneBranchOption } from "../../src/utils/zoneBranc
 // ─── helpers ─────────────────────────────────────────────────────────────────
 
 const fmt = (value: number) =>
-    `Rs ${Math.round(value).toLocaleString("en-PK")}`;
+    `Rs ${value.toLocaleString("en-PK", { maximumFractionDigits: 2 })}`;
 
 const formatDate = (ts: number) =>
     new Date(ts).toLocaleDateString("en-PK", {
@@ -240,7 +240,7 @@ export default function ZoneWalletScreen() {
     });
 
     const { results: txns, status: txStatus, loadMore } = usePaginatedQuery(
-        api.zoneWallet.listTransactionsPage,
+        api.zoneWallet.listCompleteTransactionsPage,
         { branchId: selectedBranchId ?? undefined },
         { initialNumItems: 20 },
     );
@@ -489,11 +489,12 @@ export default function ZoneWalletScreen() {
                                     color={COLORS.textSecondary}
                                 />
                                 <Text style={styles.emptyTitle}>
-                                    {selectedBranch ? "No transactions for this branch yet" : "No transactions yet"}
+                                    {txStatus === "CanLoadMore" || txStatus === "LoadingMore" ? "No matching transactions on this page" : selectedBranch ? "No transactions for this branch yet" : "No transactions yet"}
                                 </Text>
                                 <Text style={styles.emptySubtext}>
-                                    {selectedBranch
-                                        ? "Branch payouts and withdrawal requests will appear here."
+                                    {txStatus === "CanLoadMore" || txStatus === "LoadingMore"
+                                        ? "Load older transactions to continue checking this history."
+                                        : selectedBranch ? "Branch payouts and withdrawal requests will appear here."
                                         : "Matchroom payouts will appear here after completion."}
                                 </Text>
                             </View>
@@ -503,6 +504,8 @@ export default function ZoneWalletScreen() {
                         txStatus === "CanLoadMore" ? (
                             <Pressable
                                 style={styles.loadMoreBtn}
+                                accessibilityRole="button"
+                                accessibilityLabel="Load older transactions"
                                 onPress={() => loadMore(20)}
                             >
                                 <Text style={styles.loadMoreText}>

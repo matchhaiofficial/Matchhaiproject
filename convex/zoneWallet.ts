@@ -342,3 +342,47 @@ export const listTransactionsPage = query({
     };
   },
 });
+
+
+const zoneHistoryRow = v.object({
+  _id: v.id("walletTransactions"), type: v.string(), amount: v.number(), status: v.string(),
+  reference: v.union(v.string(), v.null()), createdAt: v.number(), source: v.union(v.string(), v.null()),
+  matchroomId: v.union(v.string(), v.null()), branchId: v.union(v.string(), v.null()), branchName: v.union(v.string(), v.null()),
+  grossAmount: v.union(v.number(), v.null()), payoutRate: v.union(v.number(), v.null()), pilotApplied: v.union(v.boolean(), v.null()),
+  adminDecision: v.union(v.string(), v.null()), rejectionReason: v.union(v.string(), v.null()),
+});
+
+// A separate endpoint preserves old numeric branch cursors. Native pagination
+// pins and splits source ranges; branch filtering must retain its cursor and
+// split metadata even when a page has no matching rows.
+export const listCompleteTransactionsPage = query({
+  args: { paginationOpts: paginationOptsValidator, branchId: v.optional(v.string()) },
+  returns: v.object({ page: v.array(zoneHistoryRow), isDone: v.boolean(), continueCursor: v.string(),
+    splitCursor: v.optional(v.union(v.string(), v.null())),
+    pageStatus: v.optional(v.union(v.literal("SplitRecommended"), v.literal("SplitRequired"), v.null())) }),
+  handler: async (ctx, args) => {
+    const actor = await getOwnedZoneForCurrentUser(ctx);
+    if (!actor.zone) return { page: [], isDone: true, continueCursor: "" };
+    if (!Number.isSafeInteger(args.paginationOpts.numItems) || args.paginationOpts.numItems < 1 || args.paginationOpts.numItems > 50) {
+      throw new Error("Invalid venue history page size.");
+    }
+    const { branchIds, branchNameById } = buildBranchMaps(actor.zone);
+    const requestedBranchId = normalizeRequestedBranchId(args.branchId);
+    if (requestedBranchId && !branchIds.has(requestedBranchId)) throw new Error("Branch not found.");
+    const result = await ctx.db.query("walletTransactions")
+      .withIndex("by_userId_and_createdAt", q => q.eq("userId", actor.user._id)).order("desc")
+      .paginate({ ...args.paginationOpts, maximumRowsRead: 4, maximumBytesRead: 2 * 1024 * 1024 });
+    const page = [];
+    for (const tx of result.page) {
+      if (requestedBranchId && !isPayoutTransaction(tx) && !isZoneWithdrawalTransaction(tx)) continue;
+      // Each source row can resolve at most one room plus one legacy request.
+      // The four-row cap bounds these joins as well as source pagination.
+      const branch = await resolveTransactionBranchContext(ctx, tx, branchNameById);
+      if (requestedBranchId && branch.branchId !== requestedBranchId) continue;
+      checkedMinorUnits(tx.amount, true);
+      if (!Number.isFinite(tx.createdAt)) throw new Error("Wallet transaction timestamp requires review.");
+      page.push(serializeTransaction(tx, branch));
+    }
+    return { ...result, page };
+  },
+});
