@@ -59,6 +59,10 @@ Historical audit documents contain previous test/deploy claims; preserve them as
 
 ## Change control
 
+### DEC-037 — Bound creation retries while preserving existing intent selection (2026-11-27)
+
+Extends DEC-036's scoped notification reader to the third creation-time scan and restores original earliest pending-notification ordering across formats. Creator/room unpaid intent recovery uses an additive compound index and at most ten document reads across the exact existing non-cancelled/non-expired schema statuses, retaining stable explicit-createdAt ties. Existing confirmed/rejected unpaid compatibility is preserved, not redefined as new eligibility. Nonfinite selected history requires review. No new admission/payment/refund policy, historical rewrite, backfill or actual index deployment. Four failed regression cases are retained;35 focused cases and independent source review precede broad checks. Remaining captain refund bulk scan and measured deployed usage remain separate obligations.
+
 ### DEC-036 — Bound join-request work and enforce each required captain's own decision (2026-11-27)
 
 Continues existing M01 enforcement/usage authority. Replace captain-response/seat-payment cleanup room-wide notification scans with requester-scoped indexed reads across both join-request names and valid legacy missing-fromUid data; direct fromUid remains authoritative. A limit of 512 related notifications is a defensive resource bound, not player/approval/refund policy; overflow throws for review and rolls back all writes. Approval reads retain all statuses; paid cleanup reads pending only. Existing all-captain rules require each addressed captain's own decision: recipient binding closes a reproduced cross-captain authorization bypass before writes, without changing ordinary captain responses. No historical rewrite, new money, provider entitlement, actual index deployment or policy change. Third creation scan, bulk refund repair and deployed byte/billing measurements remain open.

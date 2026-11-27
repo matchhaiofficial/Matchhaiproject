@@ -991,6 +991,7 @@ export default defineSchema({
     .index("by_matchroomId", ["matchroomId"])
     .index("by_createdByUid", ["createdByUid"])
     .index("by_createdByUid_matchroomId", ["createdByUid", "matchroomId"])
+    .index("by_creator_room_payment_status_createdAt", ["createdByUid", "matchroomId", "paymentStatus", "status", "createdAt"])
     .index("by_createdByUid_status_updatedAt", ["createdByUid", "status", "updatedAt"])
     .index("by_status", ["status"])
     .index("by_sourceNotificationId", ["sourceNotificationId"]),

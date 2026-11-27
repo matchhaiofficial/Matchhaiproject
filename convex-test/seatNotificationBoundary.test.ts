@@ -25,13 +25,92 @@ async function fixture() {
     return { userId, otherId, roomId, intentId };
   });
   const pay = () => t.withIdentity({ subject: "seat_payer" }).mutation(api.matchrooms.payMatchroomSeatIntent, { intentId });
+  const request = () => t.withIdentity({ subject: "seat_payer" }).mutation(api.matchrooms.requestToJoinMatchroom,
+    { matchroomId: roomId, fromUid: userId, fromUsername: "seat_payer" });
   const state = () => t.run(async (ctx) => ({ user: await ctx.db.get(userId), room: await ctx.db.get(roomId), intent: await ctx.db.get(intentId),
+    intents: await ctx.db.query("bookingIntents").take(2000),
     ledger: await ctx.db.query("walletTransactions").take(20), notifications: await ctx.db.query("notifications").take(2000),
     scheduled: await ctx.db.system.query("_scheduled_functions").take(20) }));
-  return { t, userId, otherId, roomId, intentId, pay, state };
+  return { t, userId, otherId, roomId, intentId, pay, request, state };
 }
 
 describe("seat confirmation notification read boundary", () => {
+  test.each([
+    ["match_join_request", false], ["match_join_request", true], ["match.join_request", false], ["match.join_request", true],
+  ] as const)("join request retry refuses excess %s legacy=%s before reusing an intent", async (type, legacy) => {
+    const f = await fixture();
+    await f.t.run(async (ctx) => {
+      for (let i = 0; i < 513; i++) await ctx.db.insert("notifications", { toUid: f.otherId, matchroomId: f.roomId,
+        ...(legacy ? {} : { fromUid: f.userId }), type, status: "pending", data: { requesterUid: String(f.userId) }, createdAt: 1, updatedAt: 1 });
+    });
+    const before = await f.state();
+    await expect(f.request()).rejects.toThrow(/join.*notification.*review/i);
+    expect(await f.state()).toEqual(before);
+  });
+
+  test("retry preserves the earliest pending notification across legacy and direct formats", async () => {
+    const f = await fixture();
+    const first = await f.t.run(async (ctx) => {
+      const first = await ctx.db.insert("notifications", { toUid: f.otherId, matchroomId: f.roomId, type: "match.join_request",
+        status: "pending", data: { requesterUid: String(f.userId) }, createdAt: 1, updatedAt: 1 });
+      await ctx.db.insert("notifications", { toUid: f.otherId, fromUid: f.userId, matchroomId: f.roomId, type: "match_join_request",
+        status: "pending", data: { requesterUid: String(f.userId) }, createdAt: 1, updatedAt: 1 });
+      for (let i = 0; i < 600; i++) await ctx.db.insert("notifications", { toUid: f.otherId, fromUid: f.otherId, matchroomId: f.roomId,
+        type: "match.join_request", status: "pending", data: { requesterUid: String(f.otherId) }, createdAt: 1, updatedAt: 1 });
+      return first;
+    });
+    const before = await f.state();
+    expect(await f.request()).toMatchObject({ ok: true, alreadyPending: true, notificationIds: [first], intentId: f.intentId });
+    expect(await f.state()).toEqual(before);
+  });
+
+  test("latest eligible unpaid intent survives large terminal history and stable creation-time ties", async () => {
+    const f = await fixture();
+    const first = await f.t.run(async (ctx) => {
+      await ctx.db.insert("notifications", { toUid: f.otherId, fromUid: f.userId, matchroomId: f.roomId, type: "match.join_request",
+        status: "pending", data: { requesterUid: String(f.userId) }, createdAt: 1, updatedAt: 1 });
+      const base = { matchroomId: f.roomId, createdByUid: f.userId, side: "A" as const, selectedSlots: [0], createdAt: 100, updatedAt: 1 };
+      const first = await ctx.db.insert("bookingIntents", { ...base, status: "approved", paymentStatus: "unpaid" });
+      await ctx.db.insert("bookingIntents", { ...base, status: "approved", paymentStatus: "unpaid" });
+      await ctx.db.insert("bookingIntents", { ...base, status: "pending_approvals", paymentStatus: "unpaid" });
+      for (let i = 0; i < 900; i++) await ctx.db.insert("bookingIntents", { ...base, createdAt: 200 + i,
+        status: i % 3 === 0 ? "cancelled" : i % 3 === 1 ? "expired" : "confirmed", paymentStatus: i % 3 === 2 ? "paid" : "unpaid" });
+      return first;
+    });
+    const before = await f.state();
+    expect(await f.request()).toMatchObject({ ok: true, alreadyPending: true, intentId: first });
+    expect(await f.state()).toEqual(before);
+  });
+
+  test.each(["pending_approvals", "approved", "approved_pending_payment", "confirmed", "rejected"] as const)("retry preserves existing unpaid %s selection without reinterpreting eligibility", async (status) => {
+    const f = await fixture();
+    const expected = await f.t.run(async (ctx) => {
+      await ctx.db.insert("notifications", { toUid: f.otherId, fromUid: f.userId, matchroomId: f.roomId, type: "match.join_request",
+        status: "pending", data: { requesterUid: String(f.userId) }, createdAt: 1, updatedAt: 1 });
+      const base = { matchroomId: f.roomId, side: "A" as const, selectedSlots: [0], status, paymentStatus: "unpaid" as const, updatedAt: 1 };
+      const expected = await ctx.db.insert("bookingIntents", { ...base, createdByUid: f.userId, createdAt: 100 });
+      await ctx.db.insert("bookingIntents", { ...base, createdByUid: f.otherId, createdAt: 1000 });
+      await ctx.db.insert("bookingIntents", { ...base, createdByUid: f.userId, paymentStatus: "paid", createdAt: 2000 });
+      return expected;
+    });
+    const before = await f.state();
+    expect(await f.request()).toMatchObject({ ok: true, alreadyPending: true, intentId: expected });
+    expect(await f.state()).toEqual(before);
+  });
+
+  test.each([NaN, Infinity, -Infinity])("nonfinite retry timestamp %s requires review without a new intent", async (createdAt) => {
+    const f = await fixture();
+    await f.t.run(async (ctx) => {
+      await ctx.db.insert("notifications", { toUid: f.otherId, fromUid: f.userId, matchroomId: f.roomId, type: "match.join_request",
+        status: "pending", data: { requesterUid: String(f.userId) }, createdAt: 1, updatedAt: 1 });
+      await ctx.db.insert("bookingIntents", { matchroomId: f.roomId, createdByUid: f.userId, side: "A", selectedSlots: [0],
+        status: "approved", paymentStatus: "unpaid", createdAt, updatedAt: 1 });
+    });
+    const before = await f.state();
+    await expect(f.request()).rejects.toThrow(/intent history requires review/i);
+    expect(await f.state()).toEqual(before);
+  });
+
   test.each([true, false])("a captain cannot submit another captain's required decision accept=%s", async (accept) => {
     const f = await fixture();
     const target = await f.t.run(async (ctx) => {

@@ -2976,6 +2976,31 @@ async function readRelatedJoinRequests(
   return notifications;
 }
 
+function compareCreationOrder(a: { _creationTime: number; _id: string }, b: { _creationTime: number; _id: string }) {
+  return a._creationTime - b._creationTime || (a._id < b._id ? -1 : a._id > b._id ? 1 : 0);
+}
+
+async function latestRetryBookingIntent(ctx: Pick<QueryCtx, "db">, userId: Id<"users">, roomId: Id<"matchrooms">) {
+  // Match the existing unpaid/not-cancelled/not-expired predicate exactly,
+  // including its confirmed/rejected compatibility cases. Do not reinterpret
+  // eligibility here; payment entrypoints retain their own state checks.
+  const statuses = ["pending_approvals", "approved", "approved_pending_payment", "confirmed", "rejected"] as const;
+  const candidates = await Promise.all(statuses.map(async (status) => {
+    const latest = await ctx.db.query("bookingIntents")
+      .withIndex("by_creator_room_payment_status_createdAt", (q) => q.eq("createdByUid", userId).eq("matchroomId", roomId)
+        .eq("paymentStatus", "unpaid").eq("status", status)).order("desc").first();
+    if (!latest) return null;
+    if (!Number.isFinite(latest.createdAt)) throw new Error("Booking intent history requires review.");
+    // Old stable sorting kept the earliest database creation when explicit
+    // createdAt values tied. Descending latest alone would reverse that choice.
+    return await ctx.db.query("bookingIntents")
+      .withIndex("by_creator_room_payment_status_createdAt", (q) => q.eq("createdByUid", userId).eq("matchroomId", roomId)
+        .eq("paymentStatus", "unpaid").eq("status", status).eq("createdAt", latest.createdAt)).order("asc").first();
+  }));
+  return candidates.filter((row): row is Doc<"bookingIntents"> => row !== null)
+    .sort((a, b) => b.createdAt - a.createdAt || compareCreationOrder(a, b))[0] ?? null;
+}
+
 async function closePendingJoinRequestsForJoinedUser(
   ctx: MutationCtx,
   matchroomId: Id<"matchrooms">,
@@ -5934,10 +5959,8 @@ export const requestToJoinMatchroom = mutation({
     }
 
     const approvalGroupKey = `match_join_request_${args.matchroomId}_${actorUid}`;
-    const roomNotifications = await ctx.db
-      .query("notifications")
-      .withIndex("by_matchroomId", (q) => q.eq("matchroomId", args.matchroomId))
-      .collect();
+    const roomNotifications = await readRelatedJoinRequests(ctx, args.matchroomId, actor.convexUser._id, true);
+    roomNotifications.sort(compareCreationOrder);
 
     const existingPendingRequest = roomNotifications.find((notification) => {
       return (
@@ -5952,19 +5975,7 @@ export const requestToJoinMatchroom = mutation({
       const existingExpiresAt =
         existingPendingRequest.expiresAt ||
         getCappedMatchroomExpiryOrThrow(room, JOIN_REQUEST_TTL_MS, "Join request", now);
-      const existingIntents = await ctx.db
-        .query("bookingIntents")
-        .withIndex("by_createdByUid_matchroomId", (q: any) =>
-          q.eq("createdByUid", actor.convexUser._id).eq("matchroomId", room._id),
-        )
-        .collect();
-      const existingActiveIntent = existingIntents
-        .filter((intent: any) =>
-          intent.paymentStatus !== "paid"
-          && intent.status !== "cancelled"
-          && intent.status !== "expired",
-        )
-        .sort((a: any, b: any) => Number(b.createdAt || 0) - Number(a.createdAt || 0))[0];
+      const existingActiveIntent = await latestRetryBookingIntent(ctx, actor.convexUser._id, room._id);
       const pendingIntentId = existingActiveIntent?._id || await createPendingApprovalBookingIntent(ctx, {
         room,
         createdByUid: actor.convexUser._id,
