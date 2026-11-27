@@ -8,6 +8,10 @@ Original planning snapshot: November 26, 2026, documentation-only commit `db036d
 
 ### Execution checkpoint — 2026-11-27 (Asia/Karachi)
 
+Lifecycle final verification: TypeScript, serial full Convex26 files/486 passes and full Jest82 suites/435 passes/43 existing TODOs all pass after the scheduler identity fix. Independent actual-source reviewer confirmed the fix without running tests. Two original pointer regressions and resumed cold timeouts are retained below; no TODO removed or timeout changed. Public initiation remains unavailable. No real provider, native build, connected operation, reset or push.
+
+Bounded lifecycle checkpoint (DEC-034): previous owned-status slice committed locally as `1ae474c`. Added internal synthetic start/recovery/cancel and scheduled complete/expire/application stages. Nineteen focused cases pass, including concurrent start coalescing, exact credit, failure/expiry, one pending expiry, cancellation, conflicting requests/ownership, disabled recovery/deadline, stale worker, two-recovery cap, failed application retaining receipt and recovery after deadline, and KYC controls. Actual source reviewer identified a mislinked job-pointer gap; two regressions failed /17 controls before exact scheduled function/argument identity checks fixed it. Reviewer confirmed the final source fix, ran no tests. Initial resumed foundation run had two cold timeouts /175 passes; serial rerun passed144 (131 foundation/13 initial lifecycle) without timeout changes. Final TypeScript passes; full checks in progress. New lifecycle tests are feature evidence, not pre-existing vulnerability reproduction except the two explicit pointer regressions. Public initiation remains unavailable; no native flow, actual provider/connected operation or push.
+
 Owned status final verification: TypeScript, full serial Convex25/467 (131 foundation) and security Jest97 passes/17 existing TODOs pass. Three initial optional-field inference errors corrected by explicit validator-derived return type; original additive DTO expectation failure retained below. Source review found no concrete parity/privacy/ownership/false-success defect. Last full Jest82/435/43TODO passed at application commit `8cd5228`. No provider/connected operation or push.
 
 Status typecheck first reported three optional-payment inferred-union client errors. Corrected with an explicit return type derived from the runtime status validator (no casts/fake values); final rerun pending. Shared runtime proof checks are unchanged.
@@ -246,9 +250,9 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Security considerations: No undocumented provider transport.
 - Rollback strategy: B as defined above and in rollout runbook.
 - Current status: `IN_PROGRESS`.
-- Blockers: Connected child work conditional; core independent. Public mock lifecycle/recovery/cancellation, native interface, complete merged history/usage and actual method acceptance remain pending; synthetic receipt/application/retention slices are locally verified.
-- Completion evidence: Synthetic quote/attempt/receipt/application and retention:121 focused foundation passes, TypeScript/full Convex457/full Jest435; current verification checkpoint above. No financial application or real method claim.
-- Associated commit SHA: Local history through `8cd5228`; exact slice evidence above.
+- Blockers: Connected child work conditional; core independent. Public/native mock integration, complete merged history/usage and actual method acceptance remain pending; internal bounded lifecycle, receipt/application and retention slices are locally verified.
+- Completion evidence: Synthetic quote/attempt/receipt/application/owned status/retention and internal bounded lifecycle:131 foundation plus19 lifecycle cases; TypeScript/full Convex26/486 pass. Full Jest82/435/43TODO passes; current checkpoint above. Real method and connected acceptance remain pending.
+- Associated commit SHA: Local history through `1ae474c`; exact slice evidence above.
 
 ### M03 — Native payment interfaces and mock integration
 

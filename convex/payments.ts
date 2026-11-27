@@ -1,13 +1,193 @@
 import { v, type Infer } from "convex/values";
-import { paginationOptsValidator } from "convex/server";
-import { internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
+import { getFunctionName, paginationOptsValidator } from "convex/server";
+import { internalMutation, mutation, query, type QueryCtx, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { requireCurrentUser } from "./authz";
 import { assertKycFullyVerified } from "./kycGate";
 import { checkedMinorUnits } from "./walletMoney";
 import { assertSyntheticPaymentEnvironment, isSyntheticPaymentEnvironment,
-  paymentIntentViewValidator, paymentStatusViewValidator, paymentPurposeValidator } from "./paymentModel";
+  paymentIntentViewValidator, paymentStatusViewValidator, paymentPurposeValidator, mockScenarioValidator, mockPaymentStateValidator } from "./paymentModel";
+
+// Deterministic simulator timings/budget only; these define no provider SLA.
+const MOCK_PROMPT_DELAY_MS = 500;
+const MOCK_LIFETIME_MS = 10000;
+const MOCK_MAX_RECOVERIES = 2;
+type MockState = Infer<typeof mockPaymentStateValidator>;
+type MockStartResult = { attemptId: Id<"paymentTransactions">; status: MockState };
+
+function mockState(status: Doc<"paymentTransactions">["status"]): MockState {
+  switch (status) {
+    case "created": case "pending": case "paid": case "failed": case "expired": case "cancelled": return status;
+    default: throw new Error("Synthetic payment state requires review.");
+  }
+}
+
+function checkedMockLifecycle(attempt: Doc<"paymentTransactions">) {
+  const generation = attempt.mockGeneration;
+  const deadline = attempt.mockDeadline;
+  const recoveries = attempt.mockRecoveryCount;
+  if (!attempt.mockScenario || typeof generation !== "number" || !Number.isSafeInteger(generation) || generation < 1 || generation >= Number.MAX_SAFE_INTEGER
+    || typeof deadline !== "number" || !Number.isSafeInteger(deadline) || deadline <= attempt.createdAt
+    || typeof recoveries !== "number" || !Number.isSafeInteger(recoveries) || recoveries < 0 || recoveries > MOCK_MAX_RECOVERIES) {
+    throw new Error("Synthetic lifecycle history requires review.");
+  }
+  return { generation, deadline, recoveries };
+}
+
+async function scheduleMockApplication(ctx: MutationCtx, attemptId: Id<"paymentTransactions">, receiptId: Id<"paymentReceipts">) {
+  const jobId = await ctx.scheduler.runAfter(0, internal.payments.applyMockReceipt, { receiptId });
+  await ctx.db.patch(attemptId, { mockJobId: jobId, mockPhase: "apply", updatedAt: Date.now() });
+}
+
+async function checkedMockJob(ctx: Pick<QueryCtx, "db">, attempt: Doc<"paymentTransactions">) {
+  if (!attempt.mockJobId) return null;
+  const job = await ctx.db.system.get(attempt.mockJobId);
+  if (!job) return null;
+  const phase = attempt.mockPhase;
+  const expected = phase === "apply"
+    ? { receiptId: attempt.receiptId }
+    : { attemptId: attempt._id, generation: attempt.mockGeneration, phase };
+  const args = job.args[0];
+  const name = getFunctionName(phase === "apply" ? internal.payments.applyMockReceipt : internal.payments.runMockSimulation);
+  if (!phase || (phase === "apply" && !attempt.receiptId) || job.name !== name || job.args.length !== 1
+    || !args || typeof args !== "object" || Array.isArray(args)
+    || Object.keys(args).length !== Object.keys(expected).length
+    || Object.entries(expected).some(([key, value]) => value === undefined || args[key] !== value)) {
+    throw new Error("Synthetic schedule identity requires review.");
+  }
+  return job;
+}
+
+export const startMockSimulation = internalMutation({
+  args: { intentId: v.id("paymentIntents"), requestKey: v.string(), scenario: mockScenarioValidator },
+  returns: v.object({ attemptId: v.id("paymentTransactions"), status: mockPaymentStateValidator }),
+  handler: async (ctx, args): Promise<MockStartResult> => {
+    const actor = await requireCurrentUser(ctx);
+    assertSyntheticPaymentEnvironment();
+    const intent = await ctx.db.get(args.intentId);
+    if (!intent || intent.userId !== actor.user._id) throw new Error("Payment intent not found.");
+    validatedSyntheticQuote(intent);
+    if (!/^[A-Za-z0-9._:-]{1,128}$/.test(args.requestKey)) throw new Error("Invalid payment attempt key.");
+    const rows = await ctx.db.query("paymentTransactions").withIndex("by_paymentIntentId", (q) => q.eq("paymentIntentId", intent._id)).take(2);
+    if (rows.length > 1) throw new Error("Payment attempt identity requires review.");
+    let attempt = rows[0];
+    if (!attempt) {
+      const created: { attemptId: Id<"paymentTransactions">; environment: "synthetic"; status: "created" } =
+        await ctx.runMutation(internal.payments.beginMockAttempt, { intentId: intent._id, requestKey: args.requestKey });
+      const stored = await ctx.db.get(created.attemptId);
+      if (!stored) throw new Error("Synthetic payment attempt not found.");
+      attempt = stored;
+    }
+    const evidence = await syntheticAttemptEvidence(ctx, attempt);
+    if (attempt.attemptRequestKey !== args.requestKey || (attempt.mockScenario !== undefined && attempt.mockScenario !== args.scenario)) {
+      throw new Error("Synthetic attempt request conflicts with its stored identity.");
+    }
+    if (evidence.receipt?.applicationState === "applied" || ["failed", "expired", "cancelled"].includes(attempt.status)) {
+      return { attemptId: attempt._id, status: mockState(attempt.status) };
+    }
+    if (!evidence.receipt) {
+      const user = await ctx.db.get(intent.userId);
+      if (!user) throw new Error("Payment owner requires review.");
+      assertKycFullyVerified(user);
+    }
+    let generation = 1;
+    let recoveries = 0;
+    let deadline = Date.now() + MOCK_LIFETIME_MS;
+    if (attempt.mockScenario !== undefined) {
+      const lifecycle = checkedMockLifecycle(attempt);
+      const job = await checkedMockJob(ctx, attempt);
+      if (job && (job.state.kind === "pending" || job.state.kind === "inProgress")) return { attemptId: attempt._id, status: mockState(attempt.status) };
+      if (!evidence.receipt && Date.now() >= lifecycle.deadline) {
+        await finishMockSimulation(ctx, attempt, "expired");
+        return { attemptId: attempt._id, status: "expired" };
+      }
+      if (lifecycle.recoveries >= MOCK_MAX_RECOVERIES) throw new Error("Synthetic recovery budget requires review.");
+      generation = lifecycle.generation + 1;
+      recoveries = lifecycle.recoveries + 1;
+      deadline = lifecycle.deadline;
+    } else if (attempt.status !== "created" && !evidence.receipt) {
+      throw new Error("Synthetic lifecycle history requires review.");
+    } else if ([attempt.mockJobId, attempt.mockPhase, attempt.mockGeneration, attempt.mockDeadline, attempt.mockRecoveryCount].some((value) => value !== undefined)) {
+      throw new Error("Synthetic lifecycle history requires review.");
+    }
+    await ctx.db.patch(attempt._id, { mockScenario: args.scenario, mockGeneration: generation, mockDeadline: deadline, mockRecoveryCount: recoveries,
+      status: evidence.receipt ? "paid" : "pending", updatedAt: Date.now() });
+    if (evidence.receipt) {
+      await scheduleMockApplication(ctx, attempt._id, evidence.receipt._id);
+    } else {
+      const phase = attempt.mockPhase === "expire" ? "expire" as const : "complete" as const;
+      const dueAt = phase === "expire" ? deadline : Math.min(Date.now() + MOCK_PROMPT_DELAY_MS, deadline);
+      const jobId = await ctx.scheduler.runAt(dueAt, internal.payments.runMockSimulation, { attemptId: attempt._id, generation, phase });
+      await ctx.db.patch(attempt._id, { mockJobId: jobId, mockPhase: phase });
+    }
+    if (attempt.mockScenario === undefined) await ctx.db.insert("paymentEvents", { intentId: intent._id, attemptId: attempt._id,
+      actorId: intent.userId, actorKind: "user", kind: "simulation_started", environment: "synthetic", createdAt: Date.now() });
+    return { attemptId: attempt._id, status: evidence.receipt ? "paid" : "pending" };
+  },
+});
+
+async function finishMockSimulation(ctx: MutationCtx, attempt: Doc<"paymentTransactions">, status: "failed" | "expired" | "cancelled", actorId?: Id<"users">) {
+  if (!attempt.paymentIntentId) throw new Error("Synthetic payment intent requires review.");
+  await ctx.db.patch(attempt._id, { status, mockJobId: undefined, mockPhase: undefined, updatedAt: Date.now() });
+  await ctx.db.insert("paymentEvents", { intentId: attempt.paymentIntentId, attemptId: attempt._id, actorId,
+    actorKind: actorId ? "user" : "synthetic_adapter", kind: "simulation_finished", simulationOutcome: status, environment: "synthetic", createdAt: Date.now() });
+}
+
+export const runMockSimulation = internalMutation({
+  args: { attemptId: v.id("paymentTransactions"), generation: v.number(), phase: v.union(v.literal("complete"), v.literal("expire")) },
+  returns: v.string(),
+  handler: async (ctx, args): Promise<string> => {
+    if (!isSyntheticPaymentEnvironment(process.env)) return "disabled";
+    const attempt = await ctx.db.get(args.attemptId);
+    if (!attempt || attempt.provider !== "mock" || attempt.environment !== "synthetic" || attempt.status !== "pending"
+      || attempt.mockGeneration !== args.generation || attempt.mockPhase !== args.phase) return "ignored";
+    const lifecycle = checkedMockLifecycle(attempt);
+    const { intent } = await syntheticAttemptEvidence(ctx, attempt);
+    await checkedMockJob(ctx, attempt);
+    if (args.phase === "expire" && Date.now() < lifecycle.deadline) return "ignored";
+    if (Date.now() >= lifecycle.deadline || attempt.mockScenario === "expired") {
+      await finishMockSimulation(ctx, attempt, "expired");
+      return "expired";
+    }
+    if (attempt.mockScenario === "failure") {
+      await finishMockSimulation(ctx, attempt, "failed");
+      return "failed";
+    }
+    if (attempt.mockScenario === "pending") {
+      const jobId = await ctx.scheduler.runAt(lifecycle.deadline, internal.payments.runMockSimulation, { attemptId: attempt._id, generation: args.generation, phase: "expire" });
+      await ctx.db.patch(attempt._id, { mockJobId: jobId, mockPhase: "expire", updatedAt: Date.now() });
+      await ctx.db.insert("paymentEvents", { intentId: intent._id, attemptId: attempt._id, actorKind: "synthetic_adapter",
+        kind: "simulation_pending", environment: "synthetic", createdAt: Date.now() });
+      return "pending";
+    }
+    const receipt: { receiptId: Id<"paymentReceipts">; verification: "synthetic"; applicationState: "pending" | "applied" } =
+      await ctx.runMutation(internal.payments.recordMockReceipt, { attemptId: attempt._id });
+    await scheduleMockApplication(ctx, attempt._id, receipt.receiptId);
+    return "received";
+  },
+});
+
+export const cancelMockSimulation = internalMutation({
+  args: { intentId: v.id("paymentIntents") },
+  returns: v.union(v.null(), v.object({ attemptId: v.id("paymentTransactions"), status: mockPaymentStateValidator })),
+  handler: async (ctx, args): Promise<MockStartResult | null> => {
+    const actor = await requireCurrentUser(ctx);
+    assertSyntheticPaymentEnvironment();
+    const intent = await ctx.db.get(args.intentId);
+    if (!intent || intent.userId !== actor.user._id) throw new Error("Payment intent not found.");
+    const rows = await ctx.db.query("paymentTransactions").withIndex("by_paymentIntentId", (q) => q.eq("paymentIntentId", intent._id)).take(2);
+    if (rows.length > 1) throw new Error("Payment attempt identity requires review.");
+    if (!rows.length) return null;
+    const attempt = rows[0];
+    const { receipt } = await syntheticAttemptEvidence(ctx, attempt);
+    if (receipt || ["failed", "expired", "cancelled"].includes(attempt.status)) return { attemptId: attempt._id, status: mockState(attempt.status) };
+    const job = await checkedMockJob(ctx, attempt);
+    if (job && (job.state.kind === "pending" || job.state.kind === "inProgress")) await ctx.scheduler.cancel(job._id);
+    await finishMockSimulation(ctx, attempt, "cancelled", intent.userId);
+    return { attemptId: attempt._id, status: "cancelled" };
+  },
+});
 
 function intentView(row: Doc<"paymentIntents">) {
   return { intentId: row._id, environment: row.environment, purpose: row.purpose,
@@ -80,7 +260,7 @@ async function syntheticAttemptEvidence(ctx: Pick<QueryCtx, "db">, attempt: Doc<
       throw new Error("Payment receipt conflicts with its stored identity or state.");
     }
     if (receipt.applicationState === "applied") await appliedReceiptLedger(ctx, receipt, attempt);
-  } else if (references.length || attempt.receiptId !== undefined || attempt.status !== "created" || attempt.processedAt !== undefined) {
+  } else if (references.length || attempt.receiptId !== undefined || !["created", "pending", "failed", "expired", "cancelled"].includes(attempt.status) || attempt.processedAt !== undefined) {
     throw new Error("Payment receipt or attempt state requires review.");
   }
   return { attempt, intent, quote, reference, receipt };
@@ -115,7 +295,7 @@ export const applyMockReceipt = internalMutation({
     if (!ledger) throw new Error("Payment credit ledger could not be read.");
     const now = Date.now();
     await ctx.db.patch(receipt._id, { applicationState: "applied", walletTransactionId: ledger._id, appliedAt: now });
-    await ctx.db.patch(attempt._id, { processedAt: now, updatedAt: now });
+    await ctx.db.patch(attempt._id, { processedAt: now, mockJobId: undefined, mockPhase: undefined, updatedAt: now });
     await ctx.db.insert("paymentEvents", { intentId: receipt.intentId, attemptId: attempt._id, receiptId: receipt._id,
       walletTransactionId: ledger._id, actorKind: "synthetic_adapter", kind: "receipt_applied", environment: "synthetic", createdAt: now });
     return { receiptId: receipt._id, applicationState: "applied" as const, walletTransactionId: ledger._id };
@@ -133,6 +313,7 @@ export const recordMockReceipt = internalMutation({
     if (receipt) {
       return { receiptId: receipt._id, verification: "synthetic" as const, applicationState: receipt.applicationState };
     }
+    if (attempt.status !== "created" && attempt.status !== "pending") throw new Error("Payment receipt or attempt state requires review.");
     const now = Date.now();
     const receiptId = await ctx.db.insert("paymentReceipts", { intentId: intent._id, attemptId: attempt._id, userId: intent.userId,
       provider: "mock", environment: "synthetic", scope: "synthetic_v1", reference, verification: "synthetic", outcome: "paid",
@@ -248,7 +429,7 @@ export const getStatus = query({
     if (!attempts.length) return intentView(row);
     const { attempt, receipt } = await syntheticAttemptEvidence(ctx, attempts[0]);
     return { ...intentView(row), payment: { attemptId: attempt._id, provider: "mock" as const, environment: "synthetic" as const, simulation: true as const,
-      paymentState: receipt ? "paid" as const : "created" as const,
+      paymentState: mockState(attempt.status),
       verificationState: receipt ? "synthetic" as const : "not_verified" as const,
       applicationState: receipt?.applicationState ?? "not_started" as const, fulfillmentState: "not_applicable" as const,
       successful: receipt?.applicationState === "applied", receiptId: receipt?._id ?? null, walletTransactionId: receipt?.walletTransactionId ?? null } };

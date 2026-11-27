@@ -59,6 +59,10 @@ Historical audit documents contain previous test/deploy claims; preserve them as
 
 ## Change control
 
+### DEC-034 — Bounded internal synthetic lifecycle (2026-11-27)
+
+Extends DEC-029/031/032/033 under existing local mock authorization. Internal owner commands start/recover/cancel only an explicitly synthetic stored quote; scenario is trusted internal adapter input, never customer-supplied proof. Four deterministic simulator outcomes use a 500ms prompt, original 10s deadline and at most two explicit recoveries; these are test mechanics, not provider timings or business policy. Pending schedules one expiry, with generation/phase guards instead of polling. Completion records a durable synthetic receipt before separately scheduling atomic application, so failed application retains funds owed. Cancellation cannot discard a receipt. Schedule reuse/cancel/worker processing checks exact function and attempt/generation/phase or receipt arguments; inconsistent pointers require review. Defaults/capabilities remain fail closed with public initiation unavailable. No native/provider/connected operation or actual reset is authorized by this change.
+
 ### DEC-033 — Owned status requires receipt/application evidence before success (2026-11-27)
 
 Keep quote creation/history shape and root immutable quote fields. Extend owned getStatus with an optional explicit synthetic payment projection: payment, verification, application and fulfillment dimensions, safe support IDs and simulation marker. Reuse the exact read-only evidence checks from internal receipt/application processing, including original ledger proof for applied state. Paid or applied markers alone cannot authorize customer success. Missing/duplicate/conflicting evidence requires review without writes. Owned historic evidence remains readable when write capability is disabled. This introduces no public financial command, native success workflow or actual provider verification.

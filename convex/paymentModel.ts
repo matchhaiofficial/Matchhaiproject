@@ -5,6 +5,9 @@ export const paymentPurposeValidator = v.object({ kind: v.literal("wallet_topup"
 export const paymentQuoteValidator = v.object({
   version: v.literal(1), source: v.literal("customer_topup"), currency: v.literal("PKR"), amountMinor: v.number(),
 });
+export const mockScenarioValidator = v.union(v.literal("success"), v.literal("failure"), v.literal("pending"), v.literal("expired"));
+export const mockPaymentStateValidator = v.union(v.literal("created"), v.literal("pending"), v.literal("paid"),
+  v.literal("failed"), v.literal("expired"), v.literal("cancelled"));
 export const paymentIntentViewValidator = v.object({
   intentId: v.id("paymentIntents"), environment: v.literal("synthetic"), purpose: paymentPurposeValidator,
   quote: paymentQuoteValidator, state: v.literal("created"), createdAt: v.number(),
@@ -13,7 +16,7 @@ export const paymentStatusViewValidator = v.object({
   ...paymentIntentViewValidator.fields,
   payment: v.optional(v.object({
     attemptId: v.id("paymentTransactions"), provider: v.literal("mock"), environment: v.literal("synthetic"), simulation: v.literal(true),
-    paymentState: v.union(v.literal("created"), v.literal("paid")),
+    paymentState: mockPaymentStateValidator,
     verificationState: v.union(v.literal("not_verified"), v.literal("synthetic")),
     applicationState: v.union(v.literal("not_started"), v.literal("pending"), v.literal("applied")),
     fulfillmentState: v.literal("not_applicable"), successful: v.boolean(),

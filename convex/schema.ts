@@ -1,6 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { paymentPurposeValidator, paymentQuoteValidator } from "./paymentModel";
+import { paymentPurposeValidator, paymentQuoteValidator, mockScenarioValidator } from "./paymentModel";
 
 // Skill score validator (reusable)
 const skillScoreValidator = v.object({
@@ -571,7 +571,9 @@ export default defineSchema({
   paymentEvents: defineTable({
     intentId: v.id("paymentIntents"), actorId: v.optional(v.id("users")),
     actorKind: v.optional(v.union(v.literal("user"), v.literal("synthetic_adapter"))),
-    kind: v.union(v.literal("intent_created"), v.literal("attempt_created"), v.literal("receipt_recorded"), v.literal("receipt_applied")),
+    kind: v.union(v.literal("intent_created"), v.literal("attempt_created"), v.literal("receipt_recorded"), v.literal("receipt_applied"),
+      v.literal("simulation_started"), v.literal("simulation_pending"), v.literal("simulation_finished")),
+    simulationOutcome: v.optional(v.union(v.literal("failed"), v.literal("expired"), v.literal("cancelled"))),
     attemptId: v.optional(v.id("paymentTransactions")),
     receiptId: v.optional(v.id("paymentReceipts")),
     walletTransactionId: v.optional(v.id("walletTransactions")),
@@ -584,6 +586,10 @@ export default defineSchema({
     attemptRequestKey: v.optional(v.string()),
     receiptId: v.optional(v.id("paymentReceipts")),
     environment: v.optional(v.literal("synthetic")),
+    mockScenario: v.optional(mockScenarioValidator),
+    mockJobId: v.optional(v.id("_scheduled_functions")),
+    mockGeneration: v.optional(v.number()), mockDeadline: v.optional(v.number()), mockRecoveryCount: v.optional(v.number()),
+    mockPhase: v.optional(v.union(v.literal("complete"), v.literal("expire"), v.literal("apply"))),
     amountMinor: v.optional(v.number()),
     kind: v.union(v.literal("booking_intent"), v.literal("wallet_topup")),
     status: v.union(
