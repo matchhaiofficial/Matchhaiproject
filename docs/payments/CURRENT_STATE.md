@@ -1,5 +1,9 @@
 # PayFast migration current state
 
+## Phase 06B checkpoint (2026-11-28)
+
+Verified workspace `D:\matchhai_payfast`, branch `feature/payfast-gateway-migration`, HEAD `aafe3ecbb73c28dfc8d03cd62f10f714572f756c`, upstream `db036d6be3769a0367901f7ce28b7a13df24d908`, 47 commits ahead at review start. Existing untracked `docs/payfast-documentation/` was preserved. PAY-016 source review found bounded, role-protected legacy Easypaisa history/detail, reconciliation flags and safe wallet/booking links. Added a read-only navigation action from an already-linked matchroom to its existing Super Admin detail route. Synthetic intent/receipt/event records remain separate; no approved real-evidence projection is established for them, refunds, or settlement. TypeScript passes; UI/device manual acceptance remains pending. PAY-016 remains IN_PROGRESS; M06 is not verified. See [Phase 06B report](PHASE_06B_COMPLETION_REPORT.md) and consolidated [implementation handover](12_IMPLEMENTATION_HANDOVER.md).
+
 ## Phase 06 checkpoint (2026-11-28)
 
 Starting HEAD `457d4b645e1739537d3e99c21768a13f50806e72`; remote `db036d6be3769a0367901f7ce28b7a13df24d908`; 46 local commits ahead. The Zone Admin wallet now labels withdrawal approval as an internal decision and explicitly says bank-transfer evidence is not shown. Existing earnings, withdrawal reservation, and decision behavior are unchanged. PAY-014/015/016 and M06 remain IN_PROGRESS; provider, policy, and founder acceptance gates remain open. TypeScript passed; focused zone/withdrawal checks passed after three transient timeouts passed on isolated rerun (72 tests total). See [Phase 06 report](PHASE_06_COMPLETION_REPORT.md).

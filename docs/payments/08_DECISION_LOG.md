@@ -1,5 +1,9 @@
 # Decisions, assumptions and approval boundaries
 
+## DEC-049 — PAY-016 residual projection boundary (2026-11-28)
+
+At source checkpoint `aafe3ecbb73c28dfc8d03cd62f10f714572f756c`, the existing Super Admin payment screens and backend already expose bounded, authenticated legacy Easypaisa history/detail, minimized diagnostics, linked internal wallet/booking context, and read-only discrepancies. A read-only navigation action now opens the existing Super Admin matchroom detail screen when a linked matchroom is present. Synthetic `paymentIntents`, `paymentReceipts`, and `paymentEvents` carry explicit mock/synthetic markers and must remain distinct from real payment evidence. No approved administrative projection contract establishes how those rows, refund history, or settlements should be linked and described. No further PAY-016 projection change is justified until authoritative records and projection semantics are approved. This records no financial policy decision and grants no provider, refund, settlement, or intervention authority. PAY-016 remains IN_PROGRESS; acceptance is NOT VERIFIED.
+
 ## Phase 06 evidence note (2026-11-28)
 
 No financial policy decision was made. PAY-015 UI terminology now separates internal withdrawal approval from actual bank-transfer evidence. Open PAY-014/PAY-016 dependencies remain those already documented: official provider contracts and records, settlement evidence, recovery/approval policy, and safe administrative projection requirements. This note does not authorize a provider operation, ledger correction, or policy change.

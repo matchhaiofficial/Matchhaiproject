@@ -229,6 +229,17 @@ export default function SuperAdminPaymentDetailScreen() {
                 <AdminInfoLine label="Matchroom status" value={formatValue(detail.linkedMatchroom.status)} />
                 <AdminInfoLine label="Schedule" value={[detail.linkedMatchroom.scheduledDate, detail.linkedMatchroom.scheduledTime].filter(Boolean).join(" ") || "N/A"} />
                 <AdminInfoLine label="Scheduled start" value={formatDate(detail.linkedMatchroom.scheduledStartAt)} />
+                <AppButton
+                  size="sm"
+                  variant="secondary"
+                  leadingIcon="visibility"
+                  onPress={() => {
+                    const matchroomId = detail.linkedMatchroom?._id;
+                    if (matchroomId) router.push(`/super-admin/matchroom/${encodeURIComponent(matchroomId)}` as any);
+                  }}
+                >
+                  View linked matchroom
+                </AppButton>
               </>
             ) : (
               <Text style={styles.emptyText}>No linked matchroom found.</Text>

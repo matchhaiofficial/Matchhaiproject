@@ -1,5 +1,12 @@
 # Payment migration changelog
 
+## 2026-11-28 — Phase 06B residual PAY-016 review
+
+- Verified current repository checkpoint and inspected the Super Admin payment list/detail, service, admin queries, payment schema, and existing projection tests.
+- Existing bounded legacy Easypaisa investigation and internal links are present. Added read-only navigation from an existing linked matchroom to its existing Super Admin detail view. Synthetic intent/receipt/event records remain explicitly separated; no approved real-payment projection exists for them, refunds, or settlement evidence. TypeScript passed; no focused payment-detail UI test exists and manual route acceptance remains pending.
+- PAY-016 remains IN_PROGRESS and M06 acceptance remains NOT VERIFIED. All 28 PAY task statuses and remaining gates are consolidated in `12_IMPLEMENTATION_HANDOVER.md`; all original acceptance requirements remain preserved.
+- See `PHASE_06B_COMPLETION_REPORT.md`.
+
 ## 2026-11-28 — Phase 06 residual M06 review
 
 - Zone wallet labels approved/rejected/pending withdrawal decisions explicitly and clarifies that internal approval is not bank-transfer evidence.

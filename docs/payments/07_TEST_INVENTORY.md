@@ -1,5 +1,9 @@
 # Persistent test inventory
 
+## Phase 06B PAY-016 review (2026-11-28)
+
+One read-only navigation action was added from an existing payment-linked matchroom to its existing Super Admin detail screen. `npm run typecheck` passed. No focused UI test exists for this payment detail screen, and device/manual navigation acceptance was not run. Read-only inspection confirmed the existing authenticated admin projection and synthetic separation; previously recorded `adminPaymentProjection` test evidence remains attached to its historical checkpoint and was not rerun or upgraded. PAY-016 manual founder/specialist acceptance and broader SEC/REF/CB/PERF requirements remain open. No prior test status or original acceptance requirement changed.
+
 ## Phase 02 evidence mapping (2026-11-27)
 
 The source review confirmed existing synthetic M02 coverage in `convex-test/paymentIntentFoundation.test.ts`, `paymentSimulationLifecycle.test.ts`, `paymentProjection.test.ts`, and `paymentRefreshAuthority.test.ts`, with UI coverage in `__tests__/ui/NativePaymentPanel.test.tsx`. Existing historical run results remain attached to their original commits/checkpoints; none were rerun in Phase 02. No acceptance row or status was removed, waived or newly marked passed. Keep AUTH/FIN/VER/MIG/LIFE/PERF and the full 212 original requirements distinct from implementation evidence. Provider callback/authenticity, deployed schema/index compatibility, manual/native/device, specialist review and measured Convex usage remain pending or blocked as recorded in their rows.

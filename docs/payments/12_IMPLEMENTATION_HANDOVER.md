@@ -1,5 +1,51 @@
 # Standalone implementation handover
 
+## Phase 06B consolidated PAY-task handover (2026-11-28)
+
+This table preserves the canonical tracker statuses and distinguishes source evidence from remaining implementation and acceptance gates. A present source slice does not mean the task is complete. Provider-dependent work is blocked pending official evidence; founder/specialist/device acceptance remains separate.
+
+| PAY task | Status | Source implementation present | Remaining independent source work / external gate |
+| --- | --- | --- | --- |
+| PAY-001 | VERIFIED | Workspace and baseline validation recorded. | None identified for this task. |
+| PAY-002 | BLOCKED | Provider documentation review exists. | Complete official native contracts, entitlements and specialist acceptance. |
+| PAY-003 | IN_PROGRESS | Provider-neutral typed intent/service foundation exists. | Complete approved purposes and task acceptance; provider adapter semantics remain dependent on PAY-002. |
+| PAY-004 | IN_PROGRESS | Additive intent/receipt/event schema and compatibility readers exist. | Deployed schema/index compatibility and remaining migration acceptance. |
+| PAY-005 | IN_PROGRESS | Prior source hardening is present. | Legacy IPN lookup/claim ordering depends on confirmed callback references and acknowledgment behavior; specialist acceptance remains. |
+| PAY-006 | IN_PROGRESS | Server-side configuration boundaries and examples exist. | Authorized connected sandbox configuration and environment acceptance. |
+| PAY-007 | IN_PROGRESS | Shared native synthetic payment interface exists. | Founder/native device and accessibility acceptance. |
+| PAY-008 | IN_PROGRESS | Synthetic receipts/events and atomic wallet-top-up application exist. | Official provider ingress/authenticity contracts and real receipt acceptance. |
+| PAY-009 | IN_PROGRESS | Mock wallet top-up and recovery slice exists. | Actual authorized sandbox wallet top-up and UAT. |
+| PAY-010 | IN_PROGRESS | Existing wallet-funded seat/host-create workflows exist. | Neutral verified-receipt fulfillment and complete journey acceptance without weakening M01/M02 gates. |
+| PAY-011 | IN_PROGRESS | Existing challenge-side and authorized walk-in workflows exist. | Safe provider receipt integration and complete journey acceptance. |
+| PAY-012 | BLOCKED | RTP/QR scope and contract gates documented. | Official RTP/QR contracts, entitlement and lifecycle acceptance. |
+| PAY-012A | BLOCKED | RTP availability review documented. | Complete authoritative RTP contract and entitlement. |
+| PAY-012B | BLOCKED | QR availability review documented. | Complete authoritative QR contract and entitlement. |
+| PAY-012C | BLOCKED | No approved RTP adapter. | Contract-approved native RTP implementation and test evidence. |
+| PAY-012D | BLOCKED | No approved QR adapter. | Contract-approved native QR implementation and test evidence. |
+| PAY-012E | BLOCKED | No actual Raast lifecycle evidence. | Provider-backed lifecycle, reconciliation and UAT. |
+| PAY-013 | BLOCKED | Method-specific planning only. | Separate complete contracts, entitlement, adapter and acceptance for each method. |
+| PAY-014 | IN_PROGRESS | Internal hold/refund compatibility and bounded internal discrepancy checks exist. | Provider refund/reversal/settlement evidence and unresolved recovery/approval policy. |
+| PAY-015 | IN_PROGRESS | Zone earnings, clearing, withdrawal reservation and internal decisions exist; terminology clarifies bank transfer evidence is absent. | Founder role-based manual acceptance and actual venue/bank settlement evidence. |
+| PAY-016 | IN_PROGRESS | Bounded authenticated legacy Easypaisa investigation, minimized details, discrepancy flags, and navigation to an existing linked matchroom detail screen. | Approved evidence projection semantics; authoritative refund/settlement data; founder, specialist and manual route acceptance. Synthetic records remain separate. |
+| PAY-017 | IN_PROGRESS | Legacy gateway compatibility and history remain. | Verified outstanding obligations and deployed-client compatibility before final retirement. |
+| PAY-018 | IN_PROGRESS | Many source hardening controls are present. | Legacy callback compatibility, residual SF-14 parsing and specialist acceptance. |
+| PAY-019 | IN_PROGRESS | Bounded query/history improvements are implemented. | Deployed usage and billing measurement under approved representative workloads. |
+| PAY-020 | BLOCKED | Sandbox procedure is documented. | Official Test Order ID, method capability, authorized actual sandbox UAT. |
+| PAY-021 | TESTING | Continuous focused regression evidence exists. | Remaining full app, native, manual and release regression acceptance. |
+| PAY-022 | IN_PROGRESS | Readiness and rollback requirements are documented. | Rehearsed rollback, deployed compatibility and release evidence. |
+| PAY-023 | NOT_STARTED | Founder release gate is documented. | Explicit founder release decision after all required gates; no production action authorized here. |
+
+All 28 PAY records remain present and all 212 original acceptance requirements plus later additions are preserved. No M06 fully verified status is claimed. Across the prior phase records, no further independent M01–M08 source change is identified without reopening already exhausted investigations; this PAY-016 review itself added only the linked-matchroom navigation and did not repeat other workstream audits. The independent implementation stage can close pending external provider, financial-policy, and founder/specialist/device acceptance inputs. Do not automatically start M07 or M08.
+
+### Exact Phase 06B Git checkpoint
+
+- Branch: `feature/payfast-gateway-migration`
+- HEAD: `aafe3ecbb73c28dfc8d03cd62f10f714572f756c`
+- Upstream: `db036d6be3769a0367901f7ce28b7a13df24d908`
+- Ahead count at review start: 47
+- Working tree at review start: tracked files clean; pre-existing untracked `docs/payfast-documentation/` preserved.
+- At handover: one Super Admin payment detail screen navigation action plus Phase 06B documentation edits are uncommitted; the pre-existing untracked directory remains.
+
 ## Phase 06 checkpoint (2026-11-28)
 
 Review [PHASE_06_COMPLETION_REPORT.md](PHASE_06_COMPLETION_REPORT.md). Starting HEAD was `457d4b645e1739537d3e99c21768a13f50806e72`, branch `feature/payfast-gateway-migration`, remote `db036d6be3769a0367901f7ce28b7a13df24d908`, 46 commits ahead. The only application change clarifies that zone withdrawal approval is internal and does not prove transfer. TypeScript passed; focused zone and withdrawal Convex cases passed 72/72 (three cold timeouts passed on isolated rerun). M06 remains in progress and acceptance unverified. Continue with M01 callback evidence/acceptance and independent manual review; provider integration, M07, production, and deployment remain outside this checkpoint.
