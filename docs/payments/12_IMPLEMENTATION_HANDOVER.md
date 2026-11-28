@@ -43,8 +43,9 @@ All 28 PAY records remain present and all 212 original acceptance requirements p
 - HEAD: `aafe3ecbb73c28dfc8d03cd62f10f714572f756c`
 - Upstream: `db036d6be3769a0367901f7ce28b7a13df24d908`
 - Ahead count at review start: 47
+- PAY-016 implementation commit: `271f30ec` (`feat(admin): link payment detail to matchroom`).
 - Working tree at review start: tracked files clean; pre-existing untracked `docs/payfast-documentation/` preserved.
-- At handover: one Super Admin payment detail screen navigation action plus Phase 06B documentation edits are uncommitted; the pre-existing untracked directory remains.
+- At handover: PAY-016 source and report changes are committed locally; the pre-existing untracked directory remains.
 
 ## Phase 06 checkpoint (2026-11-28)
 

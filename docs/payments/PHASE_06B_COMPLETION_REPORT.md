@@ -1,9 +1,9 @@
 # Phase 06B completion report — residual PAY-016 review
 
-Date: 2026-11-28 (Asia/Karachi)  
-Workspace: `D:\matchhai_payfast`  
-Branch: `feature/payfast-gateway-migration`  
-Starting HEAD: `aafe3ecbb73c28dfc8d03cd62f10f714572f756c`  
+Date: 2026-11-28 (Asia/Karachi)
+Workspace: `D:\matchhai_payfast`
+Branch: `feature/payfast-gateway-migration`
+Starting HEAD: `aafe3ecbb73c28dfc8d03cd62f10f714572f756c`
 Upstream HEAD: `db036d6be3769a0367901f7ce28b7a13df24d908` (47 commits behind local HEAD)
 
 ## Scope and outcome
@@ -29,6 +29,6 @@ No provider transport, refund/reversal, settlement automation, wallet adjustment
 
 ## Workspace checkpoint
 
-At review start, Git reported the expected branch, HEAD and 47-commit ahead count. The pre-existing untracked `docs/payfast-documentation/` was preserved. This report, the payment detail navigation action, and the referenced tracker/current-state/decision/test/changelog/handover updates are uncommitted working-tree changes. No push, deployment, provider transaction, connected configuration change, native build, destructive operation, or production action occurred.
+At review start, Git reported the expected branch, HEAD and 47-commit ahead count. The pre-existing untracked `docs/payfast-documentation/` was preserved. The payment detail navigation and Phase 06B report/tracker/current-state/decision/test/changelog/handover updates were committed locally as `271f30e` (`feat(admin): link payment detail to matchroom`). No push, deployment, provider transaction, connected configuration change, native build, destructive operation, or production action occurred.
 
 The consolidated 28-task status and remaining acceptance gates are in [12_IMPLEMENTATION_HANDOVER.md](12_IMPLEMENTATION_HANDOVER.md).

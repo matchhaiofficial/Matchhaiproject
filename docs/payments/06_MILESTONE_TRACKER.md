@@ -872,7 +872,7 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Current status: `IN_PROGRESS`.
 - Blockers: No approved real-payment projection semantics exist for synthetic intent/receipt/event records; refund/intervention policy and permissions remain unresolved; authoritative provider settlement evidence is absent.
 - Completion evidence: Phase 06B reviewed source at `aafe3ecbb73c28dfc8d03cd62f10f714572f756c` and added a read-only “View linked matchroom” navigation action in `app/super-admin/payment/[orderRefNum].tsx`, using the already projected matchroom ID and existing Super Admin detail route. `admin.ts`, `superAdminService.ts`, and the payment screens already provide authenticated bounded legacy Easypaisa list/detail, kind/status/date/amount filters, minimized provider diagnostics, linked wallet/booking/matchroom/user context, and read-only reconciliation flags. The `paymentIntents`, `paymentReceipts`, and `paymentEvents` schema records are explicitly `synthetic`/`mock`; existing projection safeguards keep them separate from real legacy rows. No authoritative refund-history or settlement-evidence source is available to link. A unified timeline or new evidence projection would therefore be speculative and is not implemented. `npm run typecheck` passed; no focused UI test exists and manual route acceptance remains pending. See `PHASE_06B_COMPLETION_REPORT.md` and `12_IMPLEMENTATION_HANDOVER.md`. Status remains IN_PROGRESS; M06 acceptance is NOT VERIFIED.
-- Associated commit SHA: — (no implementation commit).
+- Associated commit SHA: `271f30ec` (`feat(admin): link payment detail to matchroom`; linked-matchroom navigation).
 
 ### PAY-017 — Final complete direct Easypaisa retirement
 
