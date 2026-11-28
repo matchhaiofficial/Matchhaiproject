@@ -24,6 +24,7 @@ export interface Zone {
   ownerUid: string;
   ownerFullName?: string;
   venueBrandName: string;
+  city?: string | null;
   contactEmail?: string;
   contactPhone?: string | null;
 

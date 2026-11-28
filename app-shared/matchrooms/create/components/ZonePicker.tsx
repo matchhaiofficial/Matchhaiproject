@@ -13,6 +13,7 @@ interface ZonePickerProps {
     lockedZone?: Zone | null;
     lockToSelectedZone?: boolean;
     onZoneSelect: (zone: Zone) => void;
+    onZonesLoaded?: (zones: Zone[]) => void;
     userPreferredAreas?: string[];
 }
 
@@ -22,6 +23,7 @@ export default function ZonePicker({
     lockedZone,
     lockToSelectedZone = false,
     onZoneSelect,
+    onZonesLoaded,
     userPreferredAreas = [],
 }: ZonePickerProps) {
     const [zones, setZones] = useState<Zone[]>([]);
@@ -66,6 +68,7 @@ export default function ZonePicker({
                 return a.venueBrandName.localeCompare(b.venueBrandName);
             });
             setZones(sortedZones);
+            onZonesLoaded?.(sortedZones);
         }
         setLoading(false);
     };

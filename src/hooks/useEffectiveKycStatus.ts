@@ -24,7 +24,9 @@ export function useEffectiveKycStatus() {
         protectedQueryReady ? {} : "skip",
     );
 
-    const status = currentKyc?.status || user?.kycVerificationStatus || null;
+    const status = user?.kycFixtureSource === "synthetic_local_qa"
+        ? user.kycVerificationStatus || null
+        : currentKyc?.status || user?.kycVerificationStatus || null;
     const accessAllowed = isKycAccessAllowed(status);
     const reviewActive = isKycReviewActive(status);
 

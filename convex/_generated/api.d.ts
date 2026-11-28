@@ -8,11 +8,6 @@
  * @module
  */
 
-import type {
-  ApiFromModules,
-  FilterApi,
-  FunctionReference,
-} from "convex/server";
 import type * as accountDeletion from "../accountDeletion.js";
 import type * as accountStatusPolicy from "../accountStatusPolicy.js";
 import type * as admin from "../admin.js";
@@ -36,10 +31,13 @@ import type * as devReset from "../devReset.js";
 import type * as devTeamSeed from "../devTeamSeed.js";
 import type * as discover from "../discover.js";
 import type * as easypaisa from "../easypaisa.js";
+import type * as easypaisaCheckoutPurpose from "../easypaisaCheckoutPurpose.js";
 import type * as easypaisaConfig from "../easypaisaConfig.js";
+import type * as easypaisaEvidence from "../easypaisaEvidence.js";
 import type * as easypaisaNode from "../easypaisaNode.js";
 import type * as easypaisaRest from "../easypaisaRest.js";
 import type * as externalApis from "../externalApis.js";
+import type * as founderLocalQaSeed from "../founderLocalQaSeed.js";
 import type * as friendChat from "../friendChat.js";
 import type * as fullDataReset from "../fullDataReset.js";
 import type * as gameAvailabilityPolicy from "../gameAvailabilityPolicy.js";
@@ -49,7 +47,9 @@ import type * as kyc from "../kyc.js";
 import type * as kycGate from "../kycGate.js";
 import type * as kycNotifications from "../kycNotifications.js";
 import type * as legacyCompatibility from "../legacyCompatibility.js";
+import type * as legacyPaymentFunding from "../legacyPaymentFunding.js";
 import type * as maintenanceDue from "../maintenanceDue.js";
+import type * as matchmakingEligibility from "../matchmakingEligibility.js";
 import type * as matchroomBroadcast from "../matchroomBroadcast.js";
 import type * as matchroomLifecycle from "../matchroomLifecycle.js";
 import type * as matchroomMembers from "../matchroomMembers.js";
@@ -57,6 +57,7 @@ import type * as matchroomPricing from "../matchroomPricing.js";
 import type * as matchrooms from "../matchrooms.js";
 import type * as migrations from "../migrations.js";
 import type * as notifications from "../notifications.js";
+import type * as paymentDiagnosticProjection from "../paymentDiagnosticProjection.js";
 import type * as paymentModel from "../paymentModel.js";
 import type * as payments from "../payments.js";
 import type * as phoneOtp from "../phoneOtp.js";
@@ -89,6 +90,7 @@ import type * as userBlockPolicy from "../userBlockPolicy.js";
 import type * as userVisibility from "../userVisibility.js";
 import type * as users from "../users.js";
 import type * as wallet from "../wallet.js";
+import type * as walletMoney from "../walletMoney.js";
 import type * as withdrawalNotifications from "../withdrawalNotifications.js";
 import type * as zoneAdminBooking from "../zoneAdminBooking.js";
 import type * as zoneAdminResources from "../zoneAdminResources.js";
@@ -99,14 +101,12 @@ import type * as zoneWallet from "../zoneWallet.js";
 import type * as zoneWithdrawals from "../zoneWithdrawals.js";
 import type * as zones from "../zones.js";
 
-/**
- * A utility for referencing Convex functions in your app's API.
- *
- * Usage:
- * ```js
- * const myFunctionReference = api.myModule.myFunction;
- * ```
- */
+import type {
+  ApiFromModules,
+  FilterApi,
+  FunctionReference,
+} from "convex/server";
+
 declare const fullApi: ApiFromModules<{
   accountDeletion: typeof accountDeletion;
   accountStatusPolicy: typeof accountStatusPolicy;
@@ -131,10 +131,13 @@ declare const fullApi: ApiFromModules<{
   devTeamSeed: typeof devTeamSeed;
   discover: typeof discover;
   easypaisa: typeof easypaisa;
+  easypaisaCheckoutPurpose: typeof easypaisaCheckoutPurpose;
   easypaisaConfig: typeof easypaisaConfig;
+  easypaisaEvidence: typeof easypaisaEvidence;
   easypaisaNode: typeof easypaisaNode;
   easypaisaRest: typeof easypaisaRest;
   externalApis: typeof externalApis;
+  founderLocalQaSeed: typeof founderLocalQaSeed;
   friendChat: typeof friendChat;
   fullDataReset: typeof fullDataReset;
   gameAvailabilityPolicy: typeof gameAvailabilityPolicy;
@@ -144,7 +147,9 @@ declare const fullApi: ApiFromModules<{
   kycGate: typeof kycGate;
   kycNotifications: typeof kycNotifications;
   legacyCompatibility: typeof legacyCompatibility;
+  legacyPaymentFunding: typeof legacyPaymentFunding;
   maintenanceDue: typeof maintenanceDue;
+  matchmakingEligibility: typeof matchmakingEligibility;
   matchroomBroadcast: typeof matchroomBroadcast;
   matchroomLifecycle: typeof matchroomLifecycle;
   matchroomMembers: typeof matchroomMembers;
@@ -152,6 +157,7 @@ declare const fullApi: ApiFromModules<{
   matchrooms: typeof matchrooms;
   migrations: typeof migrations;
   notifications: typeof notifications;
+  paymentDiagnosticProjection: typeof paymentDiagnosticProjection;
   paymentModel: typeof paymentModel;
   payments: typeof payments;
   phoneOtp: typeof phoneOtp;
@@ -184,6 +190,7 @@ declare const fullApi: ApiFromModules<{
   userVisibility: typeof userVisibility;
   users: typeof users;
   wallet: typeof wallet;
+  walletMoney: typeof walletMoney;
   withdrawalNotifications: typeof withdrawalNotifications;
   zoneAdminBooking: typeof zoneAdminBooking;
   zoneAdminResources: typeof zoneAdminResources;
@@ -194,10 +201,28 @@ declare const fullApi: ApiFromModules<{
   zoneWithdrawals: typeof zoneWithdrawals;
   zones: typeof zones;
 }>;
+
+/**
+ * A utility for referencing Convex functions in your app's public API.
+ *
+ * Usage:
+ * ```js
+ * const myFunctionReference = api.myModule.myFunction;
+ * ```
+ */
 export declare const api: FilterApi<
   typeof fullApi,
   FunctionReference<any, "public">
 >;
+
+/**
+ * A utility for referencing Convex functions in your app's internal API.
+ *
+ * Usage:
+ * ```js
+ * const myFunctionReference = internal.myModule.myFunction;
+ * ```
+ */
 export declare const internal: FilterApi<
   typeof fullApi,
   FunctionReference<any, "internal">

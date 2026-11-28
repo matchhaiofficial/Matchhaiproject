@@ -1078,15 +1078,15 @@ export default function WalletScreen() {
                 </Text>
               </AppCard>
 
-              {userId && refundRemainder?.ownerId === userId && refundRemainder.hasMore && <ChallengeRefundRecovery key={`refunds:${userId}`}
-                actorUid={userId} onResult={(result) => handleRefundRepairResult(userId, result)} />}
+              {userId && refundRemainder?.ownerId === userId && refundRemainder.hasMore ? <ChallengeRefundRecovery key={`refunds:${userId}`}
+                actorUid={userId} onResult={(result) => handleRefundRepairResult(userId, result)} /> : null}
 
-              {userId && <AppErrorBoundary key={`payments:${userId}`} fallback={(reset) => (
+              {userId ? <AppErrorBoundary key={`payments:${userId}`} fallback={(reset) => (
                 <AppCard>
                   <Text style={styles.addFundsSubtext}>Payment simulation status is unavailable. Retry to review it; no payment success has been assumed.</Text>
                   <AppButton accessibilityRole="button" variant="secondary" onPress={reset}>Retry payment status</AppButton>
                 </AppCard>
-              )}><NativePaymentPanel /></AppErrorBoundary>}
+              )}><NativePaymentPanel /></AppErrorBoundary> : null}
 
               <AppCard style={styles.addFundsCard}>
                 <Text style={styles.addFundsTitle}>Add Funds</Text>

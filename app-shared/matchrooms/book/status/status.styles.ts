@@ -49,6 +49,13 @@ export default StyleSheet.create({
         marginBottom: SPACING.xl,
     },
     statusPill: {
+        marginTop: 0,
+    },
+    statusMetaGroup: {
+        width: '100%',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: SPACING.sm,
         marginTop: SPACING.sm,
     },
     statusIconBg: {
@@ -157,9 +164,12 @@ export default StyleSheet.create({
         backgroundColor: COLORS.success,
     },
     stepLabel: {
+        flex: 1,
+        minWidth: 0,
         color: COLORS.textSecondary,
         fontSize: TEXT_SIZES.body,
         fontFamily: FONTS.body,
+        lineHeight: 22,
         marginTop: 2,
     },
     stepLabelActive: {
@@ -179,6 +189,7 @@ export default StyleSheet.create({
     detailLabel: {
         color: COLORS.textSecondary,
         fontSize: TEXT_SIZES.body,
+        fontFamily: FONTS.medium,
     },
     detailValue: {
         color: COLORS.text,
@@ -210,17 +221,23 @@ export default StyleSheet.create({
         textAlign: 'right',
     },
     settlementRow: {
-        alignItems: 'flex-start',
-        gap: SPACING.lg,
+        flexDirection: 'column',
+        alignItems: 'stretch',
+        gap: SPACING.xs,
+        marginBottom: SPACING.md,
     },
     settlementLabel: {
         flex: 0,
-        minWidth: 56,
+        minWidth: 0,
+        fontFamily: FONTS.medium,
+        color: COLORS.textSecondary,
     },
     settlementValue: {
-        flex: 1,
-        textAlign: 'right',
-        lineHeight: 18,
+        flex: 0,
+        minWidth: 0,
+        textAlign: 'left',
+        lineHeight: 21,
+        fontFamily: FONTS.body,
     },
 
     // Footer Actions

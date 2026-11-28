@@ -55,6 +55,13 @@ const openTransactions = async () => {
   return user;
 };
 
+test("wallet overview renders balance and zero-count states without primitive children", async () => {
+  expect(() => render(<WalletScreen />)).not.toThrow();
+  expect(await screen.findByText("Wallet Balance")).toBeOnTheScreen();
+  expect(screen.getByText("My Requests")).toBeOnTheScreen();
+  expect(screen.getByText("Offers Received")).toBeOnTheScreen();
+});
+
 test("an empty page offers explicit continuation and uses the complete-history cursor", async () => {
   const query = jest.fn().mockResolvedValueOnce({ page: [], isDone: false, continueCursor: "older-cursor" })
     .mockResolvedValueOnce({ page: [historyRow("Older transaction")], isDone: true, continueCursor: null });

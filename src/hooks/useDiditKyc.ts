@@ -9,6 +9,7 @@ import { authClient } from "../lib/auth-client";
 import { getUserFacingErrorMessage } from "../utils/userFacingErrors";
 import { captureAnalyticsEvent } from "../lib/analytics/posthog";
 import { classifyAnalyticsFailure } from "../lib/analytics/privacy";
+import { isLocalQaEnvironment } from "../lib/runtime/localQa";
 
 export type KycRole = "player" | "zone_owner" | "venue_admin";
 type KycStartResult =
@@ -48,6 +49,12 @@ export function useStartDiditKyc() {
 
       const request = (async (): Promise<KycStartResult> => {
         try {
+          if (isLocalQaEnvironment()) {
+            return {
+              ok: false,
+              message: "Identity verification is unavailable in local QA. Use a verified fixture account for role testing; this account remains unverified.",
+            };
+          }
           if (!isValidAccountEmail(user?.email)) {
             captureAnalyticsEvent("kyc_session_start_failed", {
               kyc_role: role,

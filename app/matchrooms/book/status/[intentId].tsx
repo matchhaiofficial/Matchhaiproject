@@ -415,18 +415,19 @@ export default function BookingStatusScreen() {
                     <Text style={styles.statusTitle}>
                         {statusTitle}
                     </Text>
-                    <StatusPill
-                        tone={statusTone as any}
-                        label={statusLabel}
-                        style={styles.statusPill}
-                    />
-
-                    {timeLeft > 0 && (
-                        <View style={styles.timerPill}>
-                            <AppIcon name="schedule" size={16} color={COLORS.accent} />
-                            <Text style={styles.timerText}>{formatTime(timeLeft)}</Text>
-                        </View>
-                    )}
+                    <View style={styles.statusMetaGroup}>
+                        <StatusPill
+                            tone={statusTone as any}
+                            label={statusLabel}
+                            style={styles.statusPill}
+                        />
+                        {timeLeft > 0 ? (
+                            <View style={styles.timerPill}>
+                                <AppIcon name="schedule" size={16} color={COLORS.accent} />
+                                <Text style={styles.timerText}>{formatTime(timeLeft)}</Text>
+                            </View>
+                        ) : null}
+                    </View>
                 </AppCard>
 
                 {/* Progress Stepper */}

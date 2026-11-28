@@ -39,10 +39,21 @@ type FormDataShape = {
   time?: string;
 };
 
+type RateOptionAvailability = {
+  key: string;
+  available: boolean;
+  availableCount: number;
+  requiredCount: number;
+  message: string;
+};
+
 type Params<T extends FormDataShape> = {
   selectedZoneId: string | null;
   selectedZone: Zone | null;
   selectedBranchId?: string | null;
+  candidateZones?: Zone[];
+  showAlternativeLocations: boolean;
+  showAvailabilityExplorer: boolean;
   selectedGame: string | null;
   seriesType: string;
   duration: number;
@@ -109,6 +120,9 @@ export function useMatchroomCreatePricing<T extends FormDataShape>({
   selectedZoneId,
   selectedZone,
   selectedBranchId,
+  candidateZones = [],
+  showAlternativeLocations,
+  showAvailabilityExplorer,
   selectedGame,
   seriesType,
   duration,
@@ -174,8 +188,109 @@ export function useMatchroomCreatePricing<T extends FormDataShape>({
         }
       : "skip",
   );
+  const unavailableRateOption = zoneRateOptions.find(
+    (option) => (rateAvailability as RateOptionAvailability[] | undefined)?.some(
+      (entry) => entry.key === option.key && !entry.available,
+    ),
+  );
+  const searchRateOption = zoneRateOptions.find((option) => option.key === selectedZoneRateKey)
+    || unavailableRateOption;
+  const nearbyRateTimes = useQuery(
+    api.matchrooms.suggestNearbyRateTimes,
+    isAuthenticated
+      && selectedZoneId
+      && selectedGame
+      && pricingBranch?.id
+      && /^\d{4}-\d{2}-\d{2}$/.test(String(formData.date || ""))
+      && /^\d{2}:\d{2}$/.test(String(formData.time || ""))
+      && unavailableRateOption
+      ? {
+          zoneId: selectedZoneId as Id<"zones">,
+          branchId: pricingBranch.id,
+          game: selectedGame,
+          scheduledDate: String(formData.date),
+          scheduledTime: String(formData.time),
+          durationMinutes: authoritativeDurationMinutes,
+          option: {
+            key: unavailableRateOption.key,
+            assetType: unavailableRateOption.resourceContext.assetType,
+            tier: unavailableRateOption.resourceContext.tier,
+            surface: unavailableRateOption.resourceContext.surface,
+          },
+        }
+      : "skip",
+  );
+  const slotExplorerDates = useQuery(
+    api.matchrooms.findAvailableRateSlots,
+    showAvailabilityExplorer
+      && isAuthenticated
+      && selectedZoneId
+      && selectedGame
+      && formData.date
+      && formData.time
+      && searchRateOption
+      ? {
+          zoneId: selectedZoneId as Id<"zones">,
+          branchId: pricingBranch?.id || selectedBranchId || undefined,
+          game: selectedGame,
+          scheduledDate: String(formData.date),
+          preferredTime: String(formData.time),
+          durationMinutes: authoritativeDurationMinutes,
+          option: {
+            key: searchRateOption.key,
+            assetType: searchRateOption.resourceContext.assetType,
+            tier: searchRateOption.resourceContext.tier,
+            surface: searchRateOption.resourceContext.surface,
+          },
+        }
+      : "skip",
+  );
+  const locationCandidates = useMemo(() => {
+    const selectedLocation = String(
+      selectedZone?.city || selectedZone?.primaryBranch?.city || selectedZone?.primaryBranch?.areaLabel || "",
+    ).trim().toLowerCase();
+    return candidateZones
+      .filter((zone) => zone.id !== selectedZoneId)
+      .filter((zone) => {
+        if (!selectedLocation) return true;
+        const candidateLocation = String(
+          zone.city || zone.primaryBranch?.city || zone.primaryBranch?.areaLabel || "",
+        ).trim().toLowerCase();
+        return candidateLocation === selectedLocation;
+      })
+      .slice(0, 60)
+      .map((zone) => zone.id as Id<"zones">);
+  }, [candidateZones, selectedZone, selectedZoneId]);
+  const alternativeLocations = useQuery(
+    api.matchrooms.findAlternativeRateLocations,
+    showAlternativeLocations
+      && isAuthenticated
+      && selectedZoneId
+      && selectedGame
+      && formData.date
+      && formData.time
+      && searchRateOption
+      && locationCandidates.length > 0
+      ? {
+          zoneId: selectedZoneId as Id<"zones">,
+          candidateZoneIds: locationCandidates,
+          game: selectedGame,
+          scheduledDate: String(formData.date),
+          scheduledTime: String(formData.time),
+          durationMinutes: authoritativeDurationMinutes,
+          option: {
+            key: searchRateOption.key,
+            assetType: searchRateOption.resourceContext.assetType,
+            tier: searchRateOption.resourceContext.tier,
+            surface: searchRateOption.resourceContext.surface,
+          },
+        }
+      : "skip",
+  );
   const availabilityByKey = useMemo(
-    () => new Map((rateAvailability || []).map((entry) => [entry.key, entry])),
+    () => new Map<string, RateOptionAvailability>(
+      ((rateAvailability || []) as RateOptionAvailability[]).map((entry) => [entry.key, entry]),
+    ),
     [rateAvailability],
   );
   const displayedZoneRateOptions = useMemo(
@@ -560,7 +675,43 @@ export function useMatchroomCreatePricing<T extends FormDataShape>({
     zonePricingRules,
     zoneRate,
     zoneRateOptions: displayedZoneRateOptions,
-    checkingRateAvailability: Boolean(zoneRateOptions.length > 0 && rateAvailability === undefined),
+    nearbyRateTimes: (nearbyRateTimes || []) as Array<{
+      scheduledDate: string;
+      scheduledTime: string;
+      key: string;
+    }>,
+    slotExplorerDates: (slotExplorerDates || []) as Array<{
+      scheduledDate: string;
+      availableTimes: string[];
+    }>,
+    loadingSlotExplorer: Boolean(showAvailabilityExplorer && searchRateOption && slotExplorerDates === undefined),
+    alternativeLocations: (alternativeLocations || []) as Array<{
+      zoneId: Id<"zones">;
+      branchId?: string;
+      venueName: string;
+      branchName: string;
+      areaLabel: string;
+      available: boolean;
+      availableCount: number;
+      requiredCount: number;
+      message: string;
+    }>,
+    loadingAlternativeLocations: Boolean(
+      showAlternativeLocations
+      && isAuthenticated
+      && searchRateOption
+      && locationCandidates.length > 0
+      && alternativeLocations === undefined,
+    ),
+    checkingRateAvailability: Boolean(
+      isAuthenticated
+      && selectedZoneId
+      && selectedGame
+      && /^\d{4}-\d{2}-\d{2}$/.test(String(formData.date || ""))
+      && /^\d{2}:\d{2}$/.test(String(formData.time || ""))
+      && zoneRateOptions.length > 0
+      && rateAvailability === undefined,
+    ),
     hasInsufficientCapacityOptions,
     selectedZoneRateKey,
     setZoneRate,

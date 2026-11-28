@@ -13,6 +13,7 @@ import { syncMatchroomMembers } from "./matchroomMembers";
 import { deductWalletFunds } from "./wallet";
 import { readLegacyFundedPayment } from "./legacyPaymentFunding";
 import { computeAuthoritativeMatchroomPricing } from "./matchroomPricing";
+import { isAutoJoinEligible } from "./matchmakingEligibility";
 import {
   dispatchBroadcastZoneRequestsForMatchroom,
   finalizeBroadcastFailure,
@@ -2801,7 +2802,11 @@ async function createSingleSeatBookingIntent(ctx: any, args: {
     .withIndex("by_createdByUid_matchroomId", (q: any) =>
       q.eq("createdByUid", args.createdByUid).eq("matchroomId", args.room._id)
     )
-    .collect();
+    .order("desc")
+    .take(65);
+  if (existingIntents.length > 64) {
+    throw new Error("Too many existing seat requests to safely retry. Contact support before creating another request.");
+  }
 
   const now = Date.now();
   const expiresAt = getPaymentIntentExpiryOrThrow(
@@ -2813,8 +2818,7 @@ async function createSingleSeatBookingIntent(ctx: any, args: {
   const duplicate = existingIntents.find((intent: any) =>
     String(intent.matchroomId) === String(args.room._id)
     && intent.paymentStatus !== "paid"
-    && intent.status !== "cancelled"
-    && intent.status !== "expired"
+    && ["pending_approvals", "approved", "approved_pending_payment"].includes(String(intent.status))
     && (intent.selectedSlotIds || []).includes(selection.slotId)
   );
 
@@ -2890,7 +2894,11 @@ async function createPendingApprovalBookingIntent(ctx: any, args: {
     .withIndex("by_createdByUid_matchroomId", (q: any) =>
       q.eq("createdByUid", args.createdByUid).eq("matchroomId", args.room._id)
     )
-    .collect();
+    .order("desc")
+    .take(65);
+  if (existingIntents.length > 64) {
+    throw new Error("Too many existing seat requests to safely retry. Contact support before creating another request.");
+  }
 
   const now = Date.now();
   const duplicate = existingIntents.find((intent: any) =>
@@ -3939,6 +3947,293 @@ export const checkRateOptionsAvailability = query({
       game: args.game,
       options: args.options,
     });
+  },
+});
+
+const nearbyRateTimeValidator = v.object({
+  scheduledDate: v.string(),
+  scheduledTime: v.string(),
+  key: v.string(),
+});
+
+// A single bounded lookup for four nearby start times at one selected venue,
+// branch, duration, game, and resource option. This is advisory only; booking
+// creation keeps its existing authoritative revalidation and allocation.
+export const suggestNearbyRateTimes = query({
+  args: {
+    zoneId: v.id("zones"),
+    branchId: v.optional(v.string()),
+    game: v.string(),
+    scheduledDate: v.string(),
+    scheduledTime: v.string(),
+    durationMinutes: v.number(),
+    option: v.object({
+      key: v.string(),
+      assetType: v.string(),
+      tier: v.optional(v.string()),
+      surface: v.optional(v.string()),
+    }),
+  },
+  returns: v.array(nearbyRateTimeValidator),
+  handler: async (ctx, args) => {
+    await requireVerifiedActor(ctx);
+    const zone = await ctx.db.get(args.zoneId);
+    if (!zone || String(zone.status || "") !== "active") return [];
+    const timeMatch = /^(\d{2}):(\d{2})$/.exec(args.scheduledTime);
+    const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(args.scheduledDate);
+    if (!timeMatch || !dateMatch || !parseKarachiDateTimeMillis(args.scheduledDate, args.scheduledTime)) return [];
+
+    const naiveLocalTimestamp = Date.UTC(
+      Number(dateMatch[1]), Number(dateMatch[2]) - 1, Number(dateMatch[3]),
+      Number(timeMatch[1]), Number(timeMatch[2]),
+    );
+    const offsetsMinutes = [-60, -30, 30, 120];
+    const alternatives: Array<{ scheduledDate: string; scheduledTime: string; key: string }> = [];
+    for (const offsetMinutes of offsetsMinutes) {
+      const candidate = new Date(naiveLocalTimestamp + offsetMinutes * 60_000);
+      const scheduledDate = `${candidate.getUTCFullYear()}-${String(candidate.getUTCMonth() + 1).padStart(2, "0")}-${String(candidate.getUTCDate()).padStart(2, "0")}`;
+      const scheduledTime = `${String(candidate.getUTCHours()).padStart(2, "0")}:${String(candidate.getUTCMinutes()).padStart(2, "0")}`;
+      const startAt = parseKarachiDateTimeMillis(scheduledDate, scheduledTime);
+      if (!startAt || !validateMatchroomScheduleWindow(startAt, Date.now()).ok) continue;
+      if (!getBranchOperatingHoursAvailability({
+        zone,
+        branchId: args.branchId,
+        scheduledStartAt: startAt,
+        durationMinutes: args.durationMinutes,
+      }).available) continue;
+      const result = await getZoneRateOptionsAvailability(ctx, {
+        zoneId: String(args.zoneId),
+        branchId: args.branchId,
+        scheduledStartAt: startAt,
+        durationMinutes: args.durationMinutes,
+        game: args.game,
+        options: [args.option],
+      });
+      if (result[0]?.available) alternatives.push({ scheduledDate, scheduledTime, key: args.option.key });
+    }
+    return alternatives;
+  },
+});
+
+const alternativeVenueValidator = v.object({
+  zoneId: v.id("zones"),
+  branchId: v.optional(v.string()),
+  venueName: v.string(),
+  branchName: v.string(),
+  areaLabel: v.string(),
+  available: v.boolean(),
+  availableCount: v.number(),
+  requiredCount: v.number(),
+  message: v.string(),
+});
+
+function normalizedMatchValue(value: unknown) {
+  return String(value || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
+
+function zoneSupportsMatchGame(zone: any, branch: any, game: string) {
+  const aliases = game === "fc26" ? ["fc26", "fc25"] : [game];
+  const source = branch?.games ?? zone?.games;
+  if (Array.isArray(source)) return aliases.some((alias) => source.map(normalizedMatchValue).includes(normalizedMatchValue(alias)));
+  if (!source || typeof source !== "object") return false;
+  const flagByGame: Record<string, string[]> = {
+    cs2: ["supportsCs2"], cs16: ["supportsCs16"], valorant: ["supportsValorant"],
+    fc26: ["supportsFc26", "supportsFc25"], tekken8: ["supportsTekken8"],
+    futsal: ["supportsFutsal"], indoor_cricket: ["supportsIndoorCricket"],
+    padel: ["supportsPadel"], pickleball: ["supportsPickleball"],
+  };
+  return (flagByGame[game] || []).some((flag) => source[flag] === true);
+}
+
+function hasConfiguredRateForOption(zone: any, branch: any, option: { assetType: string; tier?: string; surface?: string }) {
+  const sources = [branch?.pricing, zone?.pricing].filter((value) => value && typeof value === "object");
+  const bucketName = option.assetType === "indoor_cricket" ? "indoorCricket" : option.assetType;
+  const alternateBucketName = option.assetType === "indoor_cricket" ? "indoor_cricket" : bucketName;
+  for (const source of sources) {
+    const bucket = source[bucketName] || source[alternateBucketName];
+    const value = option.assetType === "console"
+      ? bucket?.[option.tier || ""]
+      : option.assetType === "pc"
+        ? bucket?.[option.tier || ""]
+        : bucket?.[option.surface || ""];
+    const prices = option.assetType === "console"
+      ? [value?.price, value?.price1v1, value?.price2v2]
+      : [value?.price];
+    if (prices.some((price) => Number.isFinite(Number(price)) && Number(price) > 0)) return true;
+  }
+  return false;
+}
+
+// Explicit, bounded search for same-city alternatives. Candidate IDs come from
+// the already-loaded active venue list; this query validates current server
+// state and checks at most 12 branch/category combinations on demand.
+export const findAlternativeRateLocations = query({
+  args: {
+    zoneId: v.id("zones"),
+    candidateZoneIds: v.array(v.id("zones")),
+    game: v.string(),
+    scheduledDate: v.string(),
+    scheduledTime: v.string(),
+    durationMinutes: v.number(),
+    option: v.object({
+      key: v.string(),
+      assetType: v.string(),
+      tier: v.optional(v.string()),
+      surface: v.optional(v.string()),
+    }),
+  },
+  returns: v.array(alternativeVenueValidator),
+  handler: async (ctx, args) => {
+    await requireVerifiedActor(ctx);
+    if (!Number.isFinite(args.durationMinutes) || args.durationMinutes < 15 || args.durationMinutes > 720) {
+      throw new Error("Duration must be between 15 minutes and 12 hours.");
+    }
+    if (args.candidateZoneIds.length > 60) throw new Error("Choose from the displayed venue list to search alternatives.");
+    const startAt = parseKarachiDateTimeMillis(args.scheduledDate, args.scheduledTime);
+    if (!startAt || !validateMatchroomScheduleWindow(startAt, Date.now()).ok) return [];
+    const selectedZone = await ctx.db.get(args.zoneId);
+    if (!selectedZone || String(selectedZone.status || "") !== "active") return [];
+    const preferredLocation = normalizedMatchValue(
+      selectedZone.city || selectedZone.primaryBranch?.city || selectedZone.primaryBranch?.areaLabel,
+    );
+    const results: Array<{
+      zoneId: Id<"zones">;
+      branchId?: string;
+      venueName: string;
+      branchName: string;
+      areaLabel: string;
+      available: boolean;
+      availableCount: number;
+      requiredCount: number;
+      message: string;
+    }> = [];
+    const perVenue = new Map<string, number>();
+    let checked = 0;
+
+    for (const candidateId of args.candidateZoneIds) {
+      if (String(candidateId) === String(args.zoneId) || checked >= 12) continue;
+      const zone = await ctx.db.get(candidateId);
+      if (!zone || String(zone.status || "") !== "active") continue;
+      const candidateLocation = normalizedMatchValue(
+        zone.city || zone.primaryBranch?.city || zone.primaryBranch?.areaLabel,
+      );
+      if (preferredLocation && candidateLocation !== preferredLocation) continue;
+      const venueBranches = Array.isArray(zone.branches) && zone.branches.length
+        ? zone.branches.slice(0, 8)
+        : [zone.primaryBranch || {}];
+      for (const branch of venueBranches) {
+        if (checked >= 12 || (perVenue.get(String(zone._id)) || 0) >= 2) break;
+        if (!zoneSupportsMatchGame(zone, branch, args.game)) continue;
+        if (!hasConfiguredRateForOption(zone, branch, args.option)) continue;
+        const branchId = String(branch?.id || branch?.branchId || "").trim() || undefined;
+        const operating = getBranchOperatingHoursAvailability({
+          zone,
+          branchId,
+          scheduledStartAt: startAt,
+          durationMinutes: args.durationMinutes,
+        });
+        const availability = operating.available
+          ? (await getZoneRateOptionsAvailability(ctx, {
+              zoneId: String(zone._id),
+              branchId,
+              scheduledStartAt: startAt,
+              durationMinutes: args.durationMinutes,
+              game: args.game,
+              options: [args.option],
+            }))[0]
+          : null;
+        checked += 1;
+        perVenue.set(String(zone._id), (perVenue.get(String(zone._id)) || 0) + 1);
+        results.push({
+          zoneId: zone._id,
+          branchId,
+          venueName: String(zone.venueBrandName || zone.name || "Venue"),
+          branchName: String(branch?.branchDisplayName || branch?.name || branch?.areaLabel || "Main branch"),
+          areaLabel: String(branch?.areaLabel || branch?.city || zone.city || "Area not listed"),
+          available: Boolean(availability?.available),
+          availableCount: availability?.availableCount || 0,
+          requiredCount: availability?.requiredCount || 1,
+          message: operating.available
+            ? String(availability?.message || "Availability is unknown.")
+            : String(operating.message || "This branch is closed at the selected time."),
+        });
+      }
+    }
+    return results;
+  },
+});
+
+const rateSlotDateValidator = v.object({
+  scheduledDate: v.string(),
+  availableTimes: v.array(v.string()),
+});
+
+// Five dates × five nearby start times, evaluated only after the user requests
+// slot discovery. Results use the same indexed availability checks as booking.
+export const findAvailableRateSlots = query({
+  args: {
+    zoneId: v.id("zones"),
+    branchId: v.optional(v.string()),
+    game: v.string(),
+    scheduledDate: v.string(),
+    preferredTime: v.string(),
+    durationMinutes: v.number(),
+    option: v.object({
+      key: v.string(),
+      assetType: v.string(),
+      tier: v.optional(v.string()),
+      surface: v.optional(v.string()),
+    }),
+  },
+  returns: v.array(rateSlotDateValidator),
+  handler: async (ctx, args) => {
+    await requireVerifiedActor(ctx);
+    if (!Number.isFinite(args.durationMinutes) || args.durationMinutes < 15 || args.durationMinutes > 720) {
+      throw new Error("Duration must be between 15 minutes and 12 hours.");
+    }
+    if (!parseKarachiDateTimeMillis(args.scheduledDate, args.preferredTime)) return [];
+    const zone = await ctx.db.get(args.zoneId);
+    if (!zone || String(zone.status || "") !== "active") return [];
+    const timeMatch = /^(\d{2}):(\d{2})$/.exec(args.preferredTime);
+    if (!timeMatch) return [];
+    const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(args.scheduledDate);
+    if (!dateMatch) return [];
+    const baseMinute = Number(timeMatch[1]) * 60 + Number(timeMatch[2]);
+    const dayOffsets = [0, 1, 2, 3, 4];
+    const timeOffsets = [-120, -60, 0, 60, 120];
+    const results: Array<{ scheduledDate: string; availableTimes: string[] }> = [];
+
+    for (const dayOffset of dayOffsets) {
+      const dateValue = new Date(Date.UTC(
+        Number(dateMatch[1]), Number(dateMatch[2]) - 1, Number(dateMatch[3]) + dayOffset,
+      ));
+      const scheduledDate = `${dateValue.getUTCFullYear()}-${String(dateValue.getUTCMonth() + 1).padStart(2, "0")}-${String(dateValue.getUTCDate()).padStart(2, "0")}`;
+      const availableTimes: string[] = [];
+      for (const offset of timeOffsets) {
+        const totalMinutes = baseMinute + offset;
+        if (totalMinutes < 0 || totalMinutes >= 1440) continue;
+        const scheduledTime = `${String(Math.floor(totalMinutes / 60)).padStart(2, "0")}:${String(totalMinutes % 60).padStart(2, "0")}`;
+        const startAt = parseKarachiDateTimeMillis(scheduledDate, scheduledTime);
+        if (!startAt || !validateMatchroomScheduleWindow(startAt, Date.now()).ok) continue;
+        if (!getBranchOperatingHoursAvailability({
+          zone,
+          branchId: args.branchId,
+          scheduledStartAt: startAt,
+          durationMinutes: args.durationMinutes,
+        }).available) continue;
+        const availability = await getZoneRateOptionsAvailability(ctx, {
+          zoneId: String(args.zoneId),
+          branchId: args.branchId,
+          scheduledStartAt: startAt,
+          durationMinutes: args.durationMinutes,
+          game: args.game,
+          options: [args.option],
+        });
+        if (availability[0]?.available) availableTimes.push(scheduledTime);
+      }
+      results.push({ scheduledDate, availableTimes });
+    }
+    return results;
   },
 });
 
@@ -6011,10 +6306,73 @@ export const requestToJoinMatchroom = mutation({
     }
 
     const ratingDiff = Math.abs(Number(requesterSkill.rating) - Number(skillStats.avgSkillScoreLive));
+    const withinRatingTolerance = ratingDiff <= SKILL_JOIN_DELTA;
+    const canAutoJoin = isAutoJoinEligible({
+      requesterTier: requesterSkill.tier,
+      requesterRating: Number(requesterSkill.rating),
+      lobbyAverageRating: Number(skillStats.avgSkillScoreLive),
+      maxRatingDifference: SKILL_JOIN_DELTA,
+    });
     const requesterLevelLabel = requesterSkill.tier
       ? `${requesterSkill.tier} (${Math.round(Number(requesterSkill.rating))})`
       : `Rating ${Math.round(Number(requesterSkill.rating))}`;
     const requiresAllCaptainApproval = ratingDiff > SKILL_JOIN_DELTA;
+
+    // Eligible players can join without a captain request. Paid seats still go
+    // through the existing owned booking-intent and payment flow; the roster is
+    // only updated after payment is confirmed by the normal booking lifecycle.
+    if (canAutoJoin) {
+      const perPlayerAmount = Number(room.pricing?.perPlayer || 0);
+      if (perPlayerAmount > 0) {
+        const intentId = await createSingleSeatBookingIntent(ctx, {
+          room,
+          createdByUid: actor.convexUser._id,
+          createdByUsername: args.fromUsername,
+          role,
+          targetTeam,
+          requestedSlotId: args.slotId || null,
+          source: "direct_join",
+        });
+        return {
+          ok: true,
+          approvalRequested: false,
+          paymentRequired: true,
+          joined: false,
+          directJoin: true,
+          intentId,
+          message: "You meet this lobby's skill and rating range. Complete payment to confirm your seat.",
+        };
+      }
+
+      await assertNoParticipantTimeConflict(ctx, {
+        userIds: [actorUid],
+        scheduledStartAt: room.scheduledStartAt || room.startTime || null,
+        durationMinutes: room.durationMinutes || 60,
+        excludeMatchroomId: String(room._id),
+        message: "You already have a matchroom or booking request scheduled at this time.",
+      });
+      const rosterPatch = await buildMatchroomRosterPatch(
+        ctx,
+        room,
+        actorUid,
+        args.fromUsername,
+        role,
+        targetTeam,
+        args.slotId || null,
+      );
+      await ctx.db.patch(room._id, rosterPatch.patch);
+      await syncMatchroomMembers(ctx, room._id, rosterPatch.patch.playerUids || []);
+      await addUserToMatchroomChatroom(ctx, room._id, actorUid, now);
+      if (rosterPatch.willBeFull) await maybeNotifyZoneAdminMatchroomFull(ctx, room._id, { ...room, ...rosterPatch.patch });
+      return {
+        ok: true,
+        approvalRequested: false,
+        paymentRequired: false,
+        joined: true,
+        directJoin: true,
+        message: "You meet this lobby's skill and rating range and have joined.",
+      };
+    }
 
     const captainUids = getAvailableCaptainUids(room);
     if (captainUids.length === 0) {

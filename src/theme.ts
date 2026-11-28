@@ -52,8 +52,8 @@ export const SURFACES = {
 export const FONTS = {
   // Semantic
   heading: 'Montserrat_700Bold',
-  subheading: 'Lora_400Regular',
-  body: 'Martel_400Regular',
+  subheading: 'Montserrat_500Medium',
+  body: 'Inter_400Regular',
   bold: 'Montserrat_700Bold',
   medium: 'Montserrat_500Medium',
   semibold: 'Montserrat_600SemiBold',

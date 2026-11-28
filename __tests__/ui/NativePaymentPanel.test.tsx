@@ -160,3 +160,10 @@ test("disabled environment with no synthetic history does not present a simulato
   expect(screen.queryByText("Payment simulation")).not.toBeOnTheScreen();
   expect(create).not.toHaveBeenCalled();
 });
+
+test("enabled simulator renders its empty history copy inside native text content", () => {
+  history.page = [];
+  render(<NativePaymentPanel />);
+  expect(screen.getByText("Simulation history")).toBeOnTheScreen();
+  expect(screen.getByText("No simulations on this page.")).toBeOnTheScreen();
+});

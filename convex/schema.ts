@@ -212,6 +212,7 @@ export default defineSchema({
       v.literal("expired")
     )),
     kycVerifiedAt: v.optional(v.number()),
+    kycFixtureSource: v.optional(v.literal("synthetic_local_qa")),
     kycProvider: v.optional(v.literal("didit")),
     identityVerificationId: v.optional(v.string()),
     emailVerificationStatus: v.optional(v.string()),
@@ -875,7 +876,7 @@ export default defineSchema({
     .index("by_status_and_game_and_scheduledStartAt", ["status", "game", "scheduledStartAt"])
     .index("by_zoneId", ["zoneId"])
     .index("by_zoneOwnerUid_and_status", ["zoneOwnerUid", "status"])
-    .index("by_zoneOwnerUid_status_resultVerificationStatus_venuePayoutStatus", ["zoneOwnerUid", "status", "resultVerification.status", "venuePayoutStatus"])
+    .index("zoneOwnerUid_status_resultVerificationStatus_venuePayoutStatus", ["zoneOwnerUid", "status", "resultVerification.status", "venuePayoutStatus"])
     .index("by_zoneId_and_createdAt", ["zoneId", "createdAt"])
     .index("by_zoneId_and_status_and_createdAt", ["zoneId", "status", "createdAt"])
     .index("by_zoneId_and_bookingSource_and_createdAt", ["zoneId", "bookingSource", "createdAt"])

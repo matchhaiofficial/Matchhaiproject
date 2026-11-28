@@ -438,6 +438,10 @@ export default function ZoneProfile() {
                         <Text style={styles.profileMetaText}>
                             Identity review is in progress. Zone tools unlock after approval; profile settings and help remain available.
                         </Text>
+                    ) : user?.kycFixtureSource === "synthetic_local_qa" ? (
+                        <Text style={styles.profileMetaText}>
+                            Synthetic local QA verification. Didit was not contacted; this status is not real identity verification.
+                        </Text>
                     ) : user?.kycVerifiedAt ? (
                         <Text style={styles.profileMetaText}>
                             Verified {new Date(user.kycVerifiedAt).toLocaleDateString()}
