@@ -1,8 +1,23 @@
 ﻿# Founder test execution tracker
 
-Run state below is a founder execution log, separate from the canonical status in [`07_TEST_INVENTORY.md`](07_TEST_INVENTORY.md). Do not change canonical acceptance status from this tracker. Every run-state field starts pending; this is not a pass claim. Use the guide for prerequisites, steps, expected behavior, and category boundaries.
+Run state below is a founder execution log, separate from the canonical status in [`07_TEST_INVENTORY.md`](07_TEST_INVENTORY.md). Do not change canonical acceptance status from this tracker. Every run-state field starts pending; this is not a pass claim. Exploratory founder screenshots show app usage, but no canonical founder acceptance case has been recorded. Use the guide for prerequisites, steps, expected behavior, and category boundaries.
 
-Environment: pending verified isolated non-production environment. Device/runtime: pending development client and device availability.
+Environment: isolated anonymous Convex local deployment at `192.168.1.5:3210` with auth/site `:3211`; local fixtures and mock wallet credits prepared. Seven linked accounts are available. Player 01/02 and Zone Admin 01/02 have synthetic markers with no Didit identity rows; Super Admin 01/02 have no KYC state; Player 03 is a separate unverified, zero-balance player with no Didit row. Player balances remain PKR 19,398/9,398. Expo Go URL is `exp://192.168.1.5:8081`. Screenshots show device app usage; Metro previously reported SDK 58 against app SDK 54, so confirm compatibility on reload. All canonical cases below remain Pending.
+
+## Manual QA defect cycle 01
+
+| Defect | Implementation state | Founder retest |
+|---|---|---|
+| QA-001 Wallet rendering | Defensive render guard and focused regression coverage added; original runtime cause not yet reproduced | Pending |
+| QA-002 Matchroom availability | Bounded on-demand nearby-slot and same-time alternative-venue search added, with direct selection; exploratory device retest pending | Pending |
+| QA-003 Matchmaking | Founder-approved inclusive 10-point/adjacent-tier rule implemented with unit boundaries | Pending |
+| QA-004 Booking Status | Status grouping, timeline wrapping, stacked settlement values updated | Pending |
+| QA-005 Zone Admin KYC | Local-only synthetic markers applied to both existing Zone Admins; no Didit rows or wallet change | Pending |
+| QA-006 Typography | Shared body/subheading token mappings corrected | Pending |
+
+See [`FOUNDER_DEFECT_REGISTER.md`](FOUNDER_DEFECT_REGISTER.md) for evidence, source paths, and exact retest steps. This cycle does not alter the 212-case canonical inventory or its statuses.
+
+Focused checks run on 2026-11-29: matchmaking eligibility unit tests 3/3 passed; Wallet and native-payment UI tests 22/22 passed (combined Jest invocation 25/25); critical journey plus seat/approval Convex regression tests 40/40 passed. After nearby-time wiring, `npx convex codegen` and `npm run typecheck` completed successfully. `git diff --check` passed with only the repository's LF/CRLF normalization warnings. These code checks do not count as founder device acceptance.
 
 | Test ID | Test scenario | Required role | Expected result (canonical summary) | Actual result | Pass/fail | Evidence reference | Defect reference | Retest status | Dependency |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
