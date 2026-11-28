@@ -57,6 +57,10 @@ const getTxLabel = (item: any): string => {
 const getTxTone = (item: any): "success" | "warning" | "danger" | "neutral" => {
     if (item.type === "deposit" && item.source === "matchroom_completion_payout")
         return "success";
+    if (item.type === "withdrawal" && item.adminDecision === "approved")
+        return "success";
+    if (item.type === "withdrawal" && item.adminDecision === "rejected")
+        return "danger";
     if (item.status === "pending") return "warning";
     if (item.status === "failed") return "danger";
     return "neutral";
@@ -116,7 +120,15 @@ const ZoneTxRow = React.memo(({ item }: { item: any }) => {
     const sign = getTxSign(item);
     const amountColor =
         sign === "+" ? COLORS.successBright : COLORS.error;
-    const displayStatus = item.adminDecision === "rejected" ? "rejected" : String(item.status || "");
+    const displayStatus = item.type === "withdrawal"
+        ? item.adminDecision === "approved"
+            ? "Approved internally"
+            : item.adminDecision === "rejected"
+                ? "Rejected internally"
+                : item.status === "pending"
+                    ? "Awaiting admin review"
+                    : `${String(item.status || "Status unavailable")} (decision details unavailable)`
+        : String(item.status || "");
 
     return (
         <AppCard style={styles.txCard}>
@@ -275,7 +287,7 @@ export default function ZoneWalletScreen() {
                 iconColor: COLORS.successBright,
             },
             {
-                label: "Withdrawn",
+                label: "Approved withdrawals",
                 value: fmt(summary.totalWithdrawn),
                 iconName: "wallet",
                 iconColor: COLORS.textSecondary,
@@ -442,7 +454,8 @@ export default function ZoneWalletScreen() {
 
                     <Text style={styles.footerNote}>
                         Matchroom earnings settle to your wallet after
-                        completion. Withdrawals are reviewed by MatchHai admin.
+                        completion. Withdrawal approval is an internal decision;
+                        bank transfer evidence is not shown here. Requests are reviewed by MatchHai admin.
                     </Text>
                 </ScrollView>
             ) : (

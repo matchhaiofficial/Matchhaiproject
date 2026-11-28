@@ -1,5 +1,9 @@
 # PayFast migration current state
 
+## Phase 06 checkpoint (2026-11-28)
+
+Starting HEAD `457d4b645e1739537d3e99c21768a13f50806e72`; remote `db036d6be3769a0367901f7ce28b7a13df24d908`; 46 local commits ahead. The Zone Admin wallet now labels withdrawal approval as an internal decision and explicitly says bank-transfer evidence is not shown. Existing earnings, withdrawal reservation, and decision behavior are unchanged. PAY-014/015/016 and M06 remain IN_PROGRESS; provider, policy, and founder acceptance gates remain open. TypeScript passed; focused zone/withdrawal checks passed after three transient timeouts passed on isolated rerun (72 tests total). See [Phase 06 report](PHASE_06_COMPLETION_REPORT.md).
+
 ## Phase 05 checkpoint (2026-11-27)
 
 Starting HEAD `ca7c2c5243861cd68ef395819b31e6b4fe8d4abb`; remote `db036d6be3769a0367901f7ce28b7a13df24d908`; 45 local commits ahead at start. M05 source review found existing wallet-funded seat/host-create, team-side holds, authorized walk-ins, venue earnings and withdrawal workflows. Provider-funded domain finalizers still consume legacy Easypaisa evidence; the shared synthetic receipt lifecycle supports wallet top-up only. No safe domain-purpose/receipt change was justified while M01/M02 acceptance gates remain open. PAY-010/011/015 and M05 remain IN_PROGRESS; verified acceptance remains open. TypeScript passed and nine focused Convex files passed 154/154 tests at the starting HEAD. No application source changed. See [Phase 05 report](PHASE_05_COMPLETION_REPORT.md).

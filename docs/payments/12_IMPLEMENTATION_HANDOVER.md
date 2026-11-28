@@ -1,5 +1,9 @@
 # Standalone implementation handover
 
+## Phase 06 checkpoint (2026-11-28)
+
+Review [PHASE_06_COMPLETION_REPORT.md](PHASE_06_COMPLETION_REPORT.md). Starting HEAD was `457d4b645e1739537d3e99c21768a13f50806e72`, branch `feature/payfast-gateway-migration`, remote `db036d6be3769a0367901f7ce28b7a13df24d908`, 46 commits ahead. The only application change clarifies that zone withdrawal approval is internal and does not prove transfer. TypeScript passed; focused zone and withdrawal Convex cases passed 72/72 (three cold timeouts passed on isolated rerun). M06 remains in progress and acceptance unverified. Continue with M01 callback evidence/acceptance and independent manual review; provider integration, M07, production, and deployment remain outside this checkpoint.
+
 ## Phase 05 handover (2026-11-27)
 
 Starting HEAD: `ca7c2c5243861cd68ef395819b31e6b4fe8d4abb`; remote: `db036d6be3769a0367901f7ce28b7a13df24d908`; 45 commits ahead. PAY-010/011/015 review found existing wallet-funded booking/host-create, captain-side holds, authorized walk-ins, venue finance and withdrawal decision code. No independent source gap was safe to implement: provider domain finalizers remain legacy-evidence based, and synthetic intents/receipts support wallet top-up only. The exact queue, dependencies and manual acceptance sequence are in `PHASE_05_COMPLETION_REPORT.md`. TypeScript and the focused M05 Convex suite passed (9 files/154 tests); no source test rows were upgraded and all 212 requirements remain. Continue with founder manual acceptance of available non-provider flows. Do not begin actual provider domain integration until M01/M02 gates close; do not start M06 or M04/M09 restricted operations automatically.

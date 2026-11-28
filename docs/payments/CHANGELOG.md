@@ -1,5 +1,12 @@
 # Payment migration changelog
 
+## 2026-11-28 — Phase 06 residual M06 review
+
+- Zone wallet labels approved/rejected/pending withdrawal decisions explicitly and clarifies that internal approval is not bank-transfer evidence.
+- Preserved zone financial policies and ledger behavior. No refund, provider, settlement, schema or migration changes.
+- TypeScript passed; focused zone/withdrawal Convex checks passed 72/72 after an isolated rerun resolved three cold 5-second test timeouts. PAY-014/015/016 and M06 remain IN_PROGRESS; verified acceptance remains NOT VERIFIED.
+- See `PHASE_06_COMPLETION_REPORT.md` for task queue, evidence, manual acceptance and blockers.
+
 ## 2026-11-27 — Phase 05 source reconciliation (M05)
 
 - Verified starting HEAD `ca7c2c5243861cd68ef395819b31e6b4fe8d4abb`, remote `db036d6be3769a0367901f7ce28b7a13df24d908`, 45 commits ahead, and preserved existing untracked materials.

@@ -559,6 +559,10 @@ Each method below inherits lifecycle, security, concurrency and native cases abo
 
 ## Usage baseline and thresholds
 
+### Phase 06 local evidence (2026-11-28)
+
+TypeScript passed at starting source HEAD `457d4b6`. Five focused Convex files relevant to venue payout/withdrawal reporting passed 72/72 after the three initial withdrawal 5-second timeouts passed on an isolated rerun. No acceptance row was promoted; UI, device, full-suite, provider, deployed and usage acceptance remain pending.
+
 Capture pinned commit/dataset/deployment and before/after: idle payment calls, one journey, concurrent journeys, database I/O, compute, function calls, bytes, external provider requests, scheduler pending/due/duplicate/terminal counts and complete cursor history traversal. Existing `scripts/convex-qa-usage-snapshot.mjs` has a fixed historical QA target and 15,000-call tripwire; don't run/rebind it silently or treat threshold as migration capacity evidence. Establish approved isolated binding, measured baseline and provider-specific SLA first. Any duplicate credit/balance/environment anomaly is immediate critical; backlog thresholds follow confirmed provider expiry/reconciliation policy; no invented numerical performance promises.
 
 ## Native and production evidence boundaries

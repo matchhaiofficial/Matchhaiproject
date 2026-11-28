@@ -1,5 +1,9 @@
 # Decisions, assumptions and approval boundaries
 
+## Phase 06 evidence note (2026-11-28)
+
+No financial policy decision was made. PAY-015 UI terminology now separates internal withdrawal approval from actual bank-transfer evidence. Open PAY-014/PAY-016 dependencies remain those already documented: official provider contracts and records, settlement evidence, recovery/approval policy, and safe administrative projection requirements. This note does not authorize a provider operation, ledger correction, or policy change.
+
 ### DEC-048 — M05 source reconciliation and receipt gate (2026-11-27)
 
 Reviewed PAY-010/011/015 source at `ca7c2c5243861cd68ef395819b31e6b4fe8d4abb`. Existing wallet/domain booking, captain-side challenge, authorized walk-in, venue earnings and withdrawal workflows are present. External domain funding still relies on legacy Easypaisa records; the new synthetic lifecycle is limited to wallet top-up. Do not add domain mock success or a neutral receipt finalizer without an explicit server-derived purpose/fulfillment contract and the applicable M01/M02 acceptance gates. Do not broaden real-money paths. Focused TypeScript and 154 Convex tests pass at the reviewed checkpoint; these do not complete the original M05 acceptance rows. No payment, payout, settlement, commission, timing, or provider behavior changed. M05/PAY-010/011/015 remain IN_PROGRESS.

@@ -369,9 +369,9 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Required tests: REF-*; SET-*; WD-*; SEC-*; PERF-*; exact scenarios in test inventory.
 - Security considerations: No unapproved clawback/payout timing/fee changes.
 - Rollback strategy: C/D as defined above and in rollout runbook.
-- Current status: `NOT_STARTED`.
+- Current status: `IN_PROGRESS`.
 - Blockers: Automated contracts/formats and spent-fund/manual approval policies unresolved.
-- Completion evidence: None for implementation; planning/source inspection only. No application tests executed.
+- Completion evidence: Phase 06 at `457d4b6` clarified Zone Admin withdrawal wording to distinguish internal decision from bank-transfer evidence. TypeScript passed and focused zone/withdrawal Convex checks passed 72/72 after an isolated rerun resolved three cold timeouts. Existing refund/hold integrity and Super Admin read-only payment diagnostics were inspected. Provider settlement/refund and unified receipt/event evidence remain gated; M06 acceptance is NOT VERIFIED. See `PHASE_06_COMPLETION_REPORT.md`.
 - Associated commit SHA: — (no implementation commit).
 
 ### M07 — Comprehensive testing, UAT and Convex usage verification
@@ -472,7 +472,7 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Rollback strategy: B as defined above; retain records and no duplicate financial recovery.
 - Current status: `BLOCKED`.
 - Blockers: Missing account-specific specifications, entitlements and scenarios.
-- Completion evidence: None for implementation. Existing planning/source evidence is in this package; no runtime pass claimed.
+- Completion evidence: Existing internal wallet refund and hold-release paths preserve original-payment linkage, remainder accounting, idempotency and historical records. No provider refund/reversal, settlement schema or manual intervention was added because provider contracts and financial policies remain unresolved. M06 review at `457d4b6` found no independently safe refund/reconciliation write gap; focused refund evidence remains in preceding tracker entries. Provider and full acceptance remain open.
 - Associated commit SHA: — (no implementation commit).
 
 ### PAY-003 — Provider-independent service and typed contracts
@@ -827,9 +827,9 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Required tests: REF-*; SET-*; VER-*; cases/evidence in `07_TEST_INVENTORY.md`.
 - Security considerations: No generic credit/paid override or silent negative balance/clawback.
 - Rollback strategy: C/D as defined above; retain records and no duplicate financial recovery.
-- Current status: `NOT_STARTED`.
+- Current status: `IN_PROGRESS`.
 - Blockers: Automated APIs/statement formats and spent-fund/manual-approval policies unresolved.
-- Completion evidence: None for implementation. Existing planning/source evidence is in this package; no runtime pass claimed.
+- Completion evidence: Existing internal wallet refund/hold-release paths preserve original-payment linkage, exact remainder accounting, operation identity, captured-hold release, and historical refund records (see prior PAY-014 PAY-018 tracker evidence). At `457d4b6`, no provider reversal/refund or external settlement behavior was added: complete provider contracts, settlement evidence, spent-fund recovery and manual approval policies remain unresolved. No independently safe source change to reconciliation writes was found; read-only Super Admin flags exist for the legacy Easypaisa records. Full acceptance remains open.
 - Associated commit SHA: — (no implementation commit).
 
 ### PAY-015 — Zone finance and withdrawal compatibility
@@ -850,7 +850,7 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Rollback strategy: B/D as defined above; retain records and no duplicate financial recovery.
 - Current status: `IN_PROGRESS`.
 - Blockers: Actual settlement views need provider evidence; compatibility work independent.
-- Completion evidence: Existing zone earnings/pilot/clearing, branch-aware history, withdrawal reservation, and admin decision code were inspected. No policy or payout change is required; provider settlement views and M06 operational acceptance remain gated. Focused local checks ran at `ca7c2c5`; full acceptance is not verified.
+- Completion evidence: Existing zone earnings/pilot/clearing, branch-aware history, withdrawal reservation, and admin decision code were inspected. The wallet UI now calls completed requests “Approved internally,” distinguishes rejected and pending admin decisions, labels the summary “Approved withdrawals,” and states that bank-transfer evidence is not shown. Commission, pilot, clearing and withdrawal behavior are unchanged. At `457d4b6`, TypeScript passed and five focused Convex files passed 72/72 cases after an isolated rerun resolved three initial 5-second timeouts. Provider settlement evidence, broader acceptance and manual role checks remain open.
 - Associated commit SHA: — (no implementation commit).
 
 ### PAY-016 — Super Admin financial investigation
@@ -869,9 +869,9 @@ Cross-cutting PAY-018 starts M01, PAY-019 M02 and PAY-021 M00; each continues ev
 - Required tests: SEC-*; REF-*; CB-*; PERF-004; cases/evidence in `07_TEST_INVENTORY.md`.
 - Security considerations: Privileged evidence access audited and minimized.
 - Rollback strategy: A/B as defined above; retain records and no duplicate financial recovery.
-- Current status: `NOT_STARTED`.
+- Current status: `IN_PROGRESS`.
 - Blockers: Active refund/intervention policy/permissions unresolved; safe views independent.
-- Completion evidence: None for implementation. Existing planning/source evidence is in this package; no runtime pass claimed.
+- Completion evidence: At `457d4b6`, verified existing Super Admin payment list/detail, bounded pagination, role protection, audit projections, safe provider diagnostics and reconciliation flags in `convex/admin.ts`, `superAdminService.ts`, and payment screens. These screens cover historical Easypaisa records only; synthetic/mock projection tests deliberately prevent mock rows obscuring legacy rows. Payment intent/receipt/event timeline, refunds and actual settlement evidence are not surfaced in a unified investigation view. Extending those views safely needs focused source work and applicable synthetic fixture integration; no financial intervention was added. Status remains IN_PROGRESS.
 - Associated commit SHA: — (no implementation commit).
 
 ### PAY-017 — Final complete direct Easypaisa retirement
