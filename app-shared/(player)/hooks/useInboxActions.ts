@@ -24,6 +24,7 @@ import { recordCountMetric } from "../../../src/utils/perfInstrumentation";
 import Logger from "../../../src/utils/logger";
 import {
   confirmClearHistory,
+  getCounterOfferPendingNotice,
   showCounterOfferAccepted,
 } from "../utils/inboxAlerts";
 
@@ -275,6 +276,19 @@ export function useInboxActions({
           type: "warning",
           title: "Offer unavailable",
           message: result.message || "This time option is no longer available.",
+        });
+        return;
+      }
+
+      if (decision === "accepted" && outcomeStatus === "pending") {
+        await updateStatus(item.id, "accepted");
+        const notice = getCounterOfferPendingNotice(
+          result.acceptedCount ?? 1,
+          result.requiredCount ?? 0,
+        );
+        showToast({
+          type: "success",
+          ...notice,
         });
         return;
       }

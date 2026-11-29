@@ -13,6 +13,20 @@ type ShowCounterOfferAcceptedParams = {
   openMatchroom: (matchroomId?: string) => void;
 };
 
+export function getCounterOfferPendingNotice(acceptedCount: number, requiredCount: number) {
+  if (requiredCount > 0 && acceptedCount >= requiredCount) {
+    return {
+      title: "Responses recorded",
+      message: "The captains selected different proposed times. The schedule has not been approved.",
+    };
+  }
+  const progress = requiredCount > 0 ? ` ${acceptedCount} of ${requiredCount} captains have accepted.` : "";
+  return {
+    title: "Response recorded",
+    message: `Your response has been recorded. Waiting for the other captain to accept the proposed time.${progress}`,
+  };
+}
+
 export function confirmClearHistory({
   count,
   onConfirm,

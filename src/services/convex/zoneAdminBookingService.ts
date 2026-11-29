@@ -784,6 +784,8 @@ export async function respondToZoneCounterOffer(input: {
     status?: string;
     matchroomId?: string;
     locked?: boolean;
+    acceptedCount?: number;
+    requiredCount?: number;
     alreadyClosed?: boolean;
     message?: string;
 } | { ok: false; message: string }> {
@@ -801,6 +803,8 @@ export async function respondToZoneCounterOffer(input: {
             status: response?.status,
             matchroomId: response?.matchroomId,
             locked: response?.locked === true,
+            acceptedCount: Number(response?.acceptedCount || 0),
+            requiredCount: Number(response?.requiredCount || 0),
             alreadyClosed: response?.alreadyClosed === true,
             message: response?.message,
         };

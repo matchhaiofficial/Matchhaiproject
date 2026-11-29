@@ -3042,6 +3042,8 @@ export const respondToCounterOffer = mutation({
         status: "pending",
         matchroomId: matchroomId ? String(matchroomId) : undefined,
         locked: false,
+        acceptedCount: acceptedResponses.length,
+        requiredCount: recipientUids.length,
         message: "All recipients must select the same time option before the booking can be confirmed.",
       };
     }
@@ -3223,6 +3225,8 @@ export const respondToCounterOffer = mutation({
         status: finalStatus,
         matchroomId: matchroomId ? String(matchroomId) : undefined,
         locked: finalStatus === "accepted",
+        acceptedCount: acceptedResponses.length,
+        requiredCount: recipientUids.length,
       };
     }
 
@@ -3363,6 +3367,8 @@ export const respondToCounterOffer = mutation({
       status: finalStatus,
       matchroomId: matchroomId ? String(matchroomId) : undefined,
       locked: acceptedResponses.length === recipientUids.length && finalStatus === "accepted",
+      acceptedCount: acceptedResponses.length,
+      requiredCount: recipientUids.length,
     };
   },
 });

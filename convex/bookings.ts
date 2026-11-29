@@ -96,6 +96,7 @@ async function notifyZoneOwnerOfRequest(
   if (!zone?.ownerUid) return;
 
   const requester = await ctx.db.get(input.requesterId);
+  const request = await ctx.db.get(input.requestId);
   const zoneName = zone.venueBrandName || zone.name || "your venue";
   const playerName = requester?.username || requester?.fullName || "A player";
   const gameLabel = normalizeBookingGameKey(input.gameKey).toUpperCase();
@@ -123,6 +124,10 @@ async function notifyZoneOwnerOfRequest(
       gameKey: normalizeBookingGameKey(input.gameKey),
       title: requestTitle,
       playerCount: input.playerCount,
+      preferredDate: request?.preferredDate ?? null,
+      preferredTime: request?.preferredTime ?? null,
+      durationHours: request?.durationHours ?? null,
+      format: request?.format ?? null,
       route: requestRoute,
       href: requestRoute,
     },

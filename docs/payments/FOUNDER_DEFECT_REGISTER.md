@@ -2,6 +2,50 @@
 
 Reviewed against the six founder screenshots and current source on 2026-11-29. The screenshots remain the evidence references (screenshots 1–6, in the order supplied). A code correction is not founder acceptance; each item below retains its device retest state. No provider, production, or cloud operation was used.
 
+## Manual testing cycle 02 — QA-007 to QA-011 (2026-11-29)
+
+Cycle 02 started at `608a394e61942e50b4e886c4ab794652dbef955b`. The working tree already contained unrelated payment, Expo/runtime and package edits; those were preserved. This pass implemented QA-007 notification content/navigation refinements and QA-010 partial-response messaging. QA-008, QA-009 and QA-011 remain open for implementation; all five require founder device retest. No acceptance is inferred.
+
+| ID | Severity | Screenshot | Status |
+|---|---|---|---|
+| QA-007 | P0 | 1–2 | Implemented in part: booking request card and request-specific context; retest pending |
+| QA-008 | P1 | 3–4 | Open: application-wide 12-hour formatting audit not completed |
+| QA-009 | P1 | 4 | Open: counter-offer card redesign not completed |
+| QA-010 | P0 | 3–5 | Implemented: pending individual acceptance no longer claims approval; retest pending |
+| QA-011 | P1 | 6 | Open: availability experience refinement not completed; QA-002 behavior preserved |
+
+### QA-007 — Zone Admin booking request notification
+
+- **Observed / root cause:** Actual `booking.request_submitted` notices already had a request ID and a Requests route, but the card displayed generic producer copy and “Open Context.” The screenshot's “Matchroom is ready” is emitted separately by `maybeNotifyZoneAdminMatchroomFull` for a full matchroom; it is not the booking-request event and remains correctly named.
+- **Implementation:** `convex/bookings.ts` adds available request date, time, format and duration to the canonical event metadata. `app/zone/modules/notifications.tsx` identifies booking-request event types, uses a structured “New Booking Request” card, shows available title/game/format/venue/date/time without placeholders, labels the primary action “Review Request,” and retains “Mark Seen.” Existing request IDs route to Requests and focus the exact request; full-matchroom events continue to route to Matchrooms.
+- **Verification/limits:** TypeScript check passed after the implementation. Request metadata is sourced from the authoritative request and zone; branch-specific label and end time are not available in this event, so they are not fabricated. Current request state is not dynamically re-resolved for historic notifications. Zone ownership remains enforced by the existing booking queue query. Device retest pending.
+- **Retest:** As Zone Admin, create a direct booking request and confirm New Booking Request, real match/date/time, Review Request and Mark Seen. Tap Review Request and verify Requests opens with that exact request focused. Separately verify a full matchroom notice still says “Matchroom is ready” and opens its matchroom context.
+
+### QA-008 — 12-hour time presentation
+
+- **Observed / expected:** Screenshots 3–4 contain 24-hour times; all customer/admin clock times should use uppercase AM/PM and venue-local Pakistan time.
+- **Root cause/status:** Shared and screen-local formatters exist across the app; a comprehensive formatter audit and correction was not completed in this pass. No global formatter was introduced.
+- **Verification/retest:** No automated coverage or founder retest performed for QA-008. Pending.
+
+### QA-009 — Counter-offer notification card
+
+- **Observed / expected:** Screenshot 4 shows a long, crowded card with poorly wrapped proposed time and oversized action. Compact structured match, original/proposed schedule, deadline and responsive actions are expected.
+- **Root cause/status:** `app-shared/(player)/components/InboxNotificationCard.tsx` owns the current card, but its redesign was not completed. Existing option selection and response actions remain unchanged.
+- **Verification/retest:** No focused visual test or device retest performed. Pending.
+
+### QA-010 — Counter-offer aggregate acceptance messaging
+
+- **Observed / root cause:** `convex/zoneAdminBooking.ts:respondToCounterOffer` already records each invited recipient's response and only commits an accepted schedule after the required responses agree. The frontend in `app-shared/(player)/hooks/useInboxActions.ts` treated any accepted tap as aggregate acceptance and always showed “Time Accepted.”
+- **Implementation:** The server response now includes accepted/required counts in pending and final outcomes. The client handles `pending` separately, records the individual notification response, and shows “Response recorded” with the required-captain progress rather than the completed schedule dialog. Final accepted outcomes continue to use the existing aggregate/locked messaging. No booking, allocation, hold, capture or refund rules changed.
+- **Verification/limits:** TypeScript check passed. No focused Convex behavior test was added or run in this pass. When all recipients accept different options, the existing backend leaves the offer pending and returns its mismatch message; the founder must decide how that conflict should be resolved before the UI can prescribe a next action. Physical device retest pending.
+- **Retest:** Use a two-captain counter-offer. Accept from the first captain and verify “Response recorded” plus progress, with no “venue can proceed” claim. Accept the same option from the second and verify only the aggregate outcome claims approval. Also test rejection, expiry, single-recipient flow and different options; report the latter for policy decision.
+
+### QA-011 — Create Matchroom availability experience
+
+- **Observed / expected:** Screenshot 6 shows a text-heavy form despite QA-002's useful search actions. The founder requested progressive disclosure and a compact availability section while retaining venue/time ordering, suggestions, pricing and server validation.
+- **Root cause/status:** The existing screen in `app/matchrooms/create/index.tsx` has the dense explanatory/actions layout. No visual restructuring was completed in this pass; QA-002's bounded availability behavior remains intact.
+- **Verification/retest:** No UI test or device retest performed. Pending.
+
 | ID | Severity | Screenshot | Status |
 |---|---|---|---|
 | QA-001 | High | 1 (Wallet console overlay) | Open: exact runtime source not reproduced |

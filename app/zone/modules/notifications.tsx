@@ -72,6 +72,14 @@ const getTimeAgo = (timestamp: any): string => {
     return then.toLocaleDateString();
 };
 
+const formatRequestClock = (value: string) => {
+    const match = value.match(/^(\d{1,2}):(\d{2})/);
+    if (!match) return value;
+    const hour = Number(match[1]);
+    if (hour > 23) return value;
+    return `${hour % 12 || 12}:${match[2]} ${hour >= 12 ? "PM" : "AM"}`;
+};
+
 const ZONE_DECISION_TYPES = new Set([
     "match.join_request",
     "match_join_request",
@@ -115,6 +123,12 @@ const NotificationRow = memo(function NotificationRow({
         ZONE_DECISION_TYPES.has(item.type) &&
         status !== "accepted" &&
         status !== "rejected";
+    const isBookingRequest = item.type === "booking.request_submitted" || item.type === "admin_booking_request";
+    const requestDate = typeof meta.preferredDate === "number"
+        ? new Date(meta.preferredDate).toLocaleDateString("en-PK", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Karachi" })
+        : typeof meta.preferredDate === "string" ? meta.preferredDate : "";
+    const requestTime = formatRequestClock(String(meta.preferredTime || "").trim());
+    const displayTitle = isBookingRequest ? "New Booking Request" : title;
 
     return (
         <Pressable style={styles.notificationCard} onPress={() => onOpen(item)}>
@@ -124,7 +138,7 @@ const NotificationRow = memo(function NotificationRow({
                 </View>
                 {item.isRead === false ? <View style={styles.unreadDot} /> : null}
                 <View style={styles.headerInfo}>
-                    <Text style={styles.typeText}>{title}</Text>
+                    <Text style={styles.typeText}>{displayTitle}</Text>
                     <Text style={styles.timeText}>{getNotificationCategoryLabel(item.type)} • {getTimeAgo(item.createdAt)}</Text>
                 </View>
                 {status !== "pending" ? (
@@ -136,10 +150,14 @@ const NotificationRow = memo(function NotificationRow({
 
             <View style={styles.cardBody}>
                 <Text style={styles.messageText}>
-                    {isMatchRequest
+                    {isBookingRequest
+                        ? [meta.title, [meta.gameKey, meta.format].filter(Boolean).join(" ")].filter(Boolean).join(" · ")
+                        : isMatchRequest
                         ? `${matchroomLabel || "Matchroom"} • ${meta.game || "--"}`
                         : message || "New admin notification."}
                 </Text>
+                {isBookingRequest && (meta.zoneName || meta.branchName) ? <Text style={styles.metaText}>Venue: {[meta.zoneName, meta.branchName].filter(Boolean).join(" · ")}</Text> : null}
+                {isBookingRequest && (requestDate || requestTime) ? <Text style={styles.metaText}>Requested: {[requestDate, requestTime].filter(Boolean).join(" · ")}</Text> : null}
                 {playerLabel ? <Text style={styles.metaText}>Player: {playerLabel}</Text> : null}
                 {matchroomId ? <Text style={styles.metaText}>Matchroom: {matchroomLabel}</Text> : null}
                 {resourceLabel ? <Text style={styles.metaText}>Resource: {resourceLabel}</Text> : null}
@@ -183,7 +201,7 @@ const NotificationRow = memo(function NotificationRow({
                                 onOpen(item);
                             }}
                         >
-                            Open Context
+                            {isBookingRequest ? "Review Request" : "Open Context"}
                         </AppButton>
                         {status === "pending" ? (
                             <AppButton

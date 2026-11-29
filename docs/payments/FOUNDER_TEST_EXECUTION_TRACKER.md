@@ -1,4 +1,4 @@
-﻿# Founder test execution tracker
+# Founder test execution tracker
 
 Run state below is a founder execution log, separate from the canonical status in [`07_TEST_INVENTORY.md`](07_TEST_INVENTORY.md). Do not change canonical acceptance status from this tracker. Every run-state field starts pending; this is not a pass claim. Exploratory founder screenshots show app usage, but no canonical founder acceptance case has been recorded. Use the guide for prerequisites, steps, expected behavior, and category boundaries.
 
@@ -250,3 +250,15 @@ Focused checks run on 2026-11-29: matchmaking eligibility unit tests 3/3 passed;
 
 Do not include credentials, merchant/payment secrets, bank details, real customer identifiers, or sensitive payment information.
 
+
+## Manual QA defect cycle 02
+
+| Defect | Implementation state | Founder retest |
+|---|---|---|
+| QA-007 Zone Admin request notice | Request-specific metadata/action and Requests context routing updated; ready-matchroom notice remains separate | Pending |
+| QA-008 Time formatting | Application-wide audit/correction not completed | Pending |
+| QA-009 Counter-offer card | Redesign not completed | Pending |
+| QA-010 Counter-offer approval copy | Pending individual response reports recorded response and progress; aggregate backend rules retained | Pending |
+| QA-011 Create Matchroom | Progressive-disclosure redesign not completed; QA-002 availability remains | Pending |
+
+Cycle 02 code typecheck passed. Focused Jest verification passed: 2 suites, 3 tests (`counterOfferPendingNotice` and existing zone booking accept-state regression). Focused Convex behavioral and visual/device suites were not run. No canonical payment cases or statuses changed.
