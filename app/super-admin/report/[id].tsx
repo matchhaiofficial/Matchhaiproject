@@ -31,11 +31,12 @@ import {
   warnReportedZoneAdmin,
 } from "../../../src/services/convex/superAdminService";
 import { COLORS, FONTS, RADII, SPACING } from "../../../src/theme";
+import { formatVenueTimestamp } from "../../../src/utils/matchroomTime";
 import { getReportStatusLabel } from "../../../src/utils/statusLabels";
 
 function formatDate(value?: number | null) {
   if (!value) return "N/A";
-  return new Date(value).toLocaleString();
+  return formatVenueTimestamp(value);
 }
 
 const formatType = (value?: string | null) =>

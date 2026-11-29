@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   Alert,
   Pressable,
+  ScrollView,
   Text,
   TextInput,
   View,
@@ -53,6 +54,7 @@ import { getCanonicalGameLabel } from "../../../src/utils/gameLabels";
 import { isUserFullyVerified, showKycVerificationRequiredAlert } from "../../../src/utils/verificationGate";
 import { isPhysicalGameDisabled } from "../../../constants/gameAvailability";
 import { normalizeValorantRole } from "../../../constants/profileOptions";
+import { formatVenueClock, formatVenueDate } from "../../../src/utils/matchroomTime";
 
 import Logger from "../../../src/utils/logger";
 import { PAYMENT_VERIFICATION_SAFE_MESSAGE } from "../../../src/utils/paymentUiCopy";
@@ -1777,14 +1779,11 @@ export default function CreateMatchroom() {
         <Animated.View style={contentEntranceStyle}>
           {!isVenueDirectBooking ? (
             <View style={styles.section}>
-              <Text style={styles.sectionLabel}>Availability search</Text>
-              <Text style={styles.helperText}>
-                Start with a venue or a time. Every choice is checked against the same live resource availability.
-              </Text>
+              <Text style={styles.sectionLabel}>Availability</Text>
               <View style={styles.chipRow}>
                 {([
-                  ["time_first", "Choose a time first"],
-                  ["venue_first", "Choose a venue first"],
+                  ["venue_first", "Venue first", "location-on"],
+                  ["time_first", "Time first", "schedule"],
                 ] as const).map(([mode, label]) => (
                   <Pressable
                     key={mode}
@@ -1793,6 +1792,7 @@ export default function CreateMatchroom() {
                     style={[styles.optionChip, availabilitySearchOrder === mode && styles.optionChipActive]}
                     onPress={() => setAvailabilitySearchOrder(mode)}
                   >
+                    <AppIcon name={mode === "venue_first" ? "location-on" : "schedule"} size={14} color={availabilitySearchOrder === mode ? COLORS.accent : COLORS.textSecondary} />
                     <Text style={[styles.optionChipText, availabilitySearchOrder === mode && styles.optionChipTextActive]}>
                       {label}
                     </Text>
@@ -1920,21 +1920,15 @@ export default function CreateMatchroom() {
                     })}
                   </View>
                   {!formData.date || !formData.time ? (
-                    <Text style={[styles.helperText, styles.marginTop8]}>
-                      Availability is unknown until you choose a date and time.
-                    </Text>
+                    <View style={[styles.availabilityStatusCard, styles.marginTop8]}><AppIcon name="info-outline" size={16} color={COLORS.textSecondary} /><Text style={styles.availabilityStatusText}>Choose a date and time to check resources.</Text></View>
                   ) : checkingRateAvailability ? (
-                    <Text style={[styles.helperText, styles.marginTop8]} accessibilityLiveRegion="polite">
-                      Checking this date, time, branch, duration and resource count…
-                    </Text>
+                    <View style={[styles.availabilityStatusCard, styles.marginTop8]} accessibilityLiveRegion="polite"><ActivityIndicator size="small" color={COLORS.accent} /><Text style={styles.availabilityStatusText}>Checking availability…</Text></View>
                   ) : zoneRateOptions.some((option) => option.available === false) ? (
-                    <Text style={[styles.helperText, styles.marginTop8]}>
-                      {zoneRateOptions.find((option) => option.available === false)?.availabilityMessage || "No matching resource is available for this time."} Try another time above or choose a different venue.
-                    </Text>
+                    <View style={[styles.availabilityStatusCard, styles.availabilityUnavailable, styles.marginTop8]}><AppIcon name="error-outline" size={16} color={COLORS.warning} /><Text style={styles.availabilityStatusText}>{zoneRateOptions.find((option) => option.available === false)?.availabilityMessage || "No matching resource is available."}</Text></View>
                   ) : null}
                   {!checkingRateAvailability && nearbyRateTimes.length > 0 ? (
                     <View style={styles.marginTop8}>
-                      <Text style={styles.helperText}>Available nearby times at this venue:</Text>
+                      <Text style={styles.sectionLabel}>Nearby times</Text>
                       <View style={[styles.chipRow, styles.marginTop8]}>
                         {nearbyRateTimes.map((suggestion) => (
                           <Pressable
@@ -1950,8 +1944,8 @@ export default function CreateMatchroom() {
                           >
                             <Text style={styles.optionChipText}>
                               {suggestion.scheduledDate === formData.date
-                                ? suggestion.scheduledTime
-                                : `${suggestion.scheduledDate} ${suggestion.scheduledTime}`}
+                                ? formatVenueClock(suggestion.scheduledTime)
+                                : `${formatVenueDate(suggestion.scheduledDate)} · ${formatVenueClock(suggestion.scheduledTime)}`}
                             </Text>
                           </Pressable>
                         ))}
@@ -1975,46 +1969,35 @@ export default function CreateMatchroom() {
                     </Pressable>
                     {showAvailabilityExplorer ? (
                       <View style={styles.marginTop8}>
-                        <Text style={styles.helperText}>
-                          Searching five dates and nearby start times for this category and booking duration.
-                        </Text>
                         {loadingSlotExplorer ? (
-                          <Text style={[styles.helperText, styles.marginTop8]} accessibilityLiveRegion="polite">
-                            Checking availability…
-                          </Text>
+                          <View style={styles.availabilityStatusCard} accessibilityLiveRegion="polite"><ActivityIndicator size="small" color={COLORS.accent} /><Text style={styles.availabilityStatusText}>Checking dates…</Text></View>
                         ) : slotExplorerDates.length === 0 ? (
-                          <Text style={[styles.helperText, styles.marginTop8]}>
-                            No matching slots were found in this search window. The current date, time and venue stay selected.
-                          </Text>
-                        ) : slotExplorerDates.map((day) => (
-                          <View key={day.scheduledDate} style={styles.marginTop8}>
-                            <Text style={styles.helperText}>
-                              {day.scheduledDate}{day.availableTimes.length ? " · Available" : " · No suggested time available"}
-                            </Text>
-                            {day.availableTimes.length ? (
-                              <View style={[styles.chipRow, styles.marginTop8]}>
-                                {day.availableTimes.map((time) => (
-                                  <Pressable
-                                    key={`${day.scheduledDate}-${time}`}
-                                    accessibilityRole="button"
-                                    accessibilityLabel={`Choose ${time} on ${day.scheduledDate}`}
-                                    style={[
-                                      styles.optionChip,
-                                      formData.date === day.scheduledDate && formData.time === time && styles.optionChipActive,
-                                    ]}
-                                    onPress={() => setFormData((previous) => ({
-                                      ...previous,
-                                      date: day.scheduledDate,
-                                      time,
-                                    }))}
-                                  >
-                                    <Text style={styles.optionChipText}>{time}</Text>
-                                  </Pressable>
-                                ))}
-                              </View>
-                            ) : null}
-                          </View>
-                        ))}
+                          <View style={styles.availabilityStatusCard}><AppIcon name="info-outline" size={16} color={COLORS.textSecondary} /><Text style={styles.availabilityStatusText}>No suggested slots in this bounded search. Your selection is unchanged.</Text></View>
+                        ) : (
+                          <>
+                            <Text style={styles.helperText}>Evaluated dates</Text>
+                            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.evaluatedDateRow}>
+                              {slotExplorerDates.map((day) => (
+                                <Pressable key={day.scheduledDate} accessibilityRole="button" accessibilityState={{ selected: formData.date === day.scheduledDate }} onPress={() => setFormData((previous) => ({ ...previous, date: day.scheduledDate }))} style={[styles.evaluatedDateChip, formData.date === day.scheduledDate && styles.optionChipActive]}>
+                                  <Text style={[styles.optionChipText, formData.date === day.scheduledDate && styles.optionChipTextActive]}>{formatVenueDate(day.scheduledDate, { weekday: true })}</Text>
+                                  <Text style={styles.evaluatedDateMeta}>{day.availableTimes.length ? `${day.availableTimes.length} slots` : "No suggestions"}</Text>
+                                </Pressable>
+                              ))}
+                            </ScrollView>
+                            {(() => {
+                              const selectedDay = slotExplorerDates.find((day) => day.scheduledDate === formData.date) || slotExplorerDates[0];
+                              return selectedDay.availableTimes.length ? (
+                                <View style={[styles.chipRow, styles.marginTop8]}>
+                                  {selectedDay.availableTimes.map((time) => (
+                                    <Pressable key={`${selectedDay.scheduledDate}-${time}`} accessibilityRole="button" accessibilityLabel={`Choose ${formatVenueClock(time)} on ${formatVenueDate(selectedDay.scheduledDate, { year: true })}`} accessibilityState={{ selected: formData.date === selectedDay.scheduledDate && formData.time === time }} style={[styles.optionChip, formData.date === selectedDay.scheduledDate && formData.time === time && styles.optionChipActive]} onPress={() => setFormData((previous) => ({ ...previous, date: selectedDay.scheduledDate, time }))}>
+                                      <Text style={styles.optionChipText}>{formatVenueClock(time)}</Text>
+                                    </Pressable>
+                                  ))}
+                                </View>
+                              ) : <Text style={[styles.helperText, styles.marginTop8]}>No suggested time for this evaluated date.</Text>;
+                            })()}
+                          </>
+                        )}
                       </View>
                     ) : null}
                   </View>

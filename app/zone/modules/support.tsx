@@ -21,13 +21,14 @@ import {
 } from "../../../src/services/convex/reportService";
 import { COLORS } from "../../../src/theme";
 import { getReportStatusLabel } from "../../../src/utils/statusLabels";
+import { formatVenueTimestamp } from "../../../src/utils/matchroomTime";
 import styles from "../../../app-shared/zone/modules/support.styles";
 
 type SupportTab = "pending" | "reviewed" | "resolved";
 
 function formatDate(value?: number) {
   if (!value) return "Now";
-  return new Date(value).toLocaleString();
+  return formatVenueTimestamp(value);
 }
 
 const formatType = (value: string) =>

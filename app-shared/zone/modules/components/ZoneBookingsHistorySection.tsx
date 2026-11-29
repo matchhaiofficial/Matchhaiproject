@@ -5,6 +5,7 @@ import { useRouter } from "expo-router";
 import { AppIcon } from "../../../../src/components/AppIcon";
 import { COLORS } from "../../../../src/theme";
 import styles from "../bookings.styles";
+import { formatVenueClock, formatVenueDate, formatVenueDeadline } from "../../../../src/utils/matchroomTime";
 
 type BroadcastHistoryRow = {
   id: string;
@@ -115,14 +116,14 @@ const formatDate = (value?: number | string | null) => {
   if (typeof value === "string") return value;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+  return formatVenueDate(date, { year: true });
 };
 
 const formatTimestamp = (value?: number | null) => {
   if (!value) return "Updated recently";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Updated recently";
-  return date.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return formatVenueDeadline(date);
 };
 
 const getStatusToneStyle = (tone: DerivedHistoryStatus["tone"]) => {
@@ -137,14 +138,17 @@ type Props = {
   loading: boolean;
   loadingMore?: boolean;
   onLoadMore?: () => void;
+  focusRequestId?: string;
   rows: BroadcastHistoryRow[];
 };
 
 const HistoryRow = React.memo(function HistoryRow({
   row,
+  focused,
   onOpenMatchroom,
 }: {
   row: BroadcastHistoryRow;
+  focused: boolean;
   onOpenMatchroom: (matchroomId: string) => void;
 }) {
   const derived = deriveBroadcastHistoryStatus(row);
@@ -157,7 +161,7 @@ const HistoryRow = React.memo(function HistoryRow({
   ].filter(Boolean);
 
   return (
-    <View style={styles.historyCard}>
+    <View style={[styles.historyCard, focused && styles.historyCardFocused]}>
       <View style={styles.historyCardHeader}>
         <View style={styles.historyTitleWrap}>
           <Text style={styles.historyTitle} numberOfLines={1}>
@@ -173,7 +177,7 @@ const HistoryRow = React.memo(function HistoryRow({
       <View style={styles.historyMetaRow}>
         <Text style={styles.historyMetaText}>{humanize(row.gameKey) || "Game"}</Text>
         {date ? <Text style={styles.historyMetaText}>{date}</Text> : null}
-        {row.preferredTime ? <Text style={styles.historyMetaText}>{row.preferredTime}</Text> : null}
+        {row.preferredTime ? <Text style={styles.historyMetaText}>{formatVenueClock(row.preferredTime)}</Text> : null}
       </View>
 
       {area ? <Text style={styles.historyDetailText}>Venue area: {area}</Text> : null}
@@ -193,7 +197,7 @@ const HistoryRow = React.memo(function HistoryRow({
   );
 });
 
-export function ZoneBookingsHistorySection({ loading, loadingMore, onLoadMore, rows }: Props) {
+export function ZoneBookingsHistorySection({ loading, loadingMore, onLoadMore, focusRequestId, rows }: Props) {
   const router = useRouter();
 
   if (loading) {
@@ -231,6 +235,7 @@ export function ZoneBookingsHistorySection({ loading, loadingMore, onLoadMore, r
       renderItem={({ item: row }) => (
         <HistoryRow
           row={row}
+          focused={String(row.requestId || row.id) === String(focusRequestId || "")}
           onOpenMatchroom={(matchroomId) =>
             router.push({ pathname: "/matchrooms/[id]" as any, params: { id: matchroomId } })
           }

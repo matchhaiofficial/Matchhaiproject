@@ -17,6 +17,7 @@ import {
   SuperAdminReport,
 } from "../../../src/services/convex/superAdminService";
 import { COLORS, FONTS, SPACING } from "../../../src/theme";
+import { formatVenueTimestamp } from "../../../src/utils/matchroomTime";
 
 function lifecycleLabel(value?: string | null) {
   switch (value) {
@@ -32,7 +33,7 @@ function lifecycleLabel(value?: string | null) {
 
 function formatDate(value?: number | null) {
   if (!value) return "N/A";
-  return new Date(value).toLocaleString();
+  return formatVenueTimestamp(value);
 }
 
 function formatValue(value?: string | number | boolean | null) {

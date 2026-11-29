@@ -262,3 +262,9 @@ Do not include credentials, merchant/payment secrets, bank details, real custome
 | QA-011 Create Matchroom | Progressive-disclosure redesign not completed; QA-002 availability remains | Pending |
 
 Cycle 02 code typecheck passed. Focused Jest verification passed: 2 suites, 3 tests (`counterOfferPendingNotice` and existing zone booking accept-state regression). Focused Convex behavioral and visual/device suites were not run. No canonical payment cases or statuses changed.
+
+### Founder QA Cycle 02 residual execution (2026-11-29)
+
+Code status: QA-007 state-aware routing and responsive tab presentation; QA-008 shared venue-local clock/date/deadline helpers; QA-009 selectable counter-offer card; QA-010 individual versus aggregate acceptance distinction preserved; QA-011 compact evaluated-date/time explorer. Verification: focused Jest command covers matchroom time formatting, counter-offer pending notice, and Zone booking accept state. Full typecheck and final focused test result are recorded in the implementation handover/commit message. Device visual acceptance remains pending. No canonical payment cases changed.
+
+Verification correction for the residual implementation: `npm run typecheck` passed; focused Jest passed 3 suites / 13 tests (`matchroomTime`, `zoneBookingAcceptState`, `counterOfferPendingNotice`). Founder device retest remains pending.

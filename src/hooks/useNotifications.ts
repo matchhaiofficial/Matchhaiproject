@@ -37,6 +37,11 @@ export interface Notification {
     teamName?: string;
     game?: string;
     gameKey?: string;
+    matchTitle?: string;
+    zoneName?: string;
+    originalDate?: string;
+    originalTime?: string;
+    responseExpiresAt?: number;
     requesterSnapshot?: {
       city?: string;
       skillTier?: Record<string, string>;
@@ -52,6 +57,7 @@ export interface Notification {
     scheduleOptions?: Array<{
       date: string;
       time: string;
+      endTime?: string;
     }>;
     expiresAt?: number;
     zoneId?: string;
@@ -103,6 +109,7 @@ function transformNotification(notif: any): Notification {
           .map((option: any) => ({
             date: String(option?.date || "").trim(),
             time: String(option?.time || "").trim(),
+            endTime: option?.endTime ? String(option.endTime).trim() : undefined,
           }))
           .filter((option: { date: string; time: string }) => option.date && option.time)
       : undefined,

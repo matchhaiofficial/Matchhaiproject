@@ -23,6 +23,7 @@ import {
   type ZoneAuditModule,
 } from "../../../src/services/convex/zoneAuditService";
 import { COLORS, FONTS, RADII, SPACING } from "../../../src/theme";
+import { formatVenueTimestamp } from "../../../src/utils/matchroomTime";
 
 type DateFilter = "24h" | "7d" | "30d" | "all";
 
@@ -43,7 +44,7 @@ const DATE_TABS: Array<{ key: DateFilter; label: string }> = [
 
 function formatDateTime(value: number) {
   if (!value) return "Unknown time";
-  return new Date(value).toLocaleString();
+  return formatVenueTimestamp(value);
 }
 
 function formatAction(value: string) {

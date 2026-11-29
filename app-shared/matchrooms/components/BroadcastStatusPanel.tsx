@@ -16,6 +16,7 @@ import { DetailSectionCard } from "../../../src/components/DetailSurface";
 import { useMinuteTicker } from "../../../src/hooks/useMinuteTicker";
 import { useToast } from "../../../src/hooks/useToast";
 import { COLORS, FONTS, RADII, SPACING, TEXT_SIZES } from "../../../src/theme";
+import { formatVenueDateTime, formatVenueClock } from "../../../src/utils/matchroomTime";
 
 type BroadcastOffer = {
   _id?: Id<"zoneOffers">;
@@ -127,8 +128,8 @@ const formatDateTime = (date?: string, time?: string, endTime?: string) => {
   const timeText = String(time || "").trim();
   const endText = String(endTime || "").trim();
   if (!dateText && !timeText) return "Time option";
-  if (timeText && endText) return `${dateText} ${timeText} - ${endText}`.trim();
-  return `${dateText} ${timeText}`.trim();
+  if (dateText && timeText) return `${formatVenueDateTime(dateText, timeText, false)}${endText ? ` – ${formatVenueClock(endText)}` : ""}`;
+  return dateText ? formatVenueDateTime(dateText, "", false) : formatVenueClock(timeText);
 };
 
 const formatMoney = (value: unknown) => {

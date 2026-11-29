@@ -11,6 +11,7 @@ import {
 import Animated from "react-native-reanimated";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
+import { formatVenueClock } from "../../src/utils/matchroomTime";
 import type { Id } from "../../convex/_generated/dataModel";
 import AppHeader from "../../src/components/AppHeader";
 import { AppIcon } from "../../src/components/AppIcon";
@@ -238,11 +239,7 @@ export default function MatchroomDetails() {
   const toDateDisplay = (d: Date) =>
     `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
   const toTimeDisplay = (d: Date) =>
-    d.toLocaleTimeString([], {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    });
+    formatVenueClock(d);
 
   const {
     isHost,

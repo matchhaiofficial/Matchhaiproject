@@ -47,6 +47,7 @@ import { COLORS } from "../../../src/theme";
 import { getResourceLifecycleLabel } from "../../../src/utils/statusLabels";
 import { isZoneMigrationReady } from "../../../src/utils/zoneLifecycle";
 import styles from "../../../app-shared/zone/modules/resources.styles";
+import { formatVenueClock } from "../../../src/utils/matchroomTime";
 
 type AssetFilter =
     | "all"
@@ -117,18 +118,7 @@ const formatGameLabel = (value: string) => {
     return titleCase(value);
 };
 
-const formatTime12 = (value?: string | null) => {
-    if (!value) return "";
-    const trimmed = String(value).trim();
-    const match24 = trimmed.match(/^(\d{1,2}):(\d{2})$/);
-    if (!match24) return trimmed.toUpperCase();
-    const hours24 = Number(match24[1]);
-    const minutes = Number(match24[2]);
-    if (!Number.isFinite(hours24) || !Number.isFinite(minutes)) return trimmed;
-    const period = hours24 >= 12 ? "PM" : "AM";
-    const hours12 = hours24 % 12 || 12;
-    return `${hours12}:${String(minutes).padStart(2, "0")} ${period}`;
-};
+const formatTime12 = formatVenueClock;
 
 const formatMatchroomTimeRange = (room: ZoneMatchroomListItem) => {
     const startLabel = formatTime12(room.scheduledTime);

@@ -259,3 +259,7 @@ The table below defines the founder-facing scope (80 inventory cases). Each row'
 ## QA defect cycle 02 status (2026-11-29)
 
 QA-007 request notification content/navigation and QA-010 partial counter-offer messaging have code changes; both require Android device retest. QA-008 (global 12-hour formatting), QA-009 (counter-offer card design), and QA-011 (Create Matchroom progressive disclosure) remain open. See `FOUNDER_DEFECT_REGISTER.md` for exact steps. TCP probes succeeded for Metro `192.168.1.5:8081`, Convex `:3210`, and auth/site `:3211`; this confirms listening ports only, not sign-in or app compatibility. Existing accounts and financial fixtures were not reset or modified by this pass.
+
+### Cycle 02 residual implementation update (2026-11-29)
+
+Residual implementation addresses QA-007 state-aware exact booking routes and scrollable tabs; QA-008 shared Asia/Karachi formatting across inspected customer/admin schedule surfaces; QA-009 selectable counter-offer schedules; and QA-011 compact evaluated-date/time exploration. QA-010's server-authoritative aggregate acceptance distinction is preserved. These are code changes only; all defects remain pending founder phone retest. Focused formatter and response tests are recorded in the execution tracker. Peripheral device-local date formatting and date exploration beyond the existing bounded query window remain follow-up limits. Metro, Convex and auth listening-port probes succeeded (8081/3210/3211); no app compatibility or authentication claim is made.

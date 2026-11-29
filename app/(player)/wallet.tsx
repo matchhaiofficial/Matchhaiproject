@@ -49,6 +49,7 @@ import {
     getUserRequests,
 } from "../../src/services/convex/bookingRequestService";
 import { COLORS } from "../../src/theme";
+import { formatVenueTimestamp } from "../../src/utils/matchroomTime";
 import Logger from "../../src/utils/logger";
 import {
     PAYMENT_VERIFICATION_SAFE_MESSAGE,
@@ -312,7 +313,7 @@ const WalletTransactionRow = React.memo(function WalletTransactionRow({
       <Text style={styles.transactionMeta}>
         Created:{" "}
         {getMillis(item.createdAt)
-          ? new Date(getMillis(item.createdAt)).toLocaleString()
+          ? formatVenueTimestamp(getMillis(item.createdAt))
           : "Unknown"}
       </Text>
       {item.support?.orderRefNum ? (

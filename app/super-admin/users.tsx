@@ -25,12 +25,13 @@ import {
   type SuperAdminUser,
 } from "../../src/services/convex/superAdminService";
 import { COLORS, FONTS, SPACING } from "../../src/theme";
+import { formatVenueTimestamp } from "../../src/utils/matchroomTime";
 
 type UserTab = "all" | "player" | "zone";
 
 function formatDate(value?: number | null) {
   if (!value) return "N/A";
-  return new Date(value).toLocaleString();
+  return formatVenueTimestamp(value);
 }
 
 function statusTone(status?: string | null) {

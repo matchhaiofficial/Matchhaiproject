@@ -302,6 +302,10 @@ export default StyleSheet.create({
         padding: SPACING.md,
         marginBottom: SPACING.sm,
     },
+    historyCardFocused: {
+        borderColor: COLORS.accent,
+        borderWidth: 2,
+    },
     historyCardHeader: {
         flexDirection: "row",
         alignItems: "flex-start",

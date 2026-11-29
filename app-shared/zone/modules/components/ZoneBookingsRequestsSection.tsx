@@ -17,6 +17,7 @@ import {
 } from "../../../../src/services/convex/zoneAdminBookingService";
 import MatchroomCard from "../../../matchrooms/components/MatchroomCard";
 import styles from "../bookings.styles";
+import { formatVenueClock, formatVenueDeadline } from "../../../../src/utils/matchroomTime";
 
 type ProcessingAction = "accept" | "reject" | "counter" | null;
 const DRAWER_WIDTH = Math.min(420, Math.round(Dimensions.get("window").width * 0.94));
@@ -117,15 +118,15 @@ const RequestRow = React.memo(function RequestRow({
         <View style={styles.pendingOfferPanel}>
           <Text style={styles.pendingOfferTitle}>Waiting for response</Text>
           <Text style={styles.pendingOfferText}>
-            Original: {item.preferredTime || "Requested time"}
+            Original: {item.preferredTime ? formatVenueClock(item.preferredTime) : "Requested time"}
           </Text>
           <Text style={styles.pendingOfferText}>
-            Suggested: {offer.scheduleOptions?.[0]?.time || offer.proposedTime || "--"}
-            {offer.scheduleOptions?.[0]?.endTime ? ` - ${offer.scheduleOptions[0].endTime}` : ""}
+            Suggested: {formatVenueClock(offer.scheduleOptions?.[0]?.time || offer.proposedTime || "") || "Time pending"}
+            {offer.scheduleOptions?.[0]?.endTime ? ` – ${formatVenueClock(offer.scheduleOptions[0].endTime)}` : ""}
           </Text>
           {offer.expiresAt ? (
             <Text style={styles.pendingOfferExpiry}>
-              Expires {new Date(offer.expiresAt).toLocaleString()}
+            Expires {formatVenueDeadline(Number(offer.expiresAt))}
             </Text>
           ) : null}
         </View>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { COLORS, FONTS, RADII, SHADOWS, SPACING, TEXT_SIZES } from '../theme';
 
 export type SegmentedTabItem<T extends string> = {
@@ -17,6 +17,7 @@ type SegmentedTabsProps<T extends string> = {
     itemTextStyle?: StyleProp<TextStyle>;
     compact?: boolean;
     fullWidth?: boolean;
+    scrollable?: boolean;
 };
 
 export default function SegmentedTabs<T extends string>({
@@ -27,56 +28,42 @@ export default function SegmentedTabs<T extends string>({
     itemTextStyle,
     compact = false,
     fullWidth = true,
+    scrollable = false,
 }: SegmentedTabsProps<T>) {
-    return (
-        <View style={[styles.container, compact && styles.containerCompact, fullWidth && styles.fullWidth, style]}>
-            {items.map((item) => {
-                const active = item.key === value;
-                const disabled = Boolean(item.disabled);
-                return (
-                    <Pressable
-                        key={item.key}
-                        onPress={() => !disabled && onChange(item.key)}
-                        style={({ pressed }) => [
-                            styles.item,
-                            compact && styles.itemCompact,
-                            active && styles.itemActive,
-                            disabled && styles.itemDisabled,
-                            pressed && !active && !disabled && styles.itemPressed,
-                        ]}
-                    >
-                        <Text
-                            style={[
-                                styles.itemText,
-                                itemTextStyle,
-                                active && styles.itemTextActive,
-                                disabled && styles.itemTextDisabled,
-                            ]}
-                            numberOfLines={1}
-                            ellipsizeMode="tail"
-                            allowFontScaling={false}
-                        >
-                            {item.label}
+    const tabs = items.map((item) => {
+        const active = item.key === value;
+        const disabled = Boolean(item.disabled);
+        return (
+            <Pressable
+                key={item.key}
+                onPress={() => !disabled && onChange(item.key)}
+                style={({ pressed }) => [
+                    styles.item,
+                    compact && styles.itemCompact,
+                    scrollable && styles.itemScrollable,
+                    active && styles.itemActive,
+                    disabled && styles.itemDisabled,
+                    pressed && !active && !disabled && styles.itemPressed,
+                ]}
+            >
+                <Text style={[styles.itemText, itemTextStyle, active && styles.itemTextActive, disabled && styles.itemTextDisabled]} numberOfLines={1} ellipsizeMode="tail" allowFontScaling={false}>
+                    {item.label}
+                </Text>
+                {item.badge !== undefined && item.badge !== '' && (
+                    <View style={[styles.badge, active && styles.badgeActive, disabled && styles.badgeDisabled]}>
+                        <Text style={[styles.badgeText, active && styles.badgeTextActive, disabled && styles.badgeTextDisabled]} numberOfLines={1} allowFontScaling={false}>
+                            {item.badge}
                         </Text>
-                        {item.badge !== undefined && item.badge !== '' && (
-                            <View style={[styles.badge, active && styles.badgeActive, disabled && styles.badgeDisabled]}>
-                                <Text
-                                    style={[
-                                        styles.badgeText,
-                                        active && styles.badgeTextActive,
-                                        disabled && styles.badgeTextDisabled,
-                                    ]}
-                                    numberOfLines={1}
-                                    allowFontScaling={false}
-                                >
-                                    {item.badge}
-                                </Text>
-                            </View>
-                        )}
-                    </Pressable>
-                );
-            })}
-        </View>
+                    </View>
+                )}
+            </Pressable>
+        );
+    });
+
+    return (
+        <ScrollView horizontal={scrollable} showsHorizontalScrollIndicator={false} style={style} contentContainerStyle={[styles.container, compact && styles.containerCompact, !scrollable && fullWidth && styles.fullWidth, scrollable && styles.containerScrollable]}>
+            {tabs}
+        </ScrollView>
     );
 }
 
@@ -104,6 +91,14 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         flexDirection: 'row',
         gap: 2,
+    },
+    itemScrollable: {
+        flex: 0,
+        paddingHorizontal: 10,
+        minWidth: 78,
+    },
+    containerScrollable: {
+        alignSelf: 'flex-start',
     },
     itemCompact: {
         minHeight: 36,

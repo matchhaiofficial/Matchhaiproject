@@ -103,3 +103,17 @@ Cycle 02 started at `608a394e61942e50b4e886c4ab794652dbef955b`. The working tree
 - **Implementation/files:** `src/theme.ts` maps semantic subheading to Montserrat Medium and body to Inter Regular. Existing Lora/Martel registrations remain available for explicitly intentional display text; no new font or production config change.
 - **Verification:** Source mapping checked; runtime phone rendering and fallback verification pending.
 - **Retest:** Review the same screens on Expo Go after reload. Verify labels/body are sans-serif, deliberate display serif remains intentional, and larger accessibility text wraps.
+
+## Cycle 02 residual implementation update (2026-11-29)
+
+The residual code now addresses QA-007 state-aware exact-record routing and scrollable tabs, QA-008 shared Asia/Karachi date/time presentation in inspected booking and administrative screens, QA-009 structured selectable counter-offer schedules, and QA-011 a compact evaluated-date/time explorer. QA-010 aggregate acceptance behavior remains authoritative and distinct from an individual response. All five defects remain pending founder device retest; this is an implementation update, not founder acceptance.
+
+| ID | Current state | Limits / retest |
+|---|---|---|
+| QA-007 | Current authorized booking state determines Requests, Pending, Matchrooms, or History destination; unavailable records show controlled context; exact IDs are forwarded and history can focus the record. Tabs scroll horizontally. | Android device retest remains. |
+| QA-008 | Shared venue timezone helpers cover inspected matchroom, booking, inbox/chat, Zone Admin and Super Admin screens. | Focused tests cover midnight/noon, AM/PM, ranges, date rollover. Some remaining peripheral local formatters require continued audit. |
+| QA-009 | Card presents context, original/proposed schedules, selectable options, deadline and one accept action; reject semantics remain. | Narrow-screen/accessibility and device retest remain. |
+| QA-010 | Individual response messaging and backend aggregate decision are preserved; mismatched captain choices remain pending under existing backend semantics. | Focused client regressions run; full multi-captain backend/device scenarios remain. |
+| QA-011 | Visual ordering controls, evaluated date chips, 12-hour slot chips and compact status card use existing bounded availability and server final checks. | No live booking/device test; additional exploration beyond current evaluated window remains limited. |
+
+No payment acceptance requirement or status changed. Metro, Convex and auth TCP probes returned true on ports 8081, 3210 and 3211; listening-port checks do not establish app compatibility or sign-in.

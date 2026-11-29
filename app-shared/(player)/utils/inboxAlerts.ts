@@ -50,10 +50,10 @@ export function showCounterOfferAccepted({
 }: ShowCounterOfferAcceptedParams) {
   if (matchroomId) {
     void choose({
-      title: locked ? "Schedule Locked" : "Time Accepted",
+      title: "Counter-offer approved",
       message: locked
-        ? "All captains accepted the proposed time. The matchroom is now locked."
-        : "Your selected time was accepted. The venue can proceed with that schedule.",
+        ? "All required captains accepted the proposed time. The matchroom is now locked."
+        : "All required captains accepted the proposed time. The booking is still awaiting its next venue step.",
       cancelText: "OK",
       choices: [{ key: "view_matchroom", text: "View Matchroom" }],
     }).then((action) => {
@@ -65,10 +65,10 @@ export function showCounterOfferAccepted({
   }
 
   Alert.alert(
-    locked ? "Schedule Locked" : "Time Accepted",
+    "Counter-offer approved",
     locked
-      ? "All captains accepted the proposed time. The matchroom is now locked."
-      : "Your selected time was accepted. The venue can proceed with that schedule.",
+      ? "All required captains accepted the proposed time. The matchroom is now locked."
+      : "All required captains accepted the proposed time. The booking is still awaiting its next venue step.",
     [{ text: "OK" }],
   );
 }

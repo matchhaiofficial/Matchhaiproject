@@ -20,6 +20,7 @@ import {
   type SuperAdminAuditLog,
 } from "../../src/services/convex/superAdminService";
 import { COLORS, FONTS, RADII, SPACING } from "../../src/theme";
+import { formatVenueTimestamp } from "../../src/utils/matchroomTime";
 
 const STATUS_FILTERS = [
   { key: "all", label: "All" },
@@ -52,7 +53,7 @@ const MODULE_FILTERS = [
 
 function formatDate(value?: number) {
   if (!value) return "N/A";
-  return new Date(value).toLocaleString();
+  return formatVenueTimestamp(value);
 }
 
 function formatLabel(value?: string | null) {

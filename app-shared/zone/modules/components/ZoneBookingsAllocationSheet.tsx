@@ -8,6 +8,7 @@ import {
   AppModalHeader,
 } from "../../../../src/components/AppModalPrimitives";
 import { AppIcon } from "../../../../src/components/AppIcon";
+import { formatVenueDeadline } from "../../../../src/utils/matchroomTime";
 import {
   type ZoneBookingQueueItem,
 } from "../../../../src/services/convex/zoneAdminBookingService";
@@ -94,7 +95,7 @@ export function ZoneBookingsAllocationSheet({
               </Text>
               {request.responseExpiresAt ? (
                 <Text style={styles.allocateSheetMeta}>
-                  Respond by {new Date(request.responseExpiresAt).toLocaleString()}
+                  Respond by {formatVenueDeadline(request.responseExpiresAt)}
                 </Text>
               ) : null}
             </>

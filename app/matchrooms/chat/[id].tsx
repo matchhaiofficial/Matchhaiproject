@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, View, Text } from "react-native";
 
 import { api } from "../../../convex/_generated/api";
+import { formatVenueClock } from "../../../src/utils/matchroomTime";
 import { Id } from "../../../convex/_generated/dataModel";
 import ReportIssueModal from "../../../src/components/ReportIssueModal";
 import ChatThread from "../../../src/features/chat/ChatThread";
@@ -56,11 +57,7 @@ function formatTimeToken(value?: string | null) {
 
     const date = new Date();
     date.setHours(hours, minutes, 0, 0);
-    return date.toLocaleTimeString([], {
-        hour: "numeric",
-        minute: "2-digit",
-        hour12: true,
-    });
+    return formatVenueClock(date);
 }
 
 function formatScheduleTime(value?: string | null) {

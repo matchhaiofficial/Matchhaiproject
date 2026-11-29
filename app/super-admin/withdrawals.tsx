@@ -30,12 +30,13 @@ import {
   SuperAdminWithdrawalRequest,
 } from "../../src/services/convex/superAdminService";
 import { COLORS, FONTS, RADII, SPACING } from "../../src/theme";
+import { formatVenueTimestamp } from "../../src/utils/matchroomTime";
 
 const DRAWER_WIDTH = Math.min(440, Math.round(Dimensions.get("window").width * 0.94));
 
 function formatDateTime(value?: number | null) {
   if (!value) return "N/A";
-  return new Date(value).toLocaleString();
+  return formatVenueTimestamp(value);
 }
 
 function formatAmount(amount: number) {

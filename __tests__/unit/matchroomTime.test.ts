@@ -1,9 +1,36 @@
 // Phase 1B — scheduled date/time parsing, windows, overlap.
 import {
+  formatTimeRange,
+  formatVenueClock,
+  formatVenueDate,
+  formatVenueDateTime,
+  formatVenueDeadline,
+  formatVenueTimestamp,
   parseScheduledDateTime,
   getMatchroomWindow,
   doWindowsOverlap,
 } from "../../src/utils/matchroomTime";
+
+describe("venue-local schedule presentation", () => {
+  it("formats midnight, noon, and AM/PM boundaries consistently", () => {
+    expect(formatVenueClock("00:00")).toBe("12:00 AM");
+    expect(formatVenueClock("12:00")).toBe("12:00 PM");
+    expect(formatVenueClock("17:00")).toBe("5:00 PM");
+    expect(formatVenueClock("23:59")).toBe("11:59 PM");
+  });
+
+  it("formats explicit dates and timestamps in the venue timezone", () => {
+    expect(formatVenueDate("2026-12-02", { year: true })).toBe("2 Dec 2026");
+    expect(formatVenueDateTime("2026-12-02", "16:00")).toBe("Wed, 2 Dec · 4:00 PM");
+    expect(formatVenueTimestamp(Date.parse("2026-11-29T19:00:00Z"))).toContain("30 Nov 2026 · 12:00 AM");
+    expect(formatVenueDeadline(Date.parse("2026-11-28T21:15:00Z"))).toBe("29 Nov 2026 · 2:15 AM");
+  });
+
+  it("formats time ranges without device-local 24-hour clocks", () => {
+    const start = parseScheduledDateTime("2026-12-02", "17:00")!;
+    expect(formatTimeRange({ startMs: start.getTime(), endMs: start.getTime() + 60 * 60 * 1000 })).toBe("5:00 PM – 6:00 PM on Wed, 2 Dec");
+  });
+});
 
 describe("parseScheduledDateTime", () => {
   it("parses ISO-like yyyy-mm-dd with 24h time", () => {

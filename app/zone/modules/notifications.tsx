@@ -5,6 +5,7 @@ import { ActivityIndicator, FlatList, Pressable, Text, View } from "react-native
 
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
+import { convex } from "../../../src/lib/convex";
 import AppHeader from "../../../src/components/AppHeader";
 import { AdminEmptyStateCard } from "../../../src/components/AdminSurface";
 import { AppIcon } from "../../../src/components/AppIcon";
@@ -33,6 +34,7 @@ import { COLORS, SPACING } from "../../../src/theme";
 import Logger from "../../../src/utils/logger";
 import { getNotificationStatusLabel } from "../../../src/utils/statusLabels";
 import { getNotificationCategoryIcon, getNotificationCategoryLabel } from "../../../src/utils/notificationCategories";
+import { formatVenueClock, formatVenueDate } from "../../../src/utils/matchroomTime";
 import styles from "../../../app-shared/zone/modules/notifications.styles";
 
 type AdminNotification = {
@@ -69,15 +71,7 @@ const getTimeAgo = (timestamp: any): string => {
     if (diffMins < 60) return `${diffMins}m ago`;
     if (diffHours < 24) return `${diffHours}h ago`;
     if (diffDays < 7) return `${diffDays}d ago`;
-    return then.toLocaleDateString();
-};
-
-const formatRequestClock = (value: string) => {
-    const match = value.match(/^(\d{1,2}):(\d{2})/);
-    if (!match) return value;
-    const hour = Number(match[1]);
-    if (hour > 23) return value;
-    return `${hour % 12 || 12}:${match[2]} ${hour >= 12 ? "PM" : "AM"}`;
+    return formatVenueDate(then, { year: true });
 };
 
 const ZONE_DECISION_TYPES = new Set([
@@ -125,9 +119,9 @@ const NotificationRow = memo(function NotificationRow({
         status !== "rejected";
     const isBookingRequest = item.type === "booking.request_submitted" || item.type === "admin_booking_request";
     const requestDate = typeof meta.preferredDate === "number"
-        ? new Date(meta.preferredDate).toLocaleDateString("en-PK", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Karachi" })
+        ? formatVenueDate(meta.preferredDate, { year: true })
         : typeof meta.preferredDate === "string" ? meta.preferredDate : "";
-    const requestTime = formatRequestClock(String(meta.preferredTime || "").trim());
+    const requestTime = formatVenueClock(String(meta.preferredTime || "").trim());
     const displayTitle = isBookingRequest ? "New Booking Request" : title;
 
     return (
@@ -316,21 +310,57 @@ export default function ZoneNotificationsModule() {
         const requestId = String(meta.requestId || meta.requestRef || "").trim();
         const matchroomId = String(meta.matchroomId || item.matchroomId || "").trim();
         const counterOfferDecision = String(meta.decision || item.status || "").toLowerCase();
-        if (type === "booking.counter_offer_result" && counterOfferDecision === "accepted" && matchroomId) {
-            openBookings({
-                segment: "matchrooms",
-                matchroomId,
-                requestId: requestId || undefined,
-            });
-            return;
-        }
         if (requestId && (ZONE_DECISION_TYPES.has(type) || type.includes("booking"))) {
+            let request: any = null;
+            try {
+                request = await convex.query(api.bookings.getRequestById, {
+                    requestId: requestId as Id<"bookingRequests">,
+                });
+            } catch {
+                request = null;
+            }
+            if (!request) {
+                showToast({
+                    type: "warning",
+                    title: "Booking unavailable",
+                    message: "This booking request is missing or is no longer available to your venue.",
+                });
+                return;
+            }
+            const lifecycle = String(request.lifecycleStatus || "").toLowerCase();
+            const requestStatus = String(request.status || "").toLowerCase();
+            const roomId = String(request.matchroomId || matchroomId || "").trim();
+            const awaitingOfferResponse = ["counter_offer_pending_captains", "broadcast_counter_offer_pending"].includes(lifecycle)
+                && Number(request.responseExpiresAt || 0) > Date.now();
+            if (awaitingOfferResponse) {
+                openBookings({ segment: "pending", requestId, expandedRequestId: requestId, focusRequestId: requestId });
+                return;
+            }
+            const confirmed = requestStatus === "accepted" || lifecycle.includes("confirmed") || lifecycle.includes("locked");
+            if (confirmed && roomId) {
+                openBookings({ segment: "matchrooms", requestId, matchroomId: roomId, focusRequestId: requestId });
+                return;
+            }
+            const historical = ["expired", "cancelled"].includes(requestStatus)
+                || ["rejected", "expired", "closed", "completed"].some((value) => lifecycle.includes(value));
+            if (historical) {
+                openBookings({ segment: "history", requestId, focusRequestId: requestId, matchroomId: roomId || undefined });
+                return;
+            }
+            if (type === "booking.counter_offer_result" && counterOfferDecision === "accepted" && roomId) {
+                openBookings({ segment: "matchrooms", matchroomId: roomId, requestId });
+                return;
+            }
             openBookings({
                 segment: "requests",
                 requestId,
                 expandedRequestId: requestId,
                 focusRequestId: requestId,
             });
+            return;
+        }
+        if (type === "booking.counter_offer_result" && counterOfferDecision === "accepted" && matchroomId) {
+            openBookings({ segment: "matchrooms", matchroomId });
             return;
         }
         if (type === "zone.matchroom_full") {

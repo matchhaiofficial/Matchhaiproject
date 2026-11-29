@@ -18,10 +18,11 @@ import {
 import { setLocalBadgeCount } from "../../src/services/localNotifications";
 import { buildNotificationRoute } from "../../src/navigation/routes";
 import { COLORS, FONTS, RADII, SPACING } from "../../src/theme";
+import { formatVenueTimestamp } from "../../src/utils/matchroomTime";
 
 function formatDate(value?: number) {
   if (!value) return "N/A";
-  return new Date(value).toLocaleString();
+  return formatVenueTimestamp(value);
 }
 
 function labelForType(type?: string) {

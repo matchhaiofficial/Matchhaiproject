@@ -20,6 +20,7 @@ import { EmojiKeyboard } from "rn-emoji-keyboard";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppIcon } from "../../components/AppIcon";
+import { formatVenueTimestamp } from "../../utils/matchroomTime";
 import Screen from "../../components/Screen";
 import { COLORS } from "../../theme";
 import ChatAttachmentMenu from "./ChatAttachmentMenu";
@@ -259,7 +260,7 @@ function SupportMatchroomCards({ cards }: { cards?: ChatThreadMessage["supportCa
                     </View>
                     <View style={styles.supportCardMetaGrid}>
                         {room.game ? <Text style={styles.supportCardMeta}>Game: {room.game}</Text> : null}
-                        {room.scheduledAt ? <Text style={styles.supportCardMeta}>Time: {new Date(room.scheduledAt).toLocaleString()}</Text> : null}
+                        {room.scheduledAt ? <Text style={styles.supportCardMeta}>Time: {formatVenueTimestamp(room.scheduledAt)}</Text> : null}
                         {room.bookingStatus ? <Text style={styles.supportCardMeta}>Booking: {room.bookingStatus}</Text> : null}
                         {room.paymentStatus ? <Text style={styles.supportCardMeta}>Payment: {room.paymentStatus}</Text> : null}
                         {room.resultStatus ? <Text style={styles.supportCardMeta}>Result: {room.resultStatus}</Text> : null}

@@ -21,7 +21,7 @@ import {
     type TeamMatchChallenge,
 } from "../../src/services/teamMatchService";
 import { COLORS } from "../../src/theme";
-import { parseScheduledDateTime } from "../../src/utils/matchroomTime";
+import { formatVenueTimestamp, parseScheduledDateTime } from "../../src/utils/matchroomTime";
 import styles from "../../app-shared/teams/challenges.styles";
 
 const toMillis = (value: any) => {
@@ -188,7 +188,7 @@ export default function TeamChallengesScreen() {
                                     );
                                 })() : null}
                                 <Text style={styles.meta}>
-                                    {created ? new Date(created).toLocaleString() : "Just now"}
+                                    {created ? formatVenueTimestamp(created) : "Just now"}
                                 </Text>
                                 <View style={styles.linkRow}>
                                     <AppIcon name="arrow-forward" size="sm" tone="accent" />

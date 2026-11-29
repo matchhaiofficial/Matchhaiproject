@@ -14,10 +14,11 @@ import { useRouteLogger } from "../../src/hooks/useRouteLogger";
 import { usePressScale } from "../../src/motion/usePressScale";
 import { recordPayloadMetric } from "../../src/utils/perfInstrumentation";
 import { COLORS, FONTS, RADII, SHADOWS, SPACING } from "../../src/theme";
+import { formatVenueClock } from "../../src/utils/matchroomTime";
 
 function formatUpdatedAt(value?: number) {
     if (!value) return "Now";
-    return new Date(value).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return formatVenueClock(value);
 }
 
 const ChatroomRow = React.memo(function ChatroomRow({

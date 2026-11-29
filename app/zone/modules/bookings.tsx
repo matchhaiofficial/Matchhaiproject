@@ -56,6 +56,7 @@ import {
     useZoneBookingsViewModel,
 } from "../../../app-shared/zone/modules/hooks/useZoneBookingsViewModel";
 import styles from "../../../app-shared/zone/modules/bookings.styles";
+import { formatVenueClock } from "../../../src/utils/matchroomTime";
 
 type Segment = "requests" | "pending" | "matchrooms" | "walkins" | "history";
 type MatchroomFilter = "all" | "open" | "locked" | "cancelled";
@@ -366,7 +367,7 @@ const getAllocationValidationMessage = (
 const formatDateTime = (value: Date) => ({
     // Local calendar date (NOT UTC) so late-night times keep the correct day.
     date: toLocalDateString(value),
-    time: value.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    time: formatVenueClock(value),
 });
 
 const createDefaultScheduleOption = () => {
@@ -776,6 +777,39 @@ export default function ZoneBookingsModule() {
     const deepRequestId = Array.isArray(params.requestId) ? params.requestId[0] : params.requestId;
     const deepMatchroomId = Array.isArray(params.matchroomId) ? params.matchroomId[0] : params.matchroomId;
     const deepRefreshToken = Array.isArray(params.t) ? params.t[0] : params.t;
+    const focusedHistoryRequest = useQuery(
+        api.bookings.getRequestById,
+        segment === "history" && deepRequestId ? { requestId: deepRequestId as Id<"bookingRequests"> } : "skip",
+    );
+    const focusedHistoryRow = useMemo(() => {
+        if (!focusedHistoryRequest || !deepRequestId) return null;
+        const request: any = focusedHistoryRequest;
+        const offer: any = ((zoneOffers || []) as any[])
+            .filter((candidate) => String(candidate.requestId) === String(deepRequestId))
+            .sort((left, right) => Number(right.updatedAt || right.createdAt || 0) - Number(left.updatedAt || left.createdAt || 0))[0];
+        return {
+            id: String(request._id || deepRequestId),
+            requestId: String(request._id || deepRequestId),
+            matchroomId: request.matchroomId ? String(request.matchroomId) : null,
+            zoneId: request.zoneId ? String(request.zoneId) : String(zone?.id || ""),
+            title: request.title || "Booking request",
+            gameKey: request.gameKey || "",
+            status: request.status || null,
+            lifecycleStatus: request.lifecycleStatus || null,
+            closedReason: request.closedReason || null,
+            preferredDate: request.preferredDate || null,
+            preferredTime: request.preferredTime || null,
+            createdAt: request.createdAt || null,
+            updatedAt: request.updatedAt || request.createdAt || null,
+            offer: offer || null,
+            matchroom: null,
+        };
+    }, [deepRequestId, focusedHistoryRequest, zone?.id, zoneOffers]);
+    const historyRowsForView = useMemo(() => {
+        const rows = (historyRows || []) as any[];
+        if (!focusedHistoryRow || rows.some((row) => String(row.requestId || row.id) === focusedHistoryRow.requestId)) return rows;
+        return [focusedHistoryRow, ...rows];
+    }, [focusedHistoryRow, historyRows]);
 
     const {
         branchAreas,
@@ -1457,6 +1491,7 @@ export default function ZoneBookingsModule() {
                 onChange={(value) => setSegment(value)}
                 style={styles.segmentTabs}
                 itemTextStyle={styles.tabTitle}
+                scrollable
             />
 
             {errorText ? (
@@ -1581,7 +1616,8 @@ export default function ZoneBookingsModule() {
                     loading={historyLoading}
                     loadingMore={loadingHistoryMore}
                     onLoadMore={loadHistoryMore}
-                    rows={(historyRows || []) as any[]}
+                    focusRequestId={deepRequestId}
+                    rows={historyRowsForView}
                 />
             ) : null}
 

@@ -3,6 +3,7 @@ import { Text, View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import { AppIcon } from "../../../src/components/AppIcon";
 import { COLORS } from "../../../src/theme";
+import { formatVenueClock, formatVenueDate } from "../../../src/utils/matchroomTime";
 import {
   getBroadcastAreas,
   getPrimaryLocationLabel,
@@ -53,12 +54,7 @@ const formatScheduledWindow = (room: any) => {
     displayStart.setHours(hours, mins || 0);
   }
 
-  const format12h = (value: Date) =>
-    value.toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    });
+  const format12h = formatVenueClock;
 
   const startDisplay = explicitStart
     ? format12h(explicitStart)
@@ -121,12 +117,7 @@ export function MatchroomSummarySection({
     toValidDate(room.scheduledStartAt) ||
     parseScheduledDate(room.scheduledDate);
   const dateLabel = dateLabelDate
-    ? dateLabelDate.toLocaleDateString("en-US", {
-        weekday: "short",
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      })
+    ? formatVenueDate(dateLabelDate, { weekday: true, year: true })
     : "Date not set";
 
   return (

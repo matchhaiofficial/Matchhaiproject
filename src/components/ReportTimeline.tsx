@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { AppCard } from "./AppPrimitives";
 import { COLORS, FONTS, SPACING } from "../theme";
+import { formatVenueTimestamp } from "../utils/matchroomTime";
 
 type TimelineItem = {
   key: string;
@@ -20,7 +21,7 @@ type ReportTimelineProps = {
 
 function formatDate(value?: number | null) {
   if (!value) return "Waiting";
-  return new Date(value).toLocaleString();
+  return formatVenueTimestamp(value);
 }
 
 export default function ReportTimeline({

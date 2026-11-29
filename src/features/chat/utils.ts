@@ -1,13 +1,11 @@
 import { formatDistanceToNowStrict } from "date-fns";
 import { useEffect, useState } from "react";
 import type { ChatSeenReceipt } from "./types";
+import { formatVenueClock, formatVenueDate } from "../../utils/matchroomTime";
 
 export function formatChatTime(timestamp?: number | null) {
     if (!timestamp) return "";
-    return new Date(timestamp).toLocaleTimeString([], {
-        hour: "numeric",
-        minute: "2-digit",
-    });
+    return formatVenueClock(timestamp);
 }
 
 export function formatRelativeChatTime(timestamp?: number | null, nowMs?: number) {
@@ -49,7 +47,7 @@ export function formatChatPresenceLabel(
     if (sameDay) return `last seen today at ${timeLabel}`;
     if (yesterdayDay) return `last seen yesterday at ${timeLabel}`;
 
-    return `last seen ${seenAt.toLocaleDateString([], { month: "short", day: "numeric" })} at ${timeLabel}`;
+    return `last seen ${formatVenueDate(seenAt)} at ${timeLabel}`;
 }
 
 export function formatVoiceDuration(durationMs?: number | null) {

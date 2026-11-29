@@ -22,10 +22,11 @@ import {
 } from "../../../src/services/convex/reportService";
 import { COLORS, FONTS, RADII, SPACING } from "../../../src/theme";
 import { getReportStatusLabel } from "../../../src/utils/statusLabels";
+import { formatVenueTimestamp } from "../../../src/utils/matchroomTime";
 
 function formatDate(value?: number) {
   if (!value) return "N/A";
-  return new Date(value).toLocaleString();
+  return formatVenueTimestamp(value);
 }
 
 const formatType = (value?: string) =>

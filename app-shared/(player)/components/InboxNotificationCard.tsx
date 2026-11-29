@@ -1,13 +1,14 @@
-import React, { useCallback } from "react";
+import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 
 import { AppIcon, type AppIconName } from "../../../src/components/AppIcon";
 import { Notification } from "../../../src/hooks/useNotifications";
 import { COLORS } from "../../../src/theme";
 import Logger from "../../../src/utils/logger";
-import { clockMinutesFromString } from "../../../src/utils/scheduleTime";
+import { formatVenueDateTime, formatVenueDeadline, formatVenueClock } from "../../../src/utils/matchroomTime";
 import { getNotificationStatusLabel } from "../../../src/utils/statusLabels";
 import { getNotificationCategoryIcon, getNotificationTypeLabel } from "../../../src/utils/notificationCategories";
+import { formatVenueDate } from "../../../src/utils/matchroomTime";
 import styles from "../inbox.styles";
 
 const HIT_SLOP_8 = { top: 8, bottom: 8, left: 8, right: 8 } as const;
@@ -69,7 +70,7 @@ const getTimeAgo = (timestamp: any): string => {
   if (diffMins < 60) return `${diffMins}m ago`;
   if (diffHours < 24) return `${diffHours}h ago`;
   if (diffDays < 7) return `${diffDays}d ago`;
-  return then.toLocaleDateString();
+  return formatVenueDate(then, { year: true });
 };
 
 const formatGameLabel = (value?: string | null) => {
@@ -97,26 +98,8 @@ const getCounterOfferOptions = (item: Notification) =>
     ? item.meta.scheduleOptions.filter((option) => option?.date && option?.time)
     : [];
 
-const formatScheduleOptionTime = (time: string) => {
-  const minutes = clockMinutesFromString(time);
-  if (minutes === null) return time;
-  const hour24 = Math.floor(minutes / 60);
-  const minute = minutes % 60;
-  const period = hour24 >= 12 ? "PM" : "AM";
-  const hour12 = hour24 % 12 || 12;
-  return `${hour12}:${String(minute).padStart(2, "0")} ${period}`;
-};
-
 const formatScheduleOptionLabel = (option: { date: string; time: string }) => {
-  const parsed = new Date(`${option.date}T00:00:00`);
-  const dateLabel = Number.isNaN(parsed.getTime())
-    ? option.date
-    : parsed.toLocaleDateString([], {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      });
-  return `${dateLabel} • ${formatScheduleOptionTime(option.time)}`;
+  return formatVenueDateTime(option.date, option.time, false);
 };
 
 const toTitleCase = (value: string) =>
@@ -191,6 +174,7 @@ export function InboxNotificationCard({
   handleSeatInvitation,
   handleCounterOfferResponse,
 }: Props) {
+  const [selectedCounterOption, setSelectedCounterOption] = useState<number | null>(null);
   const isRequest = FRIEND_REQUEST_TYPES.has(item.type);
   const isJoinRequest = TEAM_JOIN_REQUEST_TYPES.has(item.type);
   const isMatchJoinRequest = MATCH_JOIN_REQUEST_TYPES.has(item.type);
@@ -645,35 +629,47 @@ export function InboxNotificationCard({
         )}
         {isBookingCounterOffer && counterOfferOptions.length > 0 && (
           <View style={styles.requestMetaBox}>
-            <Text style={styles.requestMetaText}>
-              Select one of the proposed time options:
-            </Text>
+            <View style={styles.counterOfferHeader}>
+              <AppIcon name="event" size={16} color={COLORS.accent} />
+              <Text style={styles.counterOfferHeading}>Counter-offer schedule</Text>
+            </View>
+            {(item.meta?.matchTitle || item.meta?.gameKey || item.meta?.zoneName || item.meta?.branchName) ? (
+              <Text style={styles.counterOfferContext} numberOfLines={2}>
+                {[item.meta?.matchTitle, formatGameLabel(item.meta?.gameKey), [item.meta?.zoneName, item.meta?.branchName].filter(Boolean).join(" · ")].filter(Boolean).join(" · ")}
+              </Text>
+            ) : null}
+            {item.meta?.originalDate || item.meta?.originalTime ? (
+              <Text style={styles.counterOfferOriginal}>Original · {formatVenueDateTime(String(item.meta.originalDate || ""), String(item.meta.originalTime || ""), false)}</Text>
+            ) : null}
+            <Text style={styles.requestMetaText}>Choose a proposed time</Text>
             {counterOfferOptions.map((option, index) => (
-              <View
+              <Pressable
                 key={`${item.id}-schedule-${index}`}
-                style={styles.counterOfferOptionRow}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: selectedCounterOption === index }}
+                onPress={() => setSelectedCounterOption(index)}
+                style={[styles.counterOfferOptionRow, selectedCounterOption === index && styles.counterOfferOptionSelected]}
               >
                 <View style={styles.counterOfferOptionTextWrap}>
-                  <Text style={styles.messageText}>{formatScheduleOptionLabel(option)}</Text>
+                  <Text style={styles.counterOfferOptionLabel}>{formatScheduleOptionLabel(option)}</Text>
+                  {option.endTime ? <Text style={styles.counterOfferOptionRange}>{formatVenueClock(option.time)} – {formatVenueClock(option.endTime)}</Text> : null}
                 </View>
-                <Pressable
-                  disabled={!!processing}
-                  onPress={() => handleCounterOfferResponse(item, "accepted", index)}
-                  style={styles.acceptButton}
-                >
-                  {isProcessing ? (
-                    <ActivityIndicator color="#FFF" size="small" />
-                  ) : (
-                    <Text style={styles.buttonText}>Accept This</Text>
-                  )}
-                </Pressable>
-              </View>
+                <AppIcon name={selectedCounterOption === index ? "check-circle" : "radio-button-unchecked"} size={20} color={selectedCounterOption === index ? COLORS.accent : COLORS.muted} />
+              </Pressable>
             ))}
             {!!item.meta?.expiresAt && (
-              <Text style={[styles.requestMetaText, styles.requestMetaMarginTop]}>
-                Respond before {new Date(item.meta.expiresAt).toLocaleString()}.
-              </Text>
+              <View style={styles.counterOfferDeadlineRow}>
+                <AppIcon name="schedule" size={14} color={COLORS.warning} />
+                <Text style={styles.requestMetaText}>Respond before {formatVenueDeadline(Number(item.meta.expiresAt))}</Text>
+              </View>
             )}
+            <Pressable
+              disabled={!!processing || selectedCounterOption === null}
+              onPress={() => selectedCounterOption !== null && handleCounterOfferResponse(item, "accepted", selectedCounterOption)}
+              style={[styles.acceptButton, styles.counterOfferAccept, selectedCounterOption === null && { opacity: 0.5 }]}
+            >
+              {isProcessing ? <ActivityIndicator color="#FFF" size="small" /> : <Text style={styles.buttonText}>Accept selected time</Text>}
+            </Pressable>
           </View>
         )}
         <View style={styles.contextChipsRow}>

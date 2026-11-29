@@ -8,6 +8,7 @@ import { Matchroom } from "../../../src/services/convex/matchService";
 import { COLORS } from "../../../src/theme";
 import { getMatchroomJoinAvailability, getRoomExpiresAt, getRoomLockAt, isRoomExpired, isRoomFull, isLeaveLocked } from "../../../src/utils/matchroomLifecycle";
 import { getPrimaryLocationLabel, isBroadcastVenuePending } from "../utils/matchroomLocationDisplay";
+import { formatVenueClock, formatVenueDate } from "../../../src/utils/matchroomTime";
 import styles from "../matchrooms.styles";
 
 interface MatchroomCardProps {
@@ -189,14 +190,10 @@ const MatchroomCard = memo(({ room, onJoinPress, onCancelJoinPress, isRequested,
             ? new Date(startDate.getTime() + durationMinutes * 60 * 1000)
             : null;
 
-        const startLabel = startDate.toLocaleTimeString([], {
-            hour: "numeric",
-            minute: "2-digit",
-            hour12: true,
-        });
+        const startLabel = formatVenueClock(startDate);
 
         const endLabel = endDate
-            ? endDate.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: true })
+            ? formatVenueClock(endDate)
             : null;
 
         // Compact date label with Today/Tomorrow shortcuts (device-local, which
@@ -208,7 +205,7 @@ const MatchroomCard = memo(({ room, onJoinPress, onCancelJoinPress, isRequested,
                 ? "Today"
                 : dayDiff === 1
                 ? "Tomorrow"
-                : startDate.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+                : formatVenueDate(startDate, { weekday: true });
 
         return {
             dateLabel,

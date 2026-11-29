@@ -791,6 +791,9 @@ function buildZoneBookingNotificationData(input: {
   reason?: string | null;
   note?: string | null;
   alternative?: string | null;
+  matchTitle?: string | null;
+  originalDate?: string | null;
+  originalTime?: string | null;
 }) {
   return {
     requestId: input.requestId,
@@ -808,6 +811,9 @@ function buildZoneBookingNotificationData(input: {
     reason: input.reason || null,
     note: input.note || null,
     alternative: input.alternative || null,
+    matchTitle: input.matchTitle || null,
+    originalDate: input.originalDate || null,
+    originalTime: input.originalTime || null,
   };
 }
 
@@ -2801,6 +2807,9 @@ export const sendCounterOffer = mutation({
             offerId: String(offerId),
             proposedDate: primaryOption.date,
             proposedTime: primaryOption.time,
+            matchTitle: request.title || null,
+            originalDate: getKarachiDateString(request.preferredDate) || null,
+            originalTime: request.preferredTime || null,
             pricePerPlayer: args.pricePerPlayer,
             currency,
             note: args.message || null,

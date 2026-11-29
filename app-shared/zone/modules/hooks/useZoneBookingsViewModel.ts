@@ -5,6 +5,7 @@ import {
   type ZoneBookingQueueItem,
 } from "../../../../src/services/convex/zoneAdminBookingService";
 import { combineKarachiDateTime, toLocalDateString } from "../../../../src/utils/scheduleTime";
+import { formatVenueTimestamp } from "../../../../src/utils/matchroomTime";
 
 type GameFilter = "all" | string;
 type TimeOfDayFilter = "all" | "day" | "night";
@@ -172,7 +173,7 @@ export const isZoneBookingRequestExpired = (
 export const formatDate = (value: any) => {
   const millis = toMillis(value);
   if (!millis) return "N/A";
-  return new Date(millis).toLocaleString();
+  return formatVenueTimestamp(millis);
 };
 
 export const toDateString = (value: any) => {
