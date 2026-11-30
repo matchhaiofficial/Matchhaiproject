@@ -16,6 +16,11 @@ const MOCK_MAX_RECOVERIES = 2;
 type MockState = Infer<typeof mockPaymentStateValidator>;
 type MockStartResult = { attemptId: Id<"paymentTransactions">; status: MockState };
 
+function scheduledFunctionNamesMatch(actual: string, expected: string): boolean {
+  const normalize = (name: string) => name.replace(/\.js:/g, ":");
+  return normalize(actual) === normalize(expected);
+}
+
 function mockState(status: Doc<"paymentTransactions">["status"]): MockState {
   switch (status) {
     case "created": case "pending": case "paid": case "failed": case "expired": case "cancelled": return status;
@@ -50,7 +55,7 @@ async function checkedMockJob(ctx: Pick<QueryCtx, "db">, attempt: Doc<"paymentTr
     : { attemptId: attempt._id, generation: attempt.mockGeneration, phase };
   const args = job.args[0];
   const name = getFunctionName(phase === "apply" ? internal.payments.applyMockReceipt : internal.payments.runMockSimulation);
-  if (!phase || (phase === "apply" && !attempt.receiptId) || job.name !== name || job.args.length !== 1
+  if (!phase || (phase === "apply" && !attempt.receiptId) || !scheduledFunctionNamesMatch(job.name, name) || job.args.length !== 1
     || !args || typeof args !== "object" || Array.isArray(args)
     || Object.keys(args).length !== Object.keys(expected).length
     || Object.entries(expected).some(([key, value]) => value === undefined || args[key] !== value)) {
@@ -467,7 +472,19 @@ export const getStatus = query({
 
 export const listMyHistory = query({
   args: { paginationOpts: paginationOptsValidator },
-  returns: v.object({ page: v.array(paymentIntentViewValidator), isDone: v.boolean(), continueCursor: v.string() }),
+  returns: v.object({
+    page: v.array(v.object({
+      intentId: v.id("paymentIntents"),
+      amountMinor: v.number(),
+      currency: v.literal("PKR"),
+      createdAt: v.number(),
+      status: v.union(v.literal("created"), v.literal("pending"), v.literal("paid"), v.literal("failed"), v.literal("expired"), v.literal("cancelled")),
+      verification: v.union(v.literal("not_verified"), v.literal("synthetic")),
+      application: v.union(v.literal("not_started"), v.literal("pending"), v.literal("applied")),
+      reference: v.union(v.null(), v.string()),
+    })),
+    isDone: v.boolean(), continueCursor: v.string(),
+  }),
   handler: async (ctx, args) => {
     const actor = await requireCurrentUser(ctx);
     if (!Number.isSafeInteger(args.paginationOpts.numItems) || args.paginationOpts.numItems < 1 || args.paginationOpts.numItems > 50) {
@@ -476,6 +493,26 @@ export const listMyHistory = query({
     const result = await ctx.db.query("paymentIntents")
       .withIndex("by_userId", (q) => q.eq("userId", actor.user._id))
       .order("desc").paginate(args.paginationOpts);
-    return { page: result.page.map(intentView), isDone: result.isDone, continueCursor: result.continueCursor };
+    const page = await Promise.all(result.page.map(async (intent) => {
+      const quote = validatedSyntheticQuote(intent);
+      const attempts = await ctx.db.query("paymentTransactions")
+        .withIndex("by_paymentIntentId", (q) => q.eq("paymentIntentId", intent._id)).take(2);
+      if (attempts.length > 1) throw new Error("Payment attempt identity requires review.");
+      const attempt = attempts[0];
+      if (!attempt) return {
+        intentId: intent._id, amountMinor: quote.amountMinor, currency: "PKR" as const,
+        createdAt: intent.createdAt, status: "created" as const, verification: "not_verified" as const,
+        application: "not_started" as const, reference: null,
+      };
+      const { receipt } = await syntheticAttemptEvidence(ctx, attempt);
+      return {
+        intentId: intent._id, amountMinor: quote.amountMinor, currency: "PKR" as const,
+        createdAt: intent.createdAt, status: mockState(attempt.status),
+        verification: receipt?.verification === "synthetic" ? "synthetic" as const : "not_verified" as const,
+        application: receipt?.applicationState ?? "not_started" as const,
+        reference: attempt.orderRefNum ?? null,
+      };
+    }));
+    return { page, isDone: result.isDone, continueCursor: result.continueCursor };
   },
 });

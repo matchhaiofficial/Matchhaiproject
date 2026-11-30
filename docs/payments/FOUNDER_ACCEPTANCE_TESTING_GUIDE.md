@@ -263,3 +263,12 @@ QA-007 request notification content/navigation and QA-010 partial counter-offer 
 ### Cycle 02 residual implementation update (2026-11-29)
 
 Residual implementation addresses QA-007 state-aware exact booking routes and scrollable tabs; QA-008 shared Asia/Karachi formatting across inspected customer/admin schedule surfaces; QA-009 selectable counter-offer schedules; and QA-011 compact evaluated-date/time exploration. QA-010's server-authoritative aggregate acceptance distinction is preserved. These are code changes only; all defects remain pending founder phone retest. Focused formatter and response tests are recorded in the execution tracker. Peripheral device-local date formatting and date exploration beyond the existing bounded query window remain follow-up limits. Metro, Convex and auth listening-port probes succeeded (8081/3210/3211); no app compatibility or authentication claim is made.
+## Cycle 03 manual retest notes
+
+These steps supplement the existing 212 canonical payment acceptance requirements; they do not change canonical status or constitute founder acceptance.
+
+- **QA-015:** In Player Wallet, review Simulation History with populated and empty synthetic data. Each populated row should show the quoted PKR amount, current simulator status, Asia/Karachi timestamp, and safe simulator reference when one exists. Select a row and confirm its status view matches the row. Empty history should show a clear empty state, not blank outlined rows.
+- **QA-001:** Exercise Wallet Overview, Transactions with records, Transactions with no records, filters, simulation history, and top-up simulation. If the native text error appears, capture the expanded component stack and the action immediately before it. Do not dismiss the error without recording it.
+- **QA-013:** Before venue approval and before the 24-hour lock, voluntarily leave a room with a held booking intent and check both roster/capacity and wallet ledger. Confirm the hold is released to the MatchHai Wallet. Repeat after venue approval and at/after lock to confirm leaving is blocked. Do not use this test to infer captured-payment refund policy or exercise host/venue cancellation without an approved isolated fixture.
+
+Cycle 03 wallet-history code checks passed: focused NativePaymentPanel suite 18/18. TypeScript result and device retest state are recorded in the execution tracker. These checks are not acceptance of the overall payment migration.

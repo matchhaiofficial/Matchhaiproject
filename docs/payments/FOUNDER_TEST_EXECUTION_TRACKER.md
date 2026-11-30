@@ -268,3 +268,19 @@ Cycle 02 code typecheck passed. Focused Jest verification passed: 2 suites, 3 te
 Code status: QA-007 state-aware routing and responsive tab presentation; QA-008 shared venue-local clock/date/deadline helpers; QA-009 selectable counter-offer card; QA-010 individual versus aggregate acceptance distinction preserved; QA-011 compact evaluated-date/time explorer. Verification: focused Jest command covers matchroom time formatting, counter-offer pending notice, and Zone booking accept state. Full typecheck and final focused test result are recorded in the implementation handover/commit message. Device visual acceptance remains pending. No canonical payment cases changed.
 
 Verification correction for the residual implementation: `npm run typecheck` passed; focused Jest passed 3 suites / 13 tests (`matchroomTime`, `zoneBookingAcceptState`, `counterOfferPendingNotice`). Founder device retest remains pending.
+### Founder QA Cycle 03 execution (2026-11-30)
+
+| Defect | Current status | Evidence / next action |
+|---|---|---|
+| QA-001 | Investigating; exact runtime source not reproduced | Source JSX review did not identify the violating child. Reproduce Wallet states in Expo Go and capture expanded component stack. |
+| QA-003 | Open | Recheck authoritative eligibility decision on the affected player/room and Discover action mapping; no eligibility change made. |
+| QA-004 | Open | Receipt layout/PDF flow not implemented; inspect existing Expo print/share dependencies and authorized booking data first. |
+| QA-007 | Open | Prior implementation exists; Cycle 03 screenshots still show a ready event rather than the founder's expected request content. Trace persisted type/payload and historical rendering. |
+| QA-008 | Open | Prior shared formatter work exists; screenshots retain doubled commas. Continue consumer audit and exact punctuation tests. |
+| QA-011 | Partial implementation; full redesign open | Actions now use compact icon cards labelled Other times / Same venue and Other venues / Same time. Date counts now say “suggested times,” not total slots. Explorer remains inline; bottom sheet, explicit confirmation, duration/pricing/selection states and device test remain open. |
+| QA-012 | Partial environment verification | Metro `/status` reports `packager-status:running`; local auth discovery endpoint redirects to the Convex auth discovery route; Convex `/version` answers `unknown`. The documented Tailscale host answered TCP/HTTP on both ports. Authentication and Expo Go session compatibility were not tested. |
+| QA-013 | Verified wording correction; broader policy audit incomplete | Voluntary leave releases only `held` intents before approval/lock; captured amounts are not refunded by leave. No financial behavior changed. Founder policy decision remains pending. |
+| QA-014 | Open | Shared `SegmentedTabs` uses a bordered horizontal `ScrollView`; screenshot shows clipped borders and large content gaps. Root layout diagnosis and consumer verification remain. |
+| QA-015 | Implemented; automated verification passed | Bounded owner-scoped history now includes current simulator state and safe reference; readable rows and explicit empty state added. NativePaymentPanel: 18/18 passed; `npm run typecheck` passed. Device retest remains pending. |
+
+Cycle 03 source changes: `convex/payments.ts`, `src/features/payments/NativePaymentPanel.tsx`, `app/matchrooms/create/index.tsx`, `app-shared/matchrooms/create/create.styles.ts`, `app-shared/matchrooms/hooks/useMatchroomDetailActions.ts`, and Cycle 03 notes in the founder QA documents. Existing unrelated working tree changes remain untouched. `npm run typecheck` passed; focused NativePaymentPanel and matchroomTime Jest passed 28/28 (18 payment panel, 10 time utility). `git diff --check` passed with only Git LF/CRLF normalization warnings. No founder/device acceptance is claimed.

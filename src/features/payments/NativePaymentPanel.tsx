@@ -1,11 +1,12 @@
 import React, { useRef, useState } from "react";
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { AppButton, AppCard } from "../../components/AppPrimitives";
 import { COLORS, FONTS } from "../../theme";
+import { formatVenueTimestamp } from "../../utils/matchroomTime";
 
 type Status = FunctionReturnType<typeof api.payments.getStatus>;
 
@@ -107,11 +108,32 @@ export default function NativePaymentPanel() {
     {error && <Text accessibilityRole="alert" style={styles.body}>{error}</Text>}
     <Text style={styles.title}>Simulation history</Text>
     {history === undefined ? <Text style={styles.body}>Loading history…</Text> : <>
-      {!history.page.length && <Text style={styles.body}>No simulations on this page.</Text>}
-      {history.page.map((item) => <AppButton accessibilityRole="button" key={item.intentId} variant="ghost" disabled={busy}
-        accessibilityLabel={`Open test payment ${item.intentId}`} onPress={() => { setSelectedId(item.intentId); setError(null); }}>
-        PKR {(item.quote.amountMinor / 100).toFixed(2)} · {new Date(item.createdAt).toLocaleDateString()}
-      </AppButton>)}
+      {!history.page.length && <AppCard variant="empty" style={styles.emptyHistory}>
+        <Text style={styles.historyTitle}>No simulations yet</Text>
+        <Text style={styles.body}>Test top-ups you start will appear here with their current status.</Text>
+      </AppCard>}
+      {history.page.map((item) => {
+        const statusLabel = item.application === "applied"
+          ? "Applied to test wallet"
+          : item.application === "pending"
+            ? "Received · wallet update pending"
+            : item.status === "created" ? "Not started"
+              : item.status === "pending" ? "Pending"
+                : item.status.charAt(0).toUpperCase() + item.status.slice(1);
+        return <Pressable key={item.intentId} accessibilityRole="button" disabled={busy}
+          accessibilityLabel={`Open test payment ${item.intentId}`} accessibilityState={{ selected: selectedId === item.intentId }}
+          onPress={() => { setSelectedId(item.intentId); setError(null); }} style={styles.historyPressable}>
+          <View style={styles.historyRow}>
+            <View style={styles.historyCopy}>
+              <Text style={styles.historyTitle}>PKR {(item.amountMinor / 100).toFixed(2)}</Text>
+              <Text style={styles.body}>{statusLabel}</Text>
+              <Text style={styles.helper}>{formatVenueTimestamp(item.createdAt)}</Text>
+              {item.reference ? <Text style={styles.helper}>Reference: {item.reference}</Text> : null}
+            </View>
+            <Text style={[styles.historyStatus, item.application === "applied" && styles.historyStatusApplied]}>{item.verification === "synthetic" ? "TEST" : ""}</Text>
+          </View>
+        </Pressable>;
+      })}
       {!history.isDone && <AppButton accessibilityRole="button" variant="secondary" disabled={busy} onPress={() => setCursor(history.continueCursor)}>Older simulations</AppButton>}
       {cursor && <AppButton accessibilityRole="button" variant="ghost" disabled={busy} onPress={() => setCursor(null)}>Latest simulations</AppButton>}
     </>}
@@ -120,6 +142,13 @@ export default function NativePaymentPanel() {
 
 const styles = StyleSheet.create({
   card: { gap: 12 }, section: { gap: 10 },
+  emptyHistory: { gap: 6, alignItems: "flex-start" },
+  historyPressable: { borderWidth: 1, borderColor: COLORS.cardBorder, backgroundColor: COLORS.cardDark, borderRadius: 12, padding: 12 },
+  historyRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  historyCopy: { flex: 1, gap: 4 },
+  historyTitle: { color: COLORS.text, fontFamily: FONTS.heading, fontSize: 15 },
+  historyStatus: { color: COLORS.textSecondary, fontFamily: FONTS.heading, fontSize: 11 },
+  historyStatusApplied: { color: COLORS.success },
   title: { color: COLORS.text, fontFamily: FONTS.heading, fontSize: 16 },
   amount: { color: COLORS.text, fontFamily: FONTS.heading, fontSize: 24 },
   body: { color: COLORS.text, fontFamily: FONTS.interRegular, fontSize: 14 },

@@ -1928,7 +1928,7 @@ export default function CreateMatchroom() {
                   ) : null}
                   {!checkingRateAvailability && nearbyRateTimes.length > 0 ? (
                     <View style={styles.marginTop8}>
-                      <Text style={styles.sectionLabel}>Nearby times</Text>
+                      <Text style={styles.sectionLabel}>Suggested start times</Text>
                       <View style={[styles.chipRow, styles.marginTop8]}>
                         {nearbyRateTimes.map((suggestion) => (
                           <Pressable
@@ -1960,12 +1960,14 @@ export default function CreateMatchroom() {
                         disabled: !formData.date || !formData.time || !zoneRateOptions.length,
                       }}
                       disabled={!formData.date || !formData.time || !zoneRateOptions.length}
-                      style={[styles.optionChip, showAvailabilityExplorer && styles.optionChipActive]}
+                      style={[styles.explorationAction, showAvailabilityExplorer && styles.optionChipActive]}
                       onPress={() => setShowAvailabilityExplorer((open) => !open)}
                     >
-                      <Text style={[styles.optionChipText, showAvailabilityExplorer && styles.optionChipTextActive]}>
-                        {showAvailabilityExplorer ? "Hide available slot search" : "Find available slots at this venue"}
-                      </Text>
+                      <AppIcon name="clock" size={18} color={showAvailabilityExplorer ? COLORS.accent : COLORS.textSecondary} />
+                      <View style={styles.explorationActionCopy}>
+                        <Text style={[styles.explorationActionTitle, showAvailabilityExplorer && styles.optionChipTextActive]}>Other times</Text>
+                        <Text style={styles.explorationActionSubtitle}>{showAvailabilityExplorer ? "Same venue · Hide" : "Same venue"}</Text>
+                      </View>
                     </Pressable>
                     {showAvailabilityExplorer ? (
                       <View style={styles.marginTop8}>
@@ -1980,7 +1982,7 @@ export default function CreateMatchroom() {
                               {slotExplorerDates.map((day) => (
                                 <Pressable key={day.scheduledDate} accessibilityRole="button" accessibilityState={{ selected: formData.date === day.scheduledDate }} onPress={() => setFormData((previous) => ({ ...previous, date: day.scheduledDate }))} style={[styles.evaluatedDateChip, formData.date === day.scheduledDate && styles.optionChipActive]}>
                                   <Text style={[styles.optionChipText, formData.date === day.scheduledDate && styles.optionChipTextActive]}>{formatVenueDate(day.scheduledDate, { weekday: true })}</Text>
-                                  <Text style={styles.evaluatedDateMeta}>{day.availableTimes.length ? `${day.availableTimes.length} slots` : "No suggestions"}</Text>
+                                  <Text style={styles.evaluatedDateMeta}>{day.availableTimes.length ? `${day.availableTimes.length} suggested times` : "No suggestions"}</Text>
                                 </Pressable>
                               ))}
                             </ScrollView>
@@ -2009,12 +2011,14 @@ export default function CreateMatchroom() {
                         disabled: !formData.date || !formData.time || !zoneRateOptions.length,
                       }}
                       disabled={!formData.date || !formData.time || !zoneRateOptions.length}
-                      style={[styles.optionChip, showAlternativeLocations && styles.optionChipActive]}
+                      style={[styles.explorationAction, showAlternativeLocations && styles.optionChipActive]}
                       onPress={() => setShowAlternativeLocations((open) => !open)}
                     >
-                      <Text style={[styles.optionChipText, showAlternativeLocations && styles.optionChipTextActive]}>
-                        {showAlternativeLocations ? "Hide other venue results" : "Find other venues at this time"}
-                      </Text>
+                      <AppIcon name="location-on" size={18} color={showAlternativeLocations ? COLORS.accent : COLORS.textSecondary} />
+                      <View style={styles.explorationActionCopy}>
+                        <Text style={[styles.explorationActionTitle, showAlternativeLocations && styles.optionChipTextActive]}>Other venues</Text>
+                        <Text style={styles.explorationActionSubtitle}>{showAlternativeLocations ? "Same time · Hide" : "Same time"}</Text>
+                      </View>
                     </Pressable>
                     {showAlternativeLocations ? (
                       <View style={styles.marginTop8}>

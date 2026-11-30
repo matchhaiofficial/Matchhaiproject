@@ -14,7 +14,9 @@ const payment = { attemptId: "synthetic-attempt" as Id<"paymentTransactions">, p
   simulation: true as const, paymentState: "paid" as const, verificationState: "synthetic" as const, applicationState: "pending" as const,
   fulfillmentState: "not_applicable" as const, successful: false, receiptId: "synthetic-receipt" as Id<"paymentReceipts">, walletTransactionId: null };
 let capabilities = { syntheticIntentCreation: true, initiationAvailable: true };
-let history = { page: [quote], isDone: true, continueCursor: "" };
+const historyItem = { intentId, amountMinor: 1001, currency: "PKR" as const, createdAt: 1,
+  status: "paid" as const, verification: "synthetic" as const, application: "applied" as const, reference: "mock:synthetic-intent" };
+let history = { page: [historyItem], isDone: true, continueCursor: "" };
 let selectedStatus: FunctionReturnType<typeof api.payments.getStatus> | undefined;
 const create = jest.fn();
 const initiate = jest.fn();
@@ -22,7 +24,7 @@ const cancel = jest.fn();
 
 beforeEach(() => {
   capabilities = { syntheticIntentCreation: true, initiationAvailable: true };
-  history = { page: [quote], isDone: true, continueCursor: "" };
+  history = { page: [historyItem], isDone: true, continueCursor: "" };
   selectedStatus = quote;
   create.mockReset().mockResolvedValue(quote);
   initiate.mockReset().mockResolvedValue({ attemptId: payment.attemptId, status: "pending" });
@@ -105,7 +107,7 @@ test("disabled writes keep applied history readable with explicit test-funds lab
 });
 
 test("history pagination requests ten items without background polling", async () => {
-  history = { page: [quote], isDone: false, continueCursor: "owned-next-page" };
+  history = { page: [historyItem], isDone: false, continueCursor: "owned-next-page" };
   const user = userEvent.setup();
   render(<NativePaymentPanel />);
   await user.press(screen.getByRole("button", { name: "Older simulations" }));
@@ -113,6 +115,14 @@ test("history pagination requests ten items without background polling", async (
   await user.press(screen.getByRole("button", { name: "Latest simulations" }));
   expect((useQuery as jest.Mock).mock.calls.filter(([ref]) => getFunctionName(ref) === "payments:listMyHistory").at(-1)?.[1])
     .toEqual({ paginationOpts: { numItems: 10, cursor: null } });
+});
+
+test("history displays authoritative amount, status, timestamp and safe reference", () => {
+  render(<NativePaymentPanel />);
+  expect(screen.getByText("PKR 10.01")).toBeVisible();
+  expect(screen.getByText("Applied to test wallet")).toBeVisible();
+  expect(screen.getByText(/Reference: mock:synthetic-intent/)).toBeVisible();
+  expect(screen.getByText("TEST")).toBeVisible();
 });
 
 test("a paid marker or optimistic mutation response cannot render applied success", () => {
@@ -140,7 +150,7 @@ test("pending simulation can be cancelled using only its owned intent ID", async
 
 test("changing history selection clears the previous success while new status loads", async () => {
   const otherId = "second-intent" as Id<"paymentIntents">;
-  history.page = [quote, { ...quote, intentId: otherId }];
+  history.page = [historyItem, { ...historyItem, intentId: otherId }];
   selectedStatus = { ...quote, payment: { ...payment, applicationState: "applied", successful: true } };
   const user = userEvent.setup();
   render(<NativePaymentPanel />);
@@ -165,5 +175,6 @@ test("enabled simulator renders its empty history copy inside native text conten
   history.page = [];
   render(<NativePaymentPanel />);
   expect(screen.getByText("Simulation history")).toBeOnTheScreen();
-  expect(screen.getByText("No simulations on this page.")).toBeOnTheScreen();
+  expect(screen.getByText("No simulations yet")).toBeOnTheScreen();
+  expect(screen.getByText("Test top-ups you start will appear here with their current status.")).toBeOnTheScreen();
 });

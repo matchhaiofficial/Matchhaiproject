@@ -720,7 +720,7 @@ export function useMatchroomDetailActions({
 
     const confirmed = await confirm({
       title: "Leave Matchroom",
-      message: "Are you sure you want to leave? If you have paid, there will be NO REFUND.",
+      message: "Leaving is allowed only before venue approval and the 24-hour lock. Held booking funds are released to your MatchHai Wallet. Captured payments are not automatically refunded.",
       cancelText: "Stay",
       confirmText: "Leave",
       confirmStyle: "destructive",

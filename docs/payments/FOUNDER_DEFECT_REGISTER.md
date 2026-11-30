@@ -1,5 +1,44 @@
 # Founder QA Defect Register — Cycle 01
 
+## Founder QA Cycle 03 initial investigation (2026-11-30)
+
+Baseline: branch `feature/payfast-gateway-migration`, HEAD `12e8a5d`. The working tree already contained uncommitted payment, auth, Expo/runtime, dependency and documentation changes (recorded in the Cycle 03 handover); these were preserved. Local Convex responded on port 3210. Metro/Auth listeners existed on 8081/3211, but remote Tailscale reachability and Expo Go session compatibility were not verified. No database reset, reseed, cloud deployment or provider action was performed.
+
+### QA-015 — Simulation history rows appear blank
+
+- **Status:** Implemented; focused automated verification pending; founder device acceptance pending.
+- **Finding:** `payments.listMyHistory` returned only payment intent quote fields. The client rendered each as a ghost button with an amount and `toLocaleDateString()`, with no status, safe reference or payment application state. The two screenshot outlines therefore correspond to history row controls whose content was insufficient to identify state. The history query is owner-scoped and paginated (10 items in the UI).
+- **Change:** The bounded query now returns quote amount, intent timestamp, current attempt status, synthetic verification/application state and the safe simulator order reference. The UI formats timestamps with the Asia/Karachi helper, shows an explicit empty state when the page is empty, and renders readable selectable rows. No wallet ledger or simulator behavior changed.
+- **Verification:** Focused NativePaymentPanel suite passed, 18/18 tests. `npm run typecheck` passed. Runtime/device verification pending.
+
+### QA-001 — Wallet text-render runtime exception
+
+- **Status:** Investigating; not reproduced; no root-cause fix claimed.
+- **Finding:** Current source inspection did not identify a numeric/string JSX child outside `<Text>` in Wallet or `NativePaymentPanel`. Screenshot stack evidence is insufficient to identify the originating child. QA-015's blank history rows are a distinct presentation defect and are not treated as proof of the redbox cause.
+- **Next evidence needed:** Reopen Wallet Overview, Transactions (empty and populated), filters and simulation history in Expo Go; capture the expanded component stack and immediately preceding action if the error recurs. Do not suppress LogBox or console errors.
+
+### QA-013 — Current leave and refund behavior audit
+
+- **Verified source behavior:** `convex/matchrooms.ts:isLeaveLocked` (around lines 1154–1159) blocks leaving for cancelled/expired rooms, once venue/zone confirmation exists, or once the computed 24-hour `lockAt` has elapsed. A full roster alone does not block leaving. `convex/matchrooms.ts:leave` (around lines 5191–5262) removes the leaver from players/UIDs, opens matching seats, recalculates live skill stats, synchronizes members, and for that user's linked intent releases funds only when `heldStatus === "held"`; it marks that intent released through `releaseBookingIntentHold(..., "left_before_lock")`. Captured intents are not refunded by this voluntary-leave path. Releasing the hold prevents the scheduled capture path from charging that intent.
+- **Verified UI correction:** The confirmation text now says leaving is limited by venue approval and the 24-hour lock, held booking funds return to the MatchHai Wallet, and captured payments are not automatically refunded. The prior blanket “NO REFUND” claim was inaccurate for a held seat.
+- **Policy boundary:** No wallet accounting, capture, refund, commission or cancellation entitlement was changed. Host cancellation/deletion, venue rejection/cancellation, expiry/no-show, completion, venue earnings and exception/dispute paths still require a complete trace before a definitive global policy statement. Existing tests cover leave lock conditions in `__tests__/unit/matchroomLifecycle.test.ts`; no direct mutation-level wallet/roster leave regression was found in the reviewed test set.
+
+| Scenario | Current source evidence | Proposed policy | Decision |
+|---|---|---|---|
+| Voluntary leave before venue approval and before 24-hour lock; held booking intent | Permitted; player/seat removed and held funds released to wallet | Full eligible release/refund | Aligned for held funds; captured-fund case needs review |
+| Voluntary leave after venue approval or at/after 24-hour lock | Rejected by leave lock | Restrict after lock | Aligned |
+| Full room before lock; player leaves | Fullness does not itself block leave; roster seat opens; held funds release | Full eligible release/refund before lock | Aligned for held funds |
+| Captured payment followed by voluntary leave | Leave path does not invoke captured-intent refund | Full eligible refund before lock (proposed) | Unverified reachability/entitlement; founder approval and lifecycle audit required |
+| Venue/platform rejection or cancellation | Several lifecycle paths release held intents; captured-refund paths exist separately | Full eligible release/refund | Trigger-by-trigger audit pending |
+| Expiry / no-show / completed match | Not consolidated or verified in this pass | Refund only for eligible expiry; no ordinary refund for no-show/completion | Policy decision pending; do not implement |
+| Host leaves/cancels; venue earnings/commission; disputes | Not fully traced | As listed in proposal | Founder decision and source audit pending |
+
+The proposal remains **not approved**. No policy change was inferred from this table.
+
+### Other Cycle 03 defects
+
+QA-003, QA-004, QA-007, QA-008 and QA-014 remain open/investigating pending source audit and verification. QA-011 received a partial UI correction: the two actions now have icons and concise “Other times / Same venue” and “Other venues / Same time” labels; evaluated date counts say “suggested times,” avoiding a false inventory total. The explorer is still inline and lacks the requested explicit confirmation/bottom-sheet treatment; this defect remains open. Screenshots supplied in Cycle 03 were reviewed as visual references; no new device screenshots were generated. See the Cycle 03 execution tracker entry for accurate verification state.
+
 Reviewed against the six founder screenshots and current source on 2026-11-29. The screenshots remain the evidence references (screenshots 1–6, in the order supplied). A code correction is not founder acceptance; each item below retains its device retest state. No provider, production, or cloud operation was used.
 
 ## Manual testing cycle 02 — QA-007 to QA-011 (2026-11-29)
