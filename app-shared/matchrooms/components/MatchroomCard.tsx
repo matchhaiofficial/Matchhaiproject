@@ -281,7 +281,7 @@ const MatchroomCard = memo(({ room, onJoinPress, onCancelJoinPress, isRequested,
                             {joining ? (
                                 <ActivityIndicator size="small" color="#fff" />
                             ) : (
-                                <Text style={styles.requestBtnText}>Request</Text>
+                                <Text style={styles.requestBtnText}>{(room as any).joinEligibility === "direct" ? "Join" : "Request"}</Text>
                             )}
                         </Pressable>
                     )}

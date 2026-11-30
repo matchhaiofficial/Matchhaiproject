@@ -99,6 +99,19 @@ describe("MatchroomCard", () => {
     expect(onJoinPress).toHaveBeenCalled();
   });
 
+  it("shows Join only when the server snapshot says direct eligibility", () => {
+    render(<MatchroomCard room={makeCardRoom({ joinEligibility: "direct" })} onJoinPress={jest.fn()} />);
+    expect(screen.getByText("Join")).toBeTruthy();
+    expect(screen.queryByText("Request")).toBeNull();
+  });
+
+  it("keeps Request as the safe action when eligibility requires approval or is unknown", () => {
+    const { rerender } = render(<MatchroomCard room={makeCardRoom({ joinEligibility: "approval_required" })} onJoinPress={jest.fn()} />);
+    expect(screen.getByText("Request")).toBeTruthy();
+    rerender(<MatchroomCard room={makeCardRoom()} onJoinPress={jest.fn()} />);
+    expect(screen.getByText("Request")).toBeTruthy();
+  });
+
   it("shows a Joined badge when isJoined is set", () => {
     render(<MatchroomCard room={makeCardRoom()} isJoined onJoinPress={jest.fn()} />);
     expect(screen.getByText("Joined")).toBeTruthy();

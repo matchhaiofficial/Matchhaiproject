@@ -35,6 +35,7 @@ export interface Slot {
 }
 
 export interface Matchroom {
+  joinEligibility?: "direct" | "approval_required";
   id?: string;
   _id?: string;
   friendJoinedCount?: number;

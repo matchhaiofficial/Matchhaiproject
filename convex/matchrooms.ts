@@ -13,7 +13,7 @@ import { syncMatchroomMembers } from "./matchroomMembers";
 import { deductWalletFunds } from "./wallet";
 import { readLegacyFundedPayment } from "./legacyPaymentFunding";
 import { computeAuthoritativeMatchroomPricing } from "./matchroomPricing";
-import { isAutoJoinEligible } from "./matchmakingEligibility";
+import { getSkillScoreForGame, isAutoJoinEligible, isGameEnabledForUser } from "./matchmakingEligibility";
 import {
   dispatchBroadcastZoneRequestsForMatchroom,
   finalizeBroadcastFailure,
@@ -1283,48 +1283,6 @@ function getGameLabel(game?: string | null) {
       return "Pickleball";
     default:
       return String(game || "game").trim() || "game";
-  }
-}
-
-function getSkillScoreForGame(user: any, game?: string | null) {
-  const gameKey = normalizeGameKey(game);
-  const scores = user?.skillScores || {};
-  if (!gameKey) return null;
-  if (gameKey === "tekken8") {
-    return scores.tekken8 || scores.tekken || null;
-  }
-  if (gameKey === "fc26") {
-    return scores.fc26 || scores.fc25 || null;
-  }
-  if (gameKey === "indoor_cricket") {
-    return scores.indoor_cricket || scores.cricket || null;
-  }
-  return scores[gameKey] || null;
-}
-
-function isGameEnabledForUser(user: any, game?: string | null) {
-  switch (normalizeGameKey(game)) {
-    case "cs2":
-      return user?.playsCs2 === true;
-    case "cs16":
-      return user?.playsCs16 === true;
-    case "valorant":
-      return user?.playsValorant === true;
-    case "fc25":
-    case "fc26":
-      return user?.playsFc === true;
-    case "tekken8":
-      return user?.playsTekken === true;
-    case "futsal":
-      return user?.playsFutsal === true;
-    case "indoor_cricket":
-      return user?.playsIndoorCricket === true;
-    case "padel":
-      return user?.playsPadel === true;
-    case "pickleball":
-      return user?.playsPickleball === true;
-    default:
-      return true;
   }
 }
 

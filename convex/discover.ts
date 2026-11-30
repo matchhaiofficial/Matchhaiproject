@@ -5,6 +5,7 @@ import { requireCurrentUser } from "./authz";
 import { MATCHROOM_LOCK_BEFORE_START_MS } from "./timing";
 import { isPhysicalGameDisabled } from "../constants/gameAvailability";
 import { getKarachiDayStartMillis, parseKarachiDateTimeMillis } from "./karachiDateTime";
+import { getSkillScoreForGame, isAutoJoinEligible, isGameEnabledForUser } from "./matchmakingEligibility";
 
 const ACTIVE_FRIEND_REQUEST_TYPES = new Set(["friend_request", "social.friend_request"]);
 const ACTIVE_TEAM_JOIN_REQUEST_TYPES = new Set(["team_join_request", "team.join_request"]);
@@ -539,7 +540,7 @@ export const listDiscoverMatchrooms = query({
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    await requireCurrentUser(ctx);
+    const actor = await requireCurrentUser(ctx);
     const limit = getSafeDiscoverLimit(args.limit, 150, 1000);
     if (isDisabledPhysicalGame(args.selectedGame)) {
       return [];
@@ -634,7 +635,23 @@ export const listDiscoverMatchrooms = query({
       .filter((room: any) => matchesRoomPriceRange(room, args.selectedPriceRange))
       .filter((room: any) => matchesTimeline(room, args.selectedTimeline))
       .slice(0, limit)
-      .map((room: any) => ({ ...room, id: room._id }));
+      .map((room: any) => {
+        const isWalkIn = String(room.bookingSource || "").toLowerCase() === "walkin";
+        const skill = getSkillScoreForGame(actor.user, room.game);
+        const average = Number(room.avgSkillScoreLive);
+        const hasKnownEligibility = isWalkIn || (
+          isGameEnabledForUser(actor.user, room.game)
+          && typeof skill?.rating === "number"
+          && Number.isFinite(average)
+          && Number(room.ratedPlayerCount || 0) > 0
+        );
+        const directJoin = isWalkIn || (hasKnownEligibility && isAutoJoinEligible({
+          requesterTier: skill?.tier,
+          requesterRating: Number(skill?.rating),
+          lobbyAverageRating: average,
+        }));
+        return { ...room, id: room._id, joinEligibility: directJoin ? "direct" as const : "approval_required" as const };
+      });
   },
 });
 

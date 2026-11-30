@@ -35,6 +35,14 @@ Baseline: branch `feature/payfast-gateway-migration`, HEAD `12e8a5d`. The workin
 
 The proposal remains **not approved**. No policy change was inferred from this table.
 
+### QA-003 — Discover action does not expose direct-join eligibility
+
+- **Status:** Implemented in Discover presentation; automated checks passed; founder/runtime verification pending.
+- **Root cause:** The join mutation already shared the approved `isAutoJoinEligible` rule and directly joins eligible non-walk-in players (paid rooms still use the existing booking intent/payment flow). `MatchroomCard` rendered the literal label “Request” for every available room, so its action copy did not reflect the server's join decision.
+- **Change:** Discover now attaches a batched per-room presentation hint using the authenticated viewer profile, cached live lobby average and the same shared eligibility policy function. It does no per-card database reads. Known direct eligibility displays “Join”; ineligible or unknown eligibility displays “Request.” Walk-in behavior remains direct. The server mutation still rechecks identity, KYC, room state, capacity, schedule, skill, payment and conflicts before acting. Shared skill-profile extraction is now used by the join mutation and Discover hint.
+- **Verification:** MatchroomCard and matchmaking eligibility suites passed, 16/16; TypeScript passed. Existing boundary coverage includes rating difference 10 inclusive, >10, tier adjacency, unknown tier and lobby-average tier boundary. The actual founder player/room record was not queried, so its current eligibility result and device behavior remain unverified.
+- **Retest:** On an eligible free room verify Join joins immediately; on an eligible paid room verify Join leads to the existing payment confirmation; on out-of-range/unknown skill verify Request; verify Requested, Joined, Full, Locked, and owner states continue to win as appropriate. Retest rating 10/10.01 and tier boundaries with approved fixtures.
+
 ### Other Cycle 03 defects
 
 QA-003, QA-004, QA-007, QA-008 and QA-014 remain open/investigating pending source audit and verification. QA-011 received a partial UI correction: the two actions now have icons and concise “Other times / Same venue” and “Other venues / Same time” labels; evaluated date counts say “suggested times,” avoiding a false inventory total. The explorer is still inline and lacks the requested explicit confirmation/bottom-sheet treatment; this defect remains open. Screenshots supplied in Cycle 03 were reviewed as visual references; no new device screenshots were generated. See the Cycle 03 execution tracker entry for accurate verification state.
