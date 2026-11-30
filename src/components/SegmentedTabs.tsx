@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { COLORS, FONTS, RADII, SHADOWS, SPACING, TEXT_SIZES } from '../theme';
 
@@ -30,12 +30,40 @@ export default function SegmentedTabs<T extends string>({
     fullWidth = true,
     scrollable = false,
 }: SegmentedTabsProps<T>) {
+    const scrollRef = useRef<ScrollView>(null);
+    const scrollOffset = useRef(0);
+    const layouts = useRef<Record<string, { x: number; width: number }>>({});
+    const [viewportWidth, setViewportWidth] = useState(0);
+    const [layoutVersion, setLayoutVersion] = useState(0);
+
+    useEffect(() => {
+        if (!scrollable || !viewportWidth) return;
+        const layout = layouts.current[value];
+        if (!layout) return;
+        const visibleLeft = scrollOffset.current + 4;
+        const visibleRight = scrollOffset.current + viewportWidth - 4;
+        if (layout.x < visibleLeft) {
+            const nextOffset = Math.max(0, layout.x - 4);
+            scrollOffset.current = nextOffset;
+            scrollRef.current?.scrollTo({ x: nextOffset, animated: true });
+        } else if (layout.x + layout.width > visibleRight) {
+            const nextOffset = Math.max(0, layout.x + layout.width - viewportWidth + 4);
+            scrollOffset.current = nextOffset;
+            scrollRef.current?.scrollTo({ x: nextOffset, animated: true });
+        }
+    }, [layoutVersion, scrollable, value, viewportWidth]);
+
     const tabs = items.map((item) => {
         const active = item.key === value;
         const disabled = Boolean(item.disabled);
         return (
             <Pressable
                 key={item.key}
+                onLayout={(event) => {
+                    const { x, width } = event.nativeEvent.layout;
+                    layouts.current[item.key] = { x, width };
+                    setLayoutVersion((current) => current + 1);
+                }}
                 onPress={() => !disabled && onChange(item.key)}
                 style={({ pressed }) => [
                     styles.item,
@@ -60,10 +88,24 @@ export default function SegmentedTabs<T extends string>({
         );
     });
 
+    if (!scrollable) {
+        return <View style={[styles.container, fullWidth && styles.fullWidth, style]}>{tabs}</View>;
+    }
+
     return (
-        <ScrollView horizontal={scrollable} showsHorizontalScrollIndicator={false} style={style} contentContainerStyle={[styles.container, compact && styles.containerCompact, !scrollable && fullWidth && styles.fullWidth, scrollable && styles.containerScrollable]}>
-            {tabs}
-        </ScrollView>
+        <View style={[styles.container, style]} onLayout={(event) => setViewportWidth(event.nativeEvent.layout.width)}>
+            <ScrollView
+                ref={scrollRef}
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                scrollEventThrottle={16}
+                onScroll={(event) => { scrollOffset.current = event.nativeEvent.contentOffset.x; }}
+                style={styles.scrollView}
+                contentContainerStyle={[styles.scrollContent, compact && styles.containerCompact]}
+            >
+                {tabs}
+            </ScrollView>
+        </View>
     );
 }
 
@@ -75,6 +117,16 @@ const styles = StyleSheet.create({
         padding: 3,
         borderWidth: 1,
         borderColor: COLORS.divider,
+    },
+    scrollView: {
+        flex: 1,
+        minWidth: 0,
+    },
+    scrollContent: {
+        flexDirection: 'row',
+        alignItems: 'stretch',
+        gap: SPACING.xs,
+        padding: 3,
     },
     containerCompact: {
         padding: 3,
@@ -96,9 +148,6 @@ const styles = StyleSheet.create({
         flex: 0,
         paddingHorizontal: 10,
         minWidth: 78,
-    },
-    containerScrollable: {
-        alignSelf: 'flex-start',
     },
     itemCompact: {
         minHeight: 36,
