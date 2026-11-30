@@ -29,28 +29,34 @@ export function formatVenueClock(value: string | number | Date | null | undefine
   }).format(date).replace(/\b(am|pm)\b/i, (period) => period.toUpperCase());
 }
 
+function formatVenueDateParts(
+  date: Date,
+  options: { weekday?: boolean; year?: boolean },
+  timeZone: string,
+) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    ...(options.weekday ? { weekday: "short" as const } : {}),
+    day: "numeric",
+    month: "short",
+    ...(options.year ? { year: "numeric" as const } : {}),
+    timeZone,
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value])) as Record<string, string>;
+  return `${options.weekday ? `${values.weekday}, ` : ""}${values.day} ${values.month}${options.year ? ` ${values.year}` : ""}`;
+}
+
 export function formatVenueDate(value: string | number | Date | null | undefined, options: { weekday?: boolean; year?: boolean } = {}) {
   if (value == null || value === "") return "";
   if (typeof value === "string") {
     const key = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (key) {
       const date = new Date(Date.UTC(Number(key[1]), Number(key[2]) - 1, Number(key[3]), 12));
-      const formatted = new Intl.DateTimeFormat("en-GB", {
-        ...(options.weekday ? { weekday: "short" as const } : {}),
-        day: "numeric", month: "short", ...(options.year ? { year: "numeric" as const } : {}),
-        timeZone: "UTC",
-      }).format(date);
-      return options.weekday ? formatted.replace(/^(\S+)\s+/, "$1, ") : formatted;
+      return formatVenueDateParts(date, options, "UTC");
     }
   }
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return String(value);
-  const formatted = new Intl.DateTimeFormat("en-GB", {
-    ...(options.weekday ? { weekday: "short" as const } : {}),
-    day: "numeric", month: "short", ...(options.year ? { year: "numeric" as const } : {}),
-    timeZone: VENUE_TIME_ZONE,
-  }).format(date);
-  return options.weekday ? formatted.replace(/^(\S+)\s+/, "$1, ") : formatted;
+  return formatVenueDateParts(date, options, VENUE_TIME_ZONE);
 }
 
 export function formatVenueDateTime(date: string, time: string, weekday = true) {

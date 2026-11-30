@@ -34,6 +34,7 @@ import { useStartDiditKyc } from "../../../src/hooks/useDiditKyc";
 import { useEffectiveKycStatus } from "../../../src/hooks/useEffectiveKycStatus";
 import { requestZoneWithdrawal } from "../../../src/services/convex/zoneWithdrawalService";
 import { COLORS, SPACING } from "../../../src/theme";
+import { formatVenueDate } from "../../../src/utils/matchroomTime";
 import { getBottomChromeClearance } from "../../../src/utils/bottomChrome";
 import { getZoneLifecycleLabel } from "../../../src/utils/zoneLifecycle";
 import { getZoneStatusTone } from "../../../src/utils/statusLabels";
@@ -444,7 +445,7 @@ export default function ZoneProfile() {
                         </Text>
                     ) : user?.kycVerifiedAt ? (
                         <Text style={styles.profileMetaText}>
-                            Verified {new Date(user.kycVerifiedAt).toLocaleDateString()}
+                            Verified {formatVenueDate(user.kycVerifiedAt, { year: true })}
                         </Text>
                     ) : null}
                 </AppCard>

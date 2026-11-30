@@ -10,6 +10,7 @@ import {
 } from "../../../../constants/branchOperatingHours";
 import { COLORS, FONTS, RADII, SPACING } from "../../../../src/theme";
 import { AppButton } from "../../../../src/components/AppPrimitives";
+import { formatVenueClock } from "../../../../src/utils/matchroomTime";
 import {
   AppModalBody,
   AppPickerSheet,
@@ -56,11 +57,7 @@ const dateForClock = (clock: string) => {
 const formatClock = (date: Date) =>
   `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 
-const displayClock = (clock: string) => dateForClock(clock).toLocaleTimeString([], {
-  hour: "numeric",
-  minute: "2-digit",
-  hour12: true,
-});
+const displayClock = (clock: string) => formatVenueClock(clock);
 
 function getNextKarachiDate(existingDates: Set<string>) {
   const formatter = new Intl.DateTimeFormat("en-CA", {

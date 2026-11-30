@@ -22,6 +22,8 @@ describe("venue-local schedule presentation", () => {
   it("formats explicit dates and timestamps in the venue timezone", () => {
     expect(formatVenueDate("2026-12-02", { year: true })).toBe("2 Dec 2026");
     expect(formatVenueDateTime("2026-12-02", "16:00")).toBe("Wed, 2 Dec · 4:00 PM");
+    expect(formatVenueDate("2026-12-06", { weekday: true })).toBe("Sun, 6 Dec");
+    expect(formatVenueDate("2026-12-06", { weekday: true })).not.toMatch(/,,/);
     expect(formatVenueTimestamp(Date.parse("2026-11-29T19:00:00Z"))).toContain("30 Nov 2026 · 12:00 AM");
     expect(formatVenueDeadline(Date.parse("2026-11-28T21:15:00Z"))).toBe("29 Nov 2026 · 2:15 AM");
   });

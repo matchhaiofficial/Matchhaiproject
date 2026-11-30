@@ -41,6 +41,7 @@ import {
 } from "../../../src/services/pricingRuleService";
 import { subscribeZoneBranches, type ZoneBranch } from "../../../src/services/convex/zoneAdminResourceService";
 import { COLORS, SPACING } from "../../../src/theme";
+import { formatVenueClock } from "../../../src/utils/matchroomTime";
 import { getZoneMigrationLabel, isZoneMigrationReady } from "../../../src/utils/zoneLifecycle";
 import styles from "../../../app-shared/zone/modules/pricing.styles";
 
@@ -143,7 +144,7 @@ const matchesRuleDateFilter = (
 };
 
 const toTimeDisplay = (date: Date) =>
-    date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: true });
+    formatVenueClock(date);
 
 const parseTimeToDraft = (timeStr: string | undefined) => {
     if (!timeStr) return { hour: 12, minute: 0, period: "AM" as const };

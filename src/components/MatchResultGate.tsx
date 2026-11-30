@@ -10,7 +10,7 @@ import { COLORS, FONTS, RADII, SPACING, TEXT_SIZES } from "../theme";
 import { isSuperAdminProfile, isZoneAccount } from "../utils/accountRouting";
 import { isAuthenticatedProfileReady } from "../utils/authReadiness";
 import { getCanonicalGameLabel } from "../utils/gameLabels";
-import { parseScheduledDateTime } from "../utils/matchroomTime";
+import { formatVenueClock, formatVenueDate, formatVenueTimestamp, parseScheduledDateTime } from "../utils/matchroomTime";
 import { getUserFacingErrorMessage } from "../utils/userFacingErrors";
 import { AppButton } from "./AppPrimitives";
 import { AppBottomSheet, AppModalBody, AppModalFooter, AppModalHeader } from "./AppModalPrimitives";
@@ -36,20 +36,13 @@ function getScheduledDate(room: any) {
 }
 
 function formatResultSchedule(room: any) {
+  if (room?.scheduledDate && room?.scheduledTime) {
+    return `${formatVenueDate(room.scheduledDate, { weekday: true, year: true })} · ${formatVenueClock(room.scheduledTime)}`;
+  }
   const scheduledDate = getScheduledDate(room);
   if (!scheduledDate) return "Date TBD";
 
-  const dateLabel = scheduledDate.toLocaleDateString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
-  const timeLabel = scheduledDate.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  });
-  return `${dateLabel} • ${timeLabel}`;
+  return formatVenueTimestamp(scheduledDate, true);
 }
 
 export default function MatchResultGate() {

@@ -13,12 +13,13 @@ import type { Zone } from "../../src/services/convex/zoneService";
 import { COLORS, FONTS, SPACING } from "../../src/theme";
 import { getZoneStatusTone } from "../../src/utils/statusLabels";
 import { getZoneLifecycleLabel, getZoneMigrationLabel } from "../../src/utils/zoneLifecycle";
+import { formatVenueDate } from "../../src/utils/matchroomTime";
 
 type ZoneReviewStatus = "pending-review" | "approved_pending_migration" | "active";
 
 function formatDate(value?: number) {
   if (!value) return "N/A";
-  return new Date(value).toLocaleDateString();
+  return formatVenueDate(value, { year: true });
 }
 
 function statusTitle(status: ZoneReviewStatus) {

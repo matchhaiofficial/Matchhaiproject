@@ -12,6 +12,7 @@ import {
 } from "react-native";
 
 import { api } from "../../convex/_generated/api";
+import { formatVenueDate } from "../../src/utils/matchroomTime";
 import AppHeader from "../../src/components/AppHeader";
 import { AppIcon } from "../../src/components/AppIcon";
 import {
@@ -38,12 +39,7 @@ import { getZoneBranchOption, ZoneBranchOption } from "../../src/utils/zoneBranc
 const fmt = (value: number) =>
     `Rs ${value.toLocaleString("en-PK", { maximumFractionDigits: 2 })}`;
 
-const formatDate = (ts: number) =>
-    new Date(ts).toLocaleDateString("en-PK", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-    });
+const formatDate = (ts: number) => formatVenueDate(ts, { year: true });
 
 const getTxLabel = (item: any): string => {
     if (item.type === "deposit" && item.source === "matchroom_completion_payout")

@@ -40,6 +40,7 @@ import { getUserTeams, Team } from "../../../src/services/convex/teamService";
 import { buildLegacyTeamsHref } from "../../../src/navigation/routes";
 import { getTeamMainDisplayRoster } from "../../../src/utils/teamRosterDisplay";
 import { COLORS, SPACING } from "../../../src/theme";
+import { formatVenueDate } from "../../../src/utils/matchroomTime";
 import { getBottomChromeClearance } from "../../../src/utils/bottomChrome";
 import { isPhysicalGameDisabled } from "../../../constants/gameAvailability";
 import { formatValorantRoleAgent } from "../../../constants/profileOptions";
@@ -441,10 +442,10 @@ export default function Profile() {
     const formatSyncDate = (updatedAt: any) => {
         if (!updatedAt) return 'Just now';
         if (typeof updatedAt === 'number') {
-            return new Date(updatedAt).toLocaleDateString();
+            return formatVenueDate(updatedAt, { year: true });
         }
         if (updatedAt?.toDate) {
-            return updatedAt.toDate().toLocaleDateString();
+            return formatVenueDate(updatedAt.toDate(), { year: true });
         }
         return 'Just now';
     };

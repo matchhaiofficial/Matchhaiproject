@@ -38,10 +38,11 @@ import type { Zone } from "../../../src/services/convex/zoneService";
 import { COLORS, FONTS, RADII, SPACING } from "../../../src/theme";
 import { getZoneStatusTone } from "../../../src/utils/statusLabels";
 import { getZoneLifecycleLabel, getZoneMigrationLabel } from "../../../src/utils/zoneLifecycle";
+import { formatVenueDate } from "../../../src/utils/matchroomTime";
 
 function formatDate(value?: number) {
   if (!value) return "N/A";
-  return new Date(value).toLocaleDateString();
+  return formatVenueDate(value, { year: true });
 }
 
 function inventorySummary(zone: Zone) {

@@ -22,6 +22,7 @@ import {
     type ZoneBranchResource,
 } from "../../../src/services/convex/zoneAdminResourceService";
 import { COLORS } from "../../../src/theme";
+import { formatVenueClock, formatVenueDate } from "../../../src/utils/matchroomTime";
 import styles from "../../../app-shared/zone/modules/insights.styles";
 
 type Segment = "overview" | "resources" | "demand" | "finance";
@@ -78,7 +79,7 @@ const getDayKey = (item: ZoneMatchroomListItem) => {
 };
 
 const toDayLabel = (dayKey: string) =>
-    new Date(`${dayKey}T00:00:00`).toLocaleDateString(undefined, { weekday: "short" });
+    formatVenueDate(dayKey, { weekday: true });
 
 const toStartMs = (item: ZoneMatchroomListItem) => {
     if (item.scheduledDate && item.scheduledTime) {
@@ -458,7 +459,7 @@ export default function ZoneInsightsModule() {
             if (!map.has(key)) {
                 map.set(key, {
                     key,
-                    label: d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }),
+                    label: formatVenueDate(key, { weekday: true }),
                     revenue: 0,
                     bookings: 0,
                     hours: 0,
@@ -581,7 +582,7 @@ export default function ZoneInsightsModule() {
             <View style={styles.liveBanner}>
                 <AppIcon name="sensors" size="sm" color={COLORS.successBright} />
                 <Text style={styles.liveBannerText}>
-                    Live updated {new Date(lastUpdatedAt).toLocaleTimeString()}
+                    Live updated {formatVenueClock(lastUpdatedAt)}
                 </Text>
             </View>
 

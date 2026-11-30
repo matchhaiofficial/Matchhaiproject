@@ -28,6 +28,7 @@ import { COLORS } from "../../src/theme";
 import Logger from "../../src/utils/logger";
 import { getRoomDisplayStatus } from "../../src/utils/matchroomLifecycle";
 import { formatEnumLabel } from "../../src/utils/statusLabels";
+import { formatVenueDate } from "../../src/utils/matchroomTime";
 import styles from "../../app-shared/matchrooms/my.styles";
 
 type Tab = 'hosted' | 'joined';
@@ -77,13 +78,13 @@ function getStartLabel(item: Matchroom) {
     const value = item.startTime || item.scheduledStartAt;
     if (typeof value === "number") {
         const parsed = new Date(value);
-        return Number.isNaN(parsed.getTime()) ? "Date not set" : parsed.toLocaleDateString();
+        return Number.isNaN(parsed.getTime()) ? "Date not set" : formatVenueDate(parsed, { weekday: true, year: true });
     }
     if (typeof value?.seconds === "number") {
         const parsed = new Date(value.seconds * 1000);
-        return Number.isNaN(parsed.getTime()) ? "Date not set" : parsed.toLocaleDateString();
+        return Number.isNaN(parsed.getTime()) ? "Date not set" : formatVenueDate(parsed, { weekday: true, year: true });
     }
-    if (item.scheduledDate) return item.scheduledDate;
+    if (item.scheduledDate) return formatVenueDate(item.scheduledDate, { weekday: true, year: true });
     return "Date not set";
 }
 
