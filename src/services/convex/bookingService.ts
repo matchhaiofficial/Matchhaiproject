@@ -28,6 +28,7 @@ export interface BookingIntent {
   pricing?: {
     perPlayerCost: number;
     totalCost: number;
+    currency?: string;
   };
   captainApproval?: {
     approved: boolean;
@@ -47,6 +48,8 @@ export interface BookingIntent {
     | "rejected"
     | "cancelled";
   paymentStatus: "unpaid" | "paid";
+  heldStatus?: "held" | "captured" | "released" | "refunded" | string;
+  heldAmount?: number;
   activePaymentTransactionId?: string;
   activePaymentOrderRefNum?: string;
   activePaymentExpiresAt?: number;

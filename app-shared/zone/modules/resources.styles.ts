@@ -189,6 +189,9 @@ export default StyleSheet.create({
         justifyContent: "center",
     },
     content: {
+        flexGrow: 1,
+        justifyContent: "flex-start",
+        alignItems: "stretch",
         paddingBottom: SPACING.xxl + 28,
     },
     summaryGrid: {

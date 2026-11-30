@@ -12,7 +12,7 @@ import {
 } from "react-native";
 
 import { api } from "../../convex/_generated/api";
-import { formatVenueDate } from "../../src/utils/matchroomTime";
+import { formatVenueDate, formatVenueTimestamp } from "../../src/utils/matchroomTime";
 import AppHeader from "../../src/components/AppHeader";
 import { AppIcon } from "../../src/components/AppIcon";
 import {
@@ -398,12 +398,7 @@ export default function ZoneWalletScreen() {
                                 {summary.pendingEarningCount} matchroom payout
                                 {summary.pendingEarningCount > 1 ? "s" : ""} pending clearing
                                 {summary.nextPayoutEligibleAt
-                                    ? ` until ${new Date(summary.nextPayoutEligibleAt).toLocaleString("en-PK", {
-                                        month: "short",
-                                        day: "numeric",
-                                        hour: "numeric",
-                                        minute: "2-digit",
-                                    })}`
+                                    ? ` until ${formatVenueTimestamp(summary.nextPayoutEligibleAt)}`
                                     : ""}
                                 . Available balance updates automatically after clearing.
                             </Text>
@@ -557,6 +552,9 @@ const styles = StyleSheet.create({
 
     // transactions list — no horizontal padding (Screen provides it)
     txContent: {
+        flexGrow: 1,
+        justifyContent: "flex-start",
+        alignItems: "stretch",
         paddingTop: SPACING.sm,
         gap: SPACING.sm,
     },

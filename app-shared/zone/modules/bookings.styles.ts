@@ -31,6 +31,9 @@ export default StyleSheet.create({
         flex: 1,
     },
     content: {
+        flexGrow: 1,
+        justifyContent: "flex-start",
+        alignItems: "stretch",
         paddingBottom: SPACING.xxl + 24,
     },
     searchRow: {

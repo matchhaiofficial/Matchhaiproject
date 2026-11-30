@@ -17,6 +17,9 @@ export default StyleSheet.create({
     marginBottom: SPACING.md,
   },
   content: {
+    flexGrow: 1,
+    justifyContent: "flex-start",
+    alignItems: "stretch",
     paddingBottom: SPACING.xxl,
     gap: SPACING.md,
   },

@@ -4,6 +4,7 @@
 import { convex } from "../../lib/convex";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
+import { formatVenueClock } from "../../utils/matchroomTime";
 import Logger from "../../utils/logger";
 import { recordRateMetric } from "../../utils/perfInstrumentation";
 import {
@@ -256,7 +257,7 @@ const toTimeString = (value: any) => {
     if (!value) return undefined;
     if (typeof value === "string") return value.trim();
     if (typeof value === "number") {
-        return new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        return formatVenueClock(value);
     }
     return undefined;
 };

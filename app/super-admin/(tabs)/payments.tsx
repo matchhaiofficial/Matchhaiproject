@@ -22,6 +22,7 @@ import {
   getAdminPaymentsPage,
 } from "../../../src/services/convex/superAdminService";
 import { COLORS, SPACING } from "../../../src/theme";
+import { formatVenueTimestamp } from "../../../src/utils/matchroomTime";
 
 const ALL = "All";
 
@@ -106,7 +107,7 @@ function reconciliationMatches(recon: AdminPaymentReconciliation | null | undefi
 
 function formatDateTime(value?: number | null) {
   if (!value) return "N/A";
-  return new Date(value).toLocaleString();
+  return formatVenueTimestamp(value);
 }
 
 function statusTone(status?: string | null) {

@@ -17,6 +17,7 @@ import { useRouteLogger } from "../../src/hooks/useRouteLogger";
 import { AppReport, getMyReportsPage, ReportStatus } from "../../src/services/convex/reportService";
 import { COLORS } from "../../src/theme";
 import { getReportStatusLabel } from "../../src/utils/statusLabels";
+import { formatVenueTimestamp } from "../../src/utils/matchroomTime";
 import styles from "../../app-shared/(player)/reports.styles";
 
 type ReportTab = "pending" | "reviewed" | "resolved";
@@ -28,7 +29,7 @@ const formatType = (value: string) =>
 
 function formatDate(value?: number) {
   if (!value) return "Now";
-  return new Date(value).toLocaleString();
+  return formatVenueTimestamp(value);
 }
 
 const getReportTone = (status: string) => {

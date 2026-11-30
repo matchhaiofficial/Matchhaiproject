@@ -20,13 +20,14 @@ import { useToast } from "../../../src/hooks/useToast";
 import { getReportsPage, SuperAdminReport } from "../../../src/services/convex/superAdminService";
 import { COLORS, FONTS, SPACING } from "../../../src/theme";
 import { getReportStatusLabel, getReportStatusTone } from "../../../src/utils/statusLabels";
+import { formatVenueTimestamp } from "../../../src/utils/matchroomTime";
 
 type ReportTab = "pending" | "reviewed" | "resolved";
 type ReportTypeFilter = "Any" | "player" | "zone" | "matchroom" | "chat" | "support";
 
 function formatDate(value?: number) {
   if (!value) return "N/A";
-  return new Date(value).toLocaleString();
+  return formatVenueTimestamp(value);
 }
 
 function formatType(value?: string | null) {

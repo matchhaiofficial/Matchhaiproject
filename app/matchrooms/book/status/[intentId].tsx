@@ -22,6 +22,10 @@ import { useAuth } from "../../../../src/context/AuthContext";
 import { useToast } from "../../../../src/hooks/useToast";
 import { cancelBookingIntent } from "../../../../src/services/convex/bookingService";
 import { COLORS } from "../../../../src/theme";
+import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
+import { formatVenueDateTime } from "../../../../src/utils/matchroomTime";
+import { buildBookingReceiptHtml } from "../../../../src/utils/bookingReceipt";
 import Logger from "../../../../src/utils/logger";
 import { PAYMENT_VERIFICATION_SAFE_MESSAGE, PAYMENT_SUPPORT_WITH_ORDER_HINT } from "../../../../src/utils/paymentUiCopy";
 import { buildLegacyMatchroomsHref } from "../../../../src/navigation/routes";
@@ -41,6 +45,7 @@ export default function BookingStatusScreen() {
     const [timeLeft, setTimeLeft] = useState<number>(0);
     const [cancelling, setCancelling] = useState(false);
     const [refreshingPayment, setRefreshingPayment] = useState(false);
+    const [downloadingReceipt, setDownloadingReceipt] = useState(false);
 
     const hasPaymentRouteContext = Boolean(
         orderRefNum || gateway === "easypaisa" || paymentStatusParam === "pending"
@@ -375,6 +380,55 @@ export default function BookingStatusScreen() {
     );
     const showPayAction = isApproved && !isGatewayPending && !isPaidAwaitingBooking;
     const showDashboardAction = !showRefreshPaymentAction && !showPayAction && !isCompleted;
+    const financialState = intent.heldStatus === "held"
+        ? "Reserved in MatchHai Wallet"
+        : intent.heldStatus === "captured"
+            ? "Captured"
+            : intent.heldStatus === "released"
+                ? "Released to MatchHai Wallet"
+                : intent.heldStatus === "refunded"
+                    ? "Refunded to MatchHai Wallet"
+                    : intent.paymentStatus === "paid"
+                        ? "Payment confirmed; booking status shown above"
+                        : "Not paid";
+    const handleDownloadReceipt = async () => {
+        if (!intent || !user?._id || String(intent.createdByUid) !== String(user._id) || downloadingReceipt) return;
+        setDownloadingReceipt(true);
+        try {
+            const game = String(roomData?.game || intent.game || "Matchroom");
+            const title = String(roomData?.title || game);
+            const venue = String(roomData?.zoneName || roomData?.venueName || "Venue not provided");
+            const branch = String(roomData?.branchName || roomData?.walkIn?.branchName || "");
+            const dateTime = roomData?.scheduledDate && roomData?.scheduledTime
+                ? formatVenueDateTime(String(roomData.scheduledDate), String(roomData.scheduledTime), true)
+                : "Schedule not provided";
+            const amount = `${String(intent.pricing?.currency || roomData?.paymentCurrency || "PKR")} ${Number(intent.heldAmount || intent.pricing?.totalCost || 0).toLocaleString("en-PK")}`;
+            const html = buildBookingReceiptHtml({
+                reference: String(intent.id || intent._id || intentId),
+                createdDate: intent.createdAt ? formatVenueDateTime(new Date(intent.createdAt).toISOString().slice(0, 10), "", false) : "",
+                title,
+                gameAndFormat: [game, roomData?.format].filter(Boolean).join(" · ") || "Not provided",
+                venueAndBranch: [venue, branch].filter(Boolean).join(" · "),
+                scheduled: dateTime,
+                duration: roomData?.durationMinutes ? `${Math.round(Number(roomData.durationMinutes) / 60 * 100) / 100} hr` : "Not provided",
+                seats: intent.selectedSlots.length,
+                amount,
+                financialState,
+                paymentReference: activeOrderRefNum,
+            });
+            const file = await Print.printToFileAsync({ html, base64: false });
+            if (!(await Sharing.isAvailableAsync())) {
+                showToast({ type: "error", title: "Receipt ready", message: "File sharing is unavailable on this device." });
+                return;
+            }
+            await Sharing.shareAsync(file.uri, { mimeType: "application/pdf", UTI: "com.adobe.pdf", dialogTitle: "Save or share booking receipt" });
+        } catch (error) {
+            Logger.error("BookingStatus", "Receipt generation failed", error);
+            showToast({ type: "error", title: "Receipt unavailable", message: "Could not create the booking receipt. Please try again." });
+        } finally {
+            setDownloadingReceipt(false);
+        }
+    };
     return (
         <Screen
             style={styles.container}
@@ -506,8 +560,14 @@ export default function BookingStatusScreen() {
                     </View>
                 </DetailSectionCard>
 
-                <DetailSectionCard title="Summary" style={styles.sectionCardSpacing}>
+                <DetailSectionCard title="Booking receipt" style={styles.sectionCardSpacing}>
                     <DetailKeyValueRow label="Seats Reserved" value={intent.selectedSlots.length} />
+                    {roomData?.game || intent.game ? <DetailKeyValueRow label="Game" value={String(roomData?.game || intent.game)} /> : null}
+                    {roomData?.format ? <DetailKeyValueRow label="Format" value={String(roomData.format)} /> : null}
+                    {roomData?.zoneName || roomData?.venueName ? <DetailKeyValueRow label="Venue" value={String(roomData.zoneName || roomData.venueName)} /> : null}
+                    {roomData?.branchName || roomData?.walkIn?.branchName ? <DetailKeyValueRow label="Branch" value={String(roomData.branchName || roomData.walkIn.branchName)} /> : null}
+                    {roomData?.scheduledDate && roomData?.scheduledTime ? <DetailKeyValueRow label="Scheduled" value={formatVenueDateTime(String(roomData.scheduledDate), String(roomData.scheduledTime), true)} /> : null}
+                    {roomData?.durationMinutes ? <DetailKeyValueRow label="Duration" value={`${Math.round(Number(roomData.durationMinutes) / 60 * 100) / 100} hr`} /> : null}
                     <DetailKeyValueRow
                         label="Total Amount"
                         value={`${(intent.pricing as any)?.currency || "PKR"} ${intent.pricing?.totalCost ?? 0}`}
@@ -515,6 +575,9 @@ export default function BookingStatusScreen() {
                         last
                         valueStyle={styles.totalAmount}
                     />
+                    <DetailKeyValueRow label="Payment method" value={activeOrderRefNum ? "Easypaisa" : "MatchHai Wallet"} />
+                    <DetailKeyValueRow label="Funds" value={financialState} last />
+                    {settlementSummary ? <DetailKeyValueRow label="Venue payout" value={settlementSummary.venuePayoutStatus === "paid" ? "Paid" : "After match completion"} last /> : null}
 
                     {isApproved && !isGatewayPending && !isGatewayFailed && !isPaidAwaitingBooking ? (
                         <Text style={styles.expiredHint}>
@@ -568,33 +631,10 @@ export default function BookingStatusScreen() {
                         </Text>
                     ) : null}
                 </DetailSectionCard>
-                {settlementSummary ? (
-                    <DetailSectionCard title="Payment" style={styles.sectionCardSpacing}>
-                        <DetailKeyValueRow
-                            label="Funds"
-                            value={settlementSummary.merchantSettlementStatus === "captured" ? "Captured" : "Reserved"}
-                        />
-                        <DetailKeyValueRow
-                            label="Refunds"
-                            value="Approved refunds return to your MatchHai Wallet"
-                            style={styles.settlementRow}
-                            labelStyle={styles.settlementLabel}
-                            valueStyle={styles.settlementValue}
-                        />
-                        <DetailKeyValueRow
-                            label="Venue"
-                            value={
-                                settlementSummary.venuePayoutStatus === "paid"
-                                    ? "Payout completed"
-                                    : "Payout after match completion"
-                            }
-                            last
-                            style={styles.settlementRow}
-                            labelStyle={styles.settlementLabel}
-                            valueStyle={styles.settlementValue}
-                        />
-                    </DetailSectionCard>
-                ) : null}
+                {isCompleted ? <Text style={styles.expiredHint}>Approved refunds return to your MatchHai Wallet. Venue payout follows match completion.</Text> : null}
+                <AppButton variant="secondary" onPress={() => void handleDownloadReceipt()} loading={downloadingReceipt} disabled={downloadingReceipt || !user?._id}>
+                    <Text style={styles.secondaryBtnText}>{downloadingReceipt ? "Preparing Receipt…" : "Download Receipt (PDF)"}</Text>
+                </AppButton>
             </ScrollView>
             </View>
             <BottomActionBar contentStyle={styles.bottomActionContent}>

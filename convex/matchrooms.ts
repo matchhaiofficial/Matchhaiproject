@@ -2376,6 +2376,12 @@ async function maybeNotifyZoneAdminMatchroomFull(ctx: any, matchroomId: Id<"matc
     data: {
       matchroomId: String(matchroomId),
       matchroomTitle: room.title || null,
+      game: room.game || null,
+      format: room.format || null,
+      zoneName: zone.venueBrandName || zone.name || null,
+      branchName: room.branchName || room.walkIn?.branchName || null,
+      scheduledDate: room.scheduledDate || null,
+      scheduledTime: room.scheduledTime || null,
       zoneId: String(room.zoneId),
       route,
       href: route,

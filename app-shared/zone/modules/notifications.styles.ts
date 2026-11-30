@@ -10,6 +10,9 @@ export default StyleSheet.create({
         marginTop: SPACING.md,
     },
     content: {
+        flexGrow: 1,
+        justifyContent: "flex-start",
+        alignItems: "stretch",
         paddingTop: SPACING.lg,
         paddingBottom: SPACING.xxl + 24,
     },

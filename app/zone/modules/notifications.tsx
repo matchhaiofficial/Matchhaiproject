@@ -118,11 +118,15 @@ const NotificationRow = memo(function NotificationRow({
         status !== "accepted" &&
         status !== "rejected";
     const isBookingRequest = item.type === "booking.request_submitted" || item.type === "admin_booking_request";
+    const isFullMatchroom = item.type === "zone.matchroom_full";
     const requestDate = typeof meta.preferredDate === "number"
         ? formatVenueDate(meta.preferredDate, { year: true })
         : typeof meta.preferredDate === "string" ? meta.preferredDate : "";
     const requestTime = formatVenueClock(String(meta.preferredTime || "").trim());
     const displayTitle = isBookingRequest ? "New Booking Request" : title;
+    const scheduleLabel = typeof meta.scheduledDate === "string" && meta.scheduledDate
+        ? `${formatVenueDate(meta.scheduledDate, { year: true })}${requestTime ? ` · ${requestTime}` : ""}`
+        : requestDate && requestTime ? `${requestDate} · ${requestTime}` : requestDate || requestTime;
 
     return (
         <Pressable style={styles.notificationCard} onPress={() => onOpen(item)}>
@@ -146,14 +150,16 @@ const NotificationRow = memo(function NotificationRow({
                 <Text style={styles.messageText}>
                     {isBookingRequest
                         ? [meta.title, [meta.gameKey, meta.format].filter(Boolean).join(" ")].filter(Boolean).join(" · ")
+                        : isFullMatchroom
+                        ? [meta.matchroomTitle, [meta.game, meta.format].filter(Boolean).join(" ")].filter(Boolean).join(" · ") || message || "Matchroom ready for venue review."
                         : isMatchRequest
-                        ? `${matchroomLabel || "Matchroom"} • ${meta.game || "--"}`
+                        ? [matchroomLabel || "Matchroom", meta.game].filter(Boolean).join(" · ")
                         : message || "New admin notification."}
                 </Text>
-                {isBookingRequest && (meta.zoneName || meta.branchName) ? <Text style={styles.metaText}>Venue: {[meta.zoneName, meta.branchName].filter(Boolean).join(" · ")}</Text> : null}
-                {isBookingRequest && (requestDate || requestTime) ? <Text style={styles.metaText}>Requested: {[requestDate, requestTime].filter(Boolean).join(" · ")}</Text> : null}
+                {(isBookingRequest || isFullMatchroom) && (meta.zoneName || meta.branchName) ? <Text style={styles.metaText}>Venue: {[meta.zoneName, meta.branchName].filter(Boolean).join(" · ")}</Text> : null}
+                {(isBookingRequest || isFullMatchroom) && scheduleLabel ? <Text style={styles.metaText}>{isBookingRequest ? "Requested" : "Scheduled"}: {scheduleLabel}</Text> : null}
                 {playerLabel ? <Text style={styles.metaText}>Player: {playerLabel}</Text> : null}
-                {matchroomId ? <Text style={styles.metaText}>Matchroom: {matchroomLabel}</Text> : null}
+                {matchroomId && !isFullMatchroom ? <Text style={styles.metaText}>Matchroom: {matchroomLabel}</Text> : null}
                 {resourceLabel ? <Text style={styles.metaText}>Resource: {resourceLabel}</Text> : null}
             </View>
 
@@ -195,7 +201,7 @@ const NotificationRow = memo(function NotificationRow({
                                 onOpen(item);
                             }}
                         >
-                            {isBookingRequest ? "Review Request" : "Open Context"}
+                            {isBookingRequest ? "Review Request" : isFullMatchroom ? "Review Matchroom" : "Open Context"}
                         </AppButton>
                         {status === "pending" ? (
                             <AppButton

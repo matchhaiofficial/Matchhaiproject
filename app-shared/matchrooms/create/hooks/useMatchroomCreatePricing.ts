@@ -672,6 +672,7 @@ export function useMatchroomCreatePricing<T extends FormDataShape>({
   };
 
   return {
+    authoritativeDurationMinutes,
     zonePricingRules,
     zoneRate,
     zoneRateOptions: displayedZoneRateOptions,
