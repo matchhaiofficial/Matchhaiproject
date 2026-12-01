@@ -29,6 +29,7 @@ export default function TeamChallengeChatScreen() {
     const router = useRouter();
     const { user } = useAuth();
     const { showToast } = useToast();
+    const blockUser = useMutation(api.social.blockUser);
     const chatId = Array.isArray(params.id) ? params.id[0] : params.id;
 
     const [draft, setDraft] = useState("");
@@ -489,6 +490,27 @@ export default function TeamChallengeChatScreen() {
                             setReportReason("");
                             setReportDescription("");
                         },
+                    }
+                    : undefined,
+                !isMine
+                    ? {
+                        text: "Block sender",
+                        style: "destructive",
+                        onPress: () => Alert.alert(
+                            "Block this player?",
+                            "You will no longer discover each other's hosted matchrooms, and neither of you can newly join a matchroom containing the other. Existing bookings and financial obligations are not automatically cancelled. You can unblock this player from Profile Settings.",
+                            [
+                                { text: "Cancel", style: "cancel" },
+                                { text: "Block player", style: "destructive", onPress: async () => {
+                                    try {
+                                        await blockUser({ blockedUserId: message.senderUid as Id<"users"> });
+                                        showToast({ type: "success", title: "Player blocked", message: "You can manage blocked players from Profile Settings." });
+                                    } catch {
+                                        showToast({ type: "error", title: "Could not block player", message: "Please try again." });
+                                    }
+                                } },
+                            ],
+                        ),
                     }
                     : undefined,
                 { text: "Cancel", style: "cancel" },

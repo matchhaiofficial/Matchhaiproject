@@ -1158,12 +1158,18 @@ export async function requestJoinMatchroom(
       message: (result as any)?.message,
     };
   } catch (error: any) {
-    console.error("[matchService] requestJoinMatchroom error:", error);
+    const blockCode = error?.data?.code === "BLOCKED_MATCHROOM_PARTICIPANT"
+      ? "BLOCKED_MATCHROOM_PARTICIPANT"
+      : undefined;
+    const blockMessage = blockCode
+      ? "You cannot join this matchroom because of a blocked user in this matchroom."
+      : null;
+    if (!blockCode) console.error("[matchService] requestJoinMatchroom error:", error);
     captureAnalyticsEvent("matchroom_join_request_failed", {
       game: normalizeGameKey(room.game) || "unknown",
-      failure_category: classifyAnalyticsFailure(error),
+      failure_category: blockCode ? "privacy_restriction" : classifyAnalyticsFailure(error),
     });
-    return { ok: false, message: normalizeMatchroomRequestError(error) };
+    return { ok: false, code: blockCode, message: blockMessage || normalizeMatchroomRequestError(error) };
   }
 }
 

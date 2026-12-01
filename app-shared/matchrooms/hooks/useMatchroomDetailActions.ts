@@ -84,6 +84,7 @@ type DetailActionDeps = {
   ) => boolean;
   currentIdentityValues: Array<string | null | undefined>;
   onReportPlayer?: (playerUid: string, playerName: string) => void;
+  onBlockPlayer?: (playerUid: string, playerName: string) => void;
 };
 
 export function useMatchroomDetailActions({
@@ -132,6 +133,7 @@ export function useMatchroomDetailActions({
   identityMatches,
   currentIdentityValues,
   onReportPlayer,
+  onBlockPlayer,
 }: DetailActionDeps) {
   const { showToast } = useToast();
   const roomRef = useRef(room);
@@ -1057,7 +1059,7 @@ export function useMatchroomDetailActions({
         : identityMatches(playerUid, [captainUidBResolved]);
 
     const choices: Array<{
-      key: "make_captain" | "report";
+      key: "make_captain" | "report" | "block";
       text: string;
       style?: "default" | "destructive";
     }> = [];
@@ -1066,6 +1068,9 @@ export function useMatchroomDetailActions({
     }
     if (onReportPlayer) {
       choices.push({ key: "report", text: "Report Player", style: "destructive" });
+    }
+    if (onBlockPlayer) {
+      choices.push({ key: "block", text: "Block Player", style: "destructive" });
     }
     if (!choices.length) return;
 
@@ -1080,6 +1085,9 @@ export function useMatchroomDetailActions({
     }
     if (action === "report") {
       onReportPlayer?.(playerUid, playerName);
+    }
+    if (action === "block") {
+      onBlockPlayer?.(playerUid, playerName);
     }
     // {
     //   text: "Kick Player",

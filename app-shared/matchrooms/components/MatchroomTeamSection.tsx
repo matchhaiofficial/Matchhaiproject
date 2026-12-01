@@ -54,6 +54,7 @@ type MatchroomTeamSectionProps = {
   onRequestJoin: (teamLabel: string, slotId: string) => void;
   onCancelRequest: () => void;
   onReportPlayer?: (playerUid: string, playerName: string) => void;
+  onBlockPlayer?: (playerUid: string, playerName: string) => void;
 };
 
 function EmptySlotLabel({
@@ -302,6 +303,7 @@ export default function MatchroomTeamSection({
   onRequestJoin,
   onCancelRequest,
   onReportPlayer,
+  onBlockPlayer,
 }: MatchroomTeamSectionProps) {
   const {
     animatedStyle: rowMotionStyle,
@@ -384,6 +386,20 @@ export default function MatchroomTeamSection({
                             size={16}
                             color={COLORS.error}
                           />
+                        </Animated.View>
+                      </AnimatedPressable>
+                    ) : null}
+                    {onBlockPlayer && slotUserId && slotUserId !== currentUserId ? (
+                      <AnimatedPressable
+                        onPress={() => onBlockPlayer(slotUserId, slot.user.username)}
+                        onPressIn={onRowPressIn}
+                        onPressOut={onRowPressOut}
+                        style={{ padding: 4 }}
+                        hitSlop={footerHitSlop}
+                        accessibilityLabel={`Block ${slot.user.username}`}
+                      >
+                        <Animated.View style={rowMotionStyle}>
+                          <AppIcon name="block" size={16} color={COLORS.error} />
                         </Animated.View>
                       </AnimatedPressable>
                     ) : null}

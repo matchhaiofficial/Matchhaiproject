@@ -481,6 +481,8 @@ export default defineSchema({
     userId: v.id("users"),
     blockedUserId: v.id("users"),
     createdAt: v.number(),
+    // Missing on historical rows; only new explicit privacy actions set this.
+    source: v.optional(v.literal("user_action")),
   })
     .index("by_userId", ["userId"])
     .index("by_blockedUserId", ["blockedUserId"])

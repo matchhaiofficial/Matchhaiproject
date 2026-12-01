@@ -1,4 +1,5 @@
 import { query, mutation } from "./_generated/server";
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { internal, api } from "./_generated/api";
 import { isUserDeleted, isUserHiddenFromPublic } from "./userVisibility";
@@ -174,17 +175,18 @@ export const areFriends = query({
 
 // List blocked users
 export const listBlocked = query({
-  args: { userId: v.id("users") },
+  args: { paginationOpts: paginationOptsValidator },
   handler: async (ctx, args) => {
-    await requireSelf(ctx, args.userId);
-    const blocks = await ctx.db
+    const { user } = await requireCurrentUser(ctx);
+    const result = await ctx.db
       .query("userBlocks")
-      .withIndex("by_userId", (q) => q.eq("userId", args.userId))
-      .collect();
+      .withIndex("by_userId", (q) => q.eq("userId", user._id))
+      .order("desc")
+      .paginate(args.paginationOpts);
 
     // Get blocked user data
     const blockedUsers = await Promise.all(
-      blocks.map(async (b) => {
+      result.page.map(async (b) => {
         const user = await ctx.db.get(b.blockedUserId);
         return user
           ? {
@@ -195,26 +197,32 @@ export const listBlocked = query({
               photoURL: user.photoURL,
               createdAt: b.createdAt,
             }
-          : null;
+          : {
+              blockId: b._id,
+              userId: b.blockedUserId,
+              username: undefined,
+              fullName: undefined,
+              photoURL: undefined,
+              createdAt: b.createdAt,
+            };
       })
     );
 
-    return blockedUsers.filter((u) => u !== null);
+    return { ...result, page: blockedUsers };
   },
 });
 
 // Check if user is blocked
 export const isBlocked = query({
   args: {
-    userId: v.id("users"),
     blockedUserId: v.id("users"),
   },
   handler: async (ctx, args) => {
-    await requireSelf(ctx, args.userId);
+    const { user } = await requireCurrentUser(ctx);
     const block = await ctx.db
       .query("userBlocks")
       .withIndex("by_userId_and_blockedUserId", (q) =>
-        q.eq("userId", args.userId).eq("blockedUserId", args.blockedUserId)
+        q.eq("userId", user._id).eq("blockedUserId", args.blockedUserId)
       )
       .unique();
 
@@ -466,27 +474,29 @@ export const removeFriend = mutation({
 // Block user
 export const blockUser = mutation({
   args: {
-    userId: v.id("users"),
     blockedUserId: v.id("users"),
   },
   handler: async (ctx, args) => {
-    await requireSelf(ctx, args.userId);
-    return await ensureUserBlock(ctx, args.userId, args.blockedUserId);
+    const { user } = await requireCurrentUser(ctx);
+    const target = await ctx.db.get(args.blockedUserId);
+    if (!target || target.accountType !== "player" || isUserHiddenFromPublic(target)) {
+      throw new Error("This player is not available.");
+    }
+    return await ensureUserBlock(ctx, user._id, args.blockedUserId);
   },
 });
 
 // Unblock user
 export const unblockUser = mutation({
   args: {
-    userId: v.id("users"),
     blockedUserId: v.id("users"),
   },
   handler: async (ctx, args) => {
-    await requireSelf(ctx, args.userId);
+    const { user } = await requireCurrentUser(ctx);
     const block = await ctx.db
       .query("userBlocks")
       .withIndex("by_userId_and_blockedUserId", (q) =>
-        q.eq("userId", args.userId).eq("blockedUserId", args.blockedUserId)
+        q.eq("userId", user._id).eq("blockedUserId", args.blockedUserId)
       )
       .unique();
 

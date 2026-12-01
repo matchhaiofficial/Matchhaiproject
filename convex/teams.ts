@@ -9,6 +9,7 @@ import { api, internal } from "./_generated/api";
 import { KYC_VERIFICATION_REQUIRED_MESSAGE, assertKycAccessAllowed } from "./kycGate";
 import { isUserHiddenFromPublic } from "./userVisibility";
 import { getCurrentUser, isSuperAdminProfile, requireCurrentUser } from "./authz";
+import { isEitherUserBlocked } from "./userBlockPolicy";
 
 // Non-throwing membership check: captain, roster member, or super admin.
 async function isTeamViewerMember(ctx: any, team: any): Promise<boolean> {
@@ -809,6 +810,9 @@ export const inviteToTeam = mutation({
     if (!invitee || isUserHiddenFromPublic(invitee)) {
       throw new Error("This player is no longer available.");
     }
+    if (await isEitherUserBlocked(ctx, args.fromUid, args.toUid)) {
+      throw new Error("This player is not available.");
+    }
 
     // Check if already a member
     if (team.memberUids.includes(args.toUid)) {
@@ -953,6 +957,10 @@ export const respondToTeamInvite = mutation({
       throw new Error(TEAM_REMOVED_MESSAGE);
     }
     assertActiveTeam(team, TEAM_REMOVED_MESSAGE);
+
+    if (notif.fromUid && await isEitherUserBlocked(ctx, notif.fromUid, args.userId)) {
+      throw new Error("This invitation is no longer available.");
+    }
 
     // Check user not already in a team for this game
     const gameTeams = await ctx.db

@@ -62,6 +62,7 @@ export default function FriendChatScreen() {
 
     // Get or create chatroom on mount
     const getOrCreateDM = useMutation(api.friendChat.getOrCreateDM);
+    const blockUser = useMutation(api.social.blockUser);
 
     useEffect(() => {
         if (!rawFriendId || !user?._id || dmAccess?.status !== "ok") return;
@@ -409,6 +410,27 @@ export default function FriendChatScreen() {
                         setReportDescription("");
                     },
                 }
+                    : undefined,
+                !isMine
+                    ? {
+                        text: "Block sender",
+                        style: "destructive",
+                        onPress: () => Alert.alert(
+                            "Block this player?",
+                            "You will no longer discover each other's hosted matchrooms, and neither of you can newly join a matchroom containing the other. Existing bookings and financial obligations are not automatically cancelled. You can unblock this player from Profile Settings.",
+                            [
+                                { text: "Cancel", style: "cancel" },
+                                { text: "Block player", style: "destructive", onPress: async () => {
+                                    try {
+                                        await blockUser({ blockedUserId: message.senderUid as Id<"users"> });
+                                        showToast({ type: "success", title: "Player blocked", message: "You can manage blocked players from Profile Settings." });
+                                    } catch {
+                                        showToast({ type: "error", title: "Could not block player", message: "Please try again." });
+                                    }
+                                } },
+                            ],
+                        ),
+                    }
                     : undefined,
                 {
                     text: "Delete for me",

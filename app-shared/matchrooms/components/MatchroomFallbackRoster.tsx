@@ -30,6 +30,7 @@ type Props = {
   getDisplayRole: (role?: string | null) => string;
   getSkillBadgeProps: (uid?: string, fallbackTierRaw?: unknown) => SkillBadgeProps;
   onReportPlayer?: (playerUid: string, playerName: string) => void;
+  onBlockPlayer?: (playerUid: string, playerName: string) => void;
 };
 
 export function MatchroomFallbackRoster({
@@ -41,6 +42,7 @@ export function MatchroomFallbackRoster({
   getDisplayRole,
   getSkillBadgeProps,
   onReportPlayer,
+  onBlockPlayer,
 }: Props) {
   return (
     <View style={styles.playersContainer}>
@@ -93,6 +95,11 @@ export function MatchroomFallbackRoster({
                   color={COLORS.accent}
                   style={{ opacity: 0.6 }}
                 />
+              ) : null}
+              {onBlockPlayer && player.uid !== currentUserId ? (
+                <Pressable onPress={() => onBlockPlayer(player.uid, player.username)} hitSlop={8} style={{ padding: 4 }} accessibilityLabel={`Block ${player.username}`}>
+                  <AppIcon name="block" size={16} color={COLORS.error} style={{ opacity: 0.85 }} />
+                </Pressable>
               ) : null}
             </View>
             <View

@@ -78,7 +78,14 @@ export function useMatchroomJoinFlow() {
     );
 
     if (!result.ok) {
-      showToastRef.current({ type: "error", title: "Join failed", message: result.message || "Failed to send request." });
+      const blockedParticipant = (result as any).code === "BLOCKED_MATCHROOM_PARTICIPANT";
+      showToastRef.current({
+        type: blockedParticipant ? "warning" : "error",
+        title: blockedParticipant ? "Unable to join matchroom" : "Join failed",
+        message: blockedParticipant
+          ? "You cannot join this matchroom because of a blocked user in this matchroom."
+          : result.message || "Failed to send request.",
+      });
       return "failed";
     }
 

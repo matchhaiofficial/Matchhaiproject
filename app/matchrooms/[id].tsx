@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   Text,
@@ -9,7 +10,7 @@ import {
   View,
 } from "react-native";
 import Animated from "react-native-reanimated";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { formatVenueClock } from "../../src/utils/matchroomTime";
 import type { Id } from "../../convex/_generated/dataModel";
@@ -129,6 +130,8 @@ export default function MatchroomDetails() {
   const { showToast } = useToast();
   const [showJoinTeamSheet, setShowJoinTeamSheet] = useState(false);
   const [reportedPlayer, setReportedPlayer] = useState<{ uid: string; name: string } | null>(null);
+  const [blockingPlayerId, setBlockingPlayerId] = useState<string | null>(null);
+  const blockPlayerMutation = useMutation(api.social.blockUser);
   const footerHitSlop = { top: 12, bottom: 12, left: 12, right: 12 };
   const touchDebugEnabled =
     __DEV__ && process.env.EXPO_PUBLIC_TOUCH_DEBUG === "1";
@@ -294,6 +297,27 @@ export default function MatchroomDetails() {
     setComplainDescription("");
     setShowComplainModal(true);
   }, [setComplainDescription, setComplainReason, setShowComplainModal]);
+  const confirmBlockPlayer = useCallback((playerUid: string, playerName: string) => {
+    Alert.alert(
+      "Block this player?",
+      `Block ${playerName}? You will no longer discover each other's hosted matchrooms, and neither of you can newly join a matchroom containing the other. Existing bookings and financial obligations are not automatically cancelled. You can unblock this player from Profile Settings.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Block player", style: "destructive", onPress: async () => {
+          if (blockingPlayerId) return;
+          setBlockingPlayerId(playerUid);
+          try {
+            await blockPlayerMutation({ blockedUserId: playerUid as Id<"users"> });
+            showToast({ type: "success", title: "Player blocked", message: "You can manage blocked players from Profile Settings." });
+          } catch {
+            showToast({ type: "error", title: "Could not block player", message: "Please try again." });
+          } finally {
+            setBlockingPlayerId(null);
+          }
+        } },
+      ],
+    );
+  }, [blockPlayerMutation, blockingPlayerId, showToast]);
 
   const {
     handleRespondToRequest: handleRespondToRequestAction,
@@ -359,6 +383,7 @@ export default function MatchroomDetails() {
     identityMatches,
     currentIdentityValues,
     onReportPlayer: isJoined || isZoneAdmin ? openPlayerReport : undefined,
+    onBlockPlayer: isJoined && user?.accountType === "player" ? confirmBlockPlayer : undefined,
   });
 
   const openSlotsA = useMemo(
@@ -672,6 +697,7 @@ export default function MatchroomDetails() {
                     onRequestJoin={handleRequestJoinAction}
                     onCancelRequest={handleCancelRequestAction}
                     onReportPlayer={isJoined || isZoneAdmin ? openPlayerReport : undefined}
+                    onBlockPlayer={isJoined && user?.accountType === "player" ? confirmBlockPlayer : undefined}
                   />
                 </View>
                 <View
@@ -706,6 +732,7 @@ export default function MatchroomDetails() {
                     onRequestJoin={handleRequestJoinAction}
                     onCancelRequest={handleCancelRequestAction}
                     onReportPlayer={isJoined || isZoneAdmin ? openPlayerReport : undefined}
+                    onBlockPlayer={isJoined && user?.accountType === "player" ? confirmBlockPlayer : undefined}
                   />
                 </View>
               </View>
@@ -719,6 +746,7 @@ export default function MatchroomDetails() {
                 getDisplayRole={getDisplayRole}
                 getSkillBadgeProps={getSkillBadgeProps}
                 onReportPlayer={isJoined || isZoneAdmin ? openPlayerReport : undefined}
+                onBlockPlayer={isJoined && user?.accountType === "player" ? confirmBlockPlayer : undefined}
               />
             )}
 
@@ -1193,7 +1221,7 @@ export default function MatchroomDetails() {
       <ReportIssueModal
         visible={showComplainModal}
         title={reportedPlayer ? `Report ${reportedPlayer.name}` : "Report Matchroom"}
-        subtitle={reportedPlayer ? "Submitting this report also blocks this player. You will not be able to join future matchrooms together." : "Help us keep MatchHai safe."}
+        subtitle={reportedPlayer ? "Our moderation team will review your report. Blocking is a separate action." : "Help us keep MatchHai safe."}
         reasons={COMPLAIN_REASONS}
         reason={complainReason}
         description={complainDescription}

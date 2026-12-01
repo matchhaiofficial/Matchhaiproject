@@ -445,6 +445,14 @@ export const listDiscoverPlayers = query({
         .order("desc")
         .collect(),
     ]);
+    const [outgoingBlocks, incomingBlocks] = await Promise.all([
+      ctx.db.query("userBlocks").withIndex("by_userId", (q) => q.eq("userId", viewerUserId)).take(5001),
+      ctx.db.query("userBlocks").withIndex("by_blockedUserId", (q) => q.eq("blockedUserId", viewerUserId)).take(5001),
+    ]);
+    const blockedPlayerIds = new Set([
+      ...outgoingBlocks.map((block) => String(block.blockedUserId)),
+      ...incomingBlocks.map((block) => String(block.userId)),
+    ]);
 
     const friendIds = new Set(friendships.map((row) => String(row.friendId)));
     const pendingIds = new Set(
@@ -460,6 +468,7 @@ export const listDiscoverPlayers = query({
 
     return players
       .filter((player: any) => String(player._id) !== String(viewerUserId))
+      .filter((player: any) => !blockedPlayerIds.has(String(player._id)))
       .filter((player: any) => player.accountType === "player")
       .filter((player: any) => !isUserHiddenFromPublic(player))
       .filter(playerHasEnabledGame)
@@ -580,7 +589,19 @@ export const listDiscoverMatchrooms = query({
       )
       : await fetchBaseRooms();
 
+    // Matchroom cards remain visible when only a third-party participant is
+    // blocked. Hide only a room hosted by either side of the relationship.
+    const [outgoingHostBlocks, incomingHostBlocks] = await Promise.all([
+      ctx.db.query("userBlocks").withIndex("by_userId", (q) => q.eq("userId", actor.user._id)).take(5001),
+      ctx.db.query("userBlocks").withIndex("by_blockedUserId", (q) => q.eq("blockedUserId", actor.user._id)).take(5001),
+    ]);
+    const hiddenHostIds = new Set([
+      ...outgoingHostBlocks.map((block) => String(block.blockedUserId)),
+      ...incomingHostBlocks.map((block) => String(block.userId)),
+    ]);
+
     return baseRooms
+      .filter((room: any) => !hiddenHostIds.has(String(room.hostUid || "")))
       .filter((room: any) => !isRoomExpired(room))
       .filter((room: any) => !isDisabledPhysicalGame(room.game))
       .filter((room: any) => {

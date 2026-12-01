@@ -2,7 +2,7 @@ import { FontAwesome5 } from "@expo/vector-icons";
 import { formatDistanceToNow } from "date-fns";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Linking, Pressable, Share, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Linking, Pressable, Share, ScrollView, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { convex } from "../../../src/lib/convex";
 import { api } from "../../../convex/_generated/api";
@@ -37,6 +37,7 @@ function MainButton({
     disabled,
     style,
     hitSlop,
+    accessibilityLabel,
     children,
 }: {
     onPress: () => void;
@@ -44,6 +45,7 @@ function MainButton({
     disabled?: boolean;
     style?: any;
     hitSlop?: { top: number; bottom: number; left: number; right: number };
+    accessibilityLabel?: string;
     children: React.ReactNode;
 }) {
     const { animatedStyle, onPressIn: motionPressIn, onPressOut } = usePressScale({ activeScale: 0.99 });
@@ -51,6 +53,8 @@ function MainButton({
     return (
         <AnimatedPressable
             onPress={onPress}
+            accessibilityRole="button"
+            accessibilityLabel={accessibilityLabel}
             onPressIn={() => {
                 motionPressIn();
                 onPressIn?.();
@@ -451,8 +455,51 @@ export default function PlayerProfile() {
             <MainButton
                 onPress={() => setShowReportModal(true)}
                 style={styles.reportIconButton}
+                accessibilityLabel="Report player"
             >
                 <AppIcon name="report-problem" size={20} color={COLORS.error} />
+            </MainButton>
+        );
+    };
+
+    const handleBlockPlayer = () => {
+        if (!uid || actionLoading) return;
+        Alert.alert(
+            "Block this player?",
+            "You will no longer discover each other's hosted matchrooms, and neither of you can newly join a matchroom containing the other. This player will be removed from your ordinary player discovery. Existing confirmed bookings and financial obligations are not automatically cancelled. You can unblock them from Profile Settings.",
+            [
+                { text: "Cancel", style: "cancel" },
+                {
+                    text: "Block player",
+                    style: "destructive",
+                    onPress: async () => {
+                        setActionLoading(true);
+                        try {
+                            await convex.mutation(api.social.blockUser, { blockedUserId: uid as Id<"users"> });
+                            setProfile(null);
+                            showToast({ type: "success", title: "Player blocked", message: "You can manage blocked players from Profile Settings." });
+                        } catch {
+                            showToast({ type: "error", title: "Could not block player", message: "Please try again." });
+                        } finally {
+                            setActionLoading(false);
+                        }
+                    },
+                },
+            ],
+        );
+    };
+
+    const renderBlockIconButton = () => {
+        if (user?._id === uid) return null;
+        return (
+            <MainButton
+                onPress={handleBlockPlayer}
+                disabled={actionLoading}
+                style={styles.reportIconButton}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Block player"
+            >
+                <AppIcon name="block" size={20} color={COLORS.error} />
             </MainButton>
         );
     };
@@ -571,6 +618,7 @@ export default function PlayerProfile() {
                             </View>
                             <View style={styles.secondaryActionSlot}>
                                 {renderReportIconButton()}
+                                {renderBlockIconButton()}
                             </View>
                         </View>
                     )

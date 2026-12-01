@@ -61,7 +61,12 @@ import {
 } from "./maintenanceDue";
 import { isMaintenanceJobEnabled } from "./runtimeEnv";
 import { getKarachiDayStartMillis, parseKarachiDateTimeMillis } from "./karachiDateTime";
-import { assertUsersCanShareMatchroom } from "./userBlockPolicy";
+import {
+  assertUsersCanShareMatchroom,
+  BLOCKED_MATCHROOM_PARTICIPANT_CODE,
+  BLOCKED_MATCHROOM_PARTICIPANT_MESSAGE,
+  isEitherUserBlocked,
+} from "./userBlockPolicy";
 
 function getAuthoritativeMatchDurationMinutes(input: {
   game: string;
@@ -115,6 +120,9 @@ function matchroomJoinFailure(message: string, code: string) {
 }
 
 function walkInJoinFailureFromError(error: any) {
+  if (error?.data?.code === BLOCKED_MATCHROOM_PARTICIPANT_CODE) {
+    return matchroomJoinFailure(BLOCKED_MATCHROOM_PARTICIPANT_MESSAGE, BLOCKED_MATCHROOM_PARTICIPANT_CODE);
+  }
   const message = String(error?.message || error || "").trim();
   if (/already in/i.test(message)) {
     return matchroomJoinFailure("You are already in this matchroom.", "ALREADY_JOINED");
@@ -1042,7 +1050,13 @@ export async function resolveUserByAnyId(ctx: any, value?: string | null) {
 
 async function assertUserCanJoinRoom(ctx: any, userId: Id<"users">, room: any) {
   const participants: Id<"users">[] = [];
-  for (const rawUid of getMatchroomPlayerUids(room)) {
+  // The host remains a protected relationship even when a room is hosted by a
+  // non-playing account and is not present in the player roster.
+  const rawParticipantIds = Array.from(new Set([
+    ...getMatchroomPlayerUids(room),
+    String(room?.hostUid || ""),
+  ].filter(Boolean)));
+  for (const rawUid of rawParticipantIds) {
     const participant = await resolveUserByAnyId(ctx, rawUid);
     if (participant && String(participant._id) !== String(userId)) {
       participants.push(participant._id);
@@ -3239,7 +3253,14 @@ async function projectMatchroomForViewer(
   room: any,
   actorOverride?: any,
 ): Promise<any | null> {
-  const authorized = await resolveCheckInAccess(ctx, room, actorOverride);
+  const viewerContext = actorOverride || await getCurrentUser(ctx);
+  const authorized = await resolveCheckInAccess(ctx, room, viewerContext);
+  if (!authorized && viewerContext.user) {
+    const host = await resolveUserByAnyId(ctx, String(room?.hostUid || ""));
+    if (host && await isEitherUserBlocked(ctx, viewerContext.user._id, host._id)) {
+      return null;
+    }
+  }
   if (!authorized) {
     if (room.isPrivate) {
       const mayView = await viewerMayViewPrivateMatchroom(ctx, room, actorOverride);
@@ -4570,7 +4591,7 @@ async function createMatchroomFromValidatedArgs(ctx: any, args: any, options?: {
     ),
   );
   const normalizedPlayerUids = Array.from(new Set(normalizedPlayers.map((player) => String(player.uid))));
-  await assertRosterHasNoBlockedPair(ctx, normalizedPlayerUids);
+  await assertRosterHasNoBlockedPair(ctx, [...normalizedPlayerUids, actorUid]);
   await assertNoParticipantTimeConflict(ctx, {
     userIds: normalizedPlayerUids.length ? normalizedPlayerUids : [actorUid],
     scheduledStartAt: args.scheduledStartAt,
@@ -6206,13 +6227,15 @@ export const requestToJoinMatchroom = mutation({
           message: "Complete payment to confirm this walk-in seat.",
         };
       } catch (error: any) {
-        console.warn("[matchrooms] walk-in join failed", {
-          matchroomId: String(args.matchroomId),
-          actorUid,
-          targetTeam,
-          slotId: args.slotId || null,
-          message: String(error?.message || error || "Unknown error"),
-        });
+        if (error?.data?.code !== BLOCKED_MATCHROOM_PARTICIPANT_CODE) {
+          console.warn("[matchrooms] walk-in join failed", {
+            matchroomId: String(args.matchroomId),
+            actorUid,
+            targetTeam,
+            slotId: args.slotId || null,
+            message: String(error?.message || error || "Unknown error"),
+          });
+        }
         return walkInJoinFailureFromError(error);
       }
     }
@@ -6474,6 +6497,7 @@ export const respondToMatchroomInvite = mutation({
     if (room.playerUids.includes(args.userId as string)) {
       throw new Error("You are already in this matchroom.");
     }
+    await assertUserCanJoinRoom(ctx, invitee?._id || args.userId, room);
 
     const team = data?.team;
     const slotId = data?.slotId;
@@ -6608,6 +6632,10 @@ export const respondToMatchroomJoinRequest = mutation({
       await ctx.db.patch(args.notificationId, { status: "rejected", updatedAt: now });
       throw new Error("Requester not found");
     }
+
+    // A block can be created after a join request. Recheck immediately before
+    // accepting so an older pending request cannot bypass the relationship.
+    if (args.accept) await assertUserCanJoinRoom(ctx, requester._id, room);
 
     if ((room.currentPlayers || 0) >= room.maxPlayers) {
       await ctx.db.patch(args.notificationId, { status: "rejected", updatedAt: now });

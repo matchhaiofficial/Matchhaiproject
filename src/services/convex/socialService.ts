@@ -259,18 +259,14 @@ export async function removeFriend(
  */
 export async function getBlockedUsers(userAuthId: string): Promise<Result<BlockedUser[]>> {
   try {
-    const user = await convex.query(api.users.getByAuthId, { authId: userAuthId });
-    if (!user) {
-      return { ok: false, message: "User not found" };
-    }
-
+    void userAuthId;
     const blocked = await convex.query(api.social.listBlocked, {
-      userId: user._id,
+      paginationOpts: { numItems: 200, cursor: null },
     });
 
     return {
       ok: true,
-      data: blocked.map((b: any) => ({
+      data: blocked.page.map((b: any) => ({
         blockId: b.blockId,
         userId: b.userId,
         username: b.username,
@@ -293,17 +289,14 @@ export async function isBlocked(
   blockedAuthId: string
 ): Promise<Result<boolean>> {
   try {
-    const [user, blocked] = await Promise.all([
-      convex.query(api.users.getByAuthId, { authId: userAuthId }),
-      convex.query(api.users.getByAuthId, { authId: blockedAuthId }),
-    ]);
+    void userAuthId;
+    const blocked = await convex.query(api.users.getByAuthId, { authId: blockedAuthId });
 
-    if (!user || !blocked) {
+    if (!blocked) {
       return { ok: true, data: false };
     }
 
     const result = await convex.query(api.social.isBlocked, {
-      userId: user._id,
       blockedUserId: blocked._id,
     });
 
@@ -351,20 +344,14 @@ export async function blockUser(
   blockedAuthId: string
 ): Promise<Result<{ blockId: string }>> {
   try {
-    const [user, blocked] = await Promise.all([
-      convex.query(api.users.getByAuthId, { authId: userAuthId }),
-      convex.query(api.users.getByAuthId, { authId: blockedAuthId }),
-    ]);
+    void userAuthId;
+    const blocked = await convex.query(api.users.getByAuthId, { authId: blockedAuthId });
 
-    if (!user) {
-      return { ok: false, message: "User not found" };
-    }
     if (!blocked) {
       return { ok: false, message: "User to block not found" };
     }
 
     const blockId = await convex.mutation(api.social.blockUser, {
-      userId: user._id,
       blockedUserId: blocked._id,
     });
 
@@ -383,17 +370,14 @@ export async function unblockUser(
   blockedAuthId: string
 ): Promise<Result> {
   try {
-    const [user, blocked] = await Promise.all([
-      convex.query(api.users.getByAuthId, { authId: userAuthId }),
-      convex.query(api.users.getByAuthId, { authId: blockedAuthId }),
-    ]);
+    void userAuthId;
+    const blocked = await convex.query(api.users.getByAuthId, { authId: blockedAuthId });
 
-    if (!user || !blocked) {
+    if (!blocked) {
       return { ok: false, message: "User not found" };
     }
 
     await convex.mutation(api.social.unblockUser, {
-      userId: user._id,
       blockedUserId: blocked._id,
     });
 

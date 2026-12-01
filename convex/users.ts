@@ -7,6 +7,7 @@ import { canViewerAccessPublicUser, isUserHiddenFromPublic } from "./userVisibil
 import { getCurrentUser, publicUser, requireCurrentUser, requireSelf, requireSelfOrSuperAdmin } from "./authz";
 import { markUserPresent } from "./presence";
 import { isPhoneOtpBypassEnabled } from "./kycGate";
+import { isEitherUserBlocked } from "./userBlockPolicy";
 
 // ============================================
 // RATING / PROFILE SECURITY HELPERS
@@ -239,6 +240,13 @@ export const getPublicById = query({
 
     const actor = await getCurrentUser(ctx);
     const viewer = actor.user || null;
+    if (
+      viewer &&
+      String(viewer._id) !== String(target._id) &&
+      await isEitherUserBlocked(ctx, viewer._id, target._id)
+    ) {
+      return null;
+    }
     if (!canViewerAccessPublicUser(viewer, target)) {
       return null;
     }

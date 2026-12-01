@@ -1,5 +1,9 @@
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { ConvexError } from "convex/values";
+
+export const BLOCKED_MATCHROOM_PARTICIPANT_CODE = "BLOCKED_MATCHROOM_PARTICIPANT" as const;
+export const BLOCKED_MATCHROOM_PARTICIPANT_MESSAGE = "You cannot join this matchroom because of a blocked user in this matchroom.";
 
 type ReadCtx = Pick<QueryCtx, "db"> | Pick<MutationCtx, "db">;
 
@@ -34,7 +38,10 @@ export async function assertUsersCanShareMatchroom(
 ) {
   for (const participantUserId of participantUserIds) {
     if (await isEitherUserBlocked(ctx, joiningUserId, participantUserId)) {
-      throw new Error("You cannot join this matchroom because you or another participant has blocked the other account.");
+      throw new ConvexError({
+        code: BLOCKED_MATCHROOM_PARTICIPANT_CODE,
+        message: BLOCKED_MATCHROOM_PARTICIPANT_MESSAGE,
+      });
     }
   }
 }
@@ -70,5 +77,6 @@ export async function ensureUserBlock(
     userId,
     blockedUserId,
     createdAt: Date.now(),
+    source: "user_action",
   });
 }

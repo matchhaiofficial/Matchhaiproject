@@ -640,6 +640,11 @@ export default function PlayerDashboard() {
                   onPress: () => router.push("/(player)/reports" as any),
                 },
                 {
+                  label: "Blocked Players",
+                  icon: "settings" as const,
+                  onPress: () => router.push("/(player)/blocked-players" as any),
+                },
+                {
                   label: "Logout",
                   icon: "logout" as const,
                   onPress: handleLogout,
@@ -655,6 +660,11 @@ export default function PlayerDashboard() {
                   label: "My Reports",
                   icon: "reports" as const,
                   onPress: () => router.push("/(player)/reports" as any),
+                },
+                {
+                  label: "Blocked Players",
+                  icon: "settings" as const,
+                  onPress: () => router.push("/(player)/blocked-players" as any),
                 },
                 {
                   label: "Logout",
