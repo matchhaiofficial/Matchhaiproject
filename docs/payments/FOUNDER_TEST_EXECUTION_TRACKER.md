@@ -301,3 +301,42 @@ Cycle 03 source changes also include `convex/discover.ts`, `convex/matchmakingEl
 | QA-015 | Preserved; populated/empty tests previously passed | Bounded history, readable rows, explicit empty state and containing error boundary reviewed. Existing panel suite 18/18. Convex loading/error behavior and native populated-history display still need device/runtime check. |
 
 Expo SDK 54 compatible `expo-print` and `expo-sharing` dependencies were installed for QA-004. Local service check: Metro `127.0.0.1:8081/status` returns `packager-status:running`; Convex `127.0.0.1:3210/version` returns HTTP 200 with `unknown`; auth discovery on `127.0.0.1:3211` could not be positively verified in this probe. Metro process is running with `expo start --go --tunnel`, but the actual active tunnel URL was not available from the process/status output. Tailscale CLI is not installed/available in this shell, so current Tailscale host/configuration could not be confirmed. QA account availability and balances were not queried. Founder-reported prior remote access is retained as exploratory history only. No data or service state was changed. Residual focused Jest run passed 5 suites / 38 tests; MatchroomCard + matchmaking eligibility passed 2 suites / 16 tests. The initial combined regression command had one 5-second Wallet test timeout, then the focused Wallet-only suite passed 18/18 and a later five-suite grouped run passed 38/38. Typecheck and `git diff --check` passed after source changes.
+
+### Founder QA Cycle 04 implementation and verification (2026-12-01)
+
+Baseline: branch `feature/payfast-gateway-migration`, HEAD `17568ef046fb7a6ae857317b65ba6327c340fb8f`, 62 commits ahead of origin. Existing unrelated worktree changes were preserved. Local Convex read-only inspection matched the supplied receipt and report screenshots; no records, balances, bookings, accounts, resources, or service state were mutated.
+
+| Defect | Code status | Automated verification | Device/founder acceptance |
+|---|---|---|---|
+| QA-016 | Completed-attempt state suppresses stale availability warning; server prevalidation remains | Typecheck passed; resource-capacity suite passed in focused 12-test run | Pending; repeat creation, verify one hold/resource and matchroom route; use isolated concurrent conflict fixture |
+| QA-017 | Queue card selects exact request; redundant Accept removed; stale deep-link warning dismissed after manual navigation | Typecheck passed; booking accept-state and request-expiry suites passed | Pending; Requests card, all three actions, stale/missing/full-room/history contexts |
+| QA-018 | Original-description panel shows persisted text or honest empty state | Typecheck passed; no report-specific automation run | Pending; submit with and without details, compare player/admin views |
+| QA-019 | Compact moderation action selector; existing forms and safeguards retained | Typecheck passed; no moderation-action automation run | Pending; test each action under authorized Super Admin and inspect audit history |
+| QA-020 | Single keyboard-aware scroll container and keyboard dismissal | Typecheck passed; handset keyboard test pending | Pending; Android Expo Go with multiline input and each action form |
+| QA-006 | Report/timeline body fonts use Inter Regular | Typecheck passed; visual/font device check pending | Pending; Android/iOS font load and text scaling |
+| QA-011 | Modal footer spacing/Cancel hierarchy, readable category, selected time range and bounded-search wording | Typecheck passed; no new focused overlay test run | Pending; narrow-screen and safe-area review |
+| QA-004 | Authorized venue/context projection and redesigned state-specific branded PDF | Typecheck and booking receipt content tests passed; desktop sample rendered | Pending; save/open PDF in Expo Go and compare financial state/filename |
+
+Executed: `npm run typecheck` passed. Focused command `npx jest __tests__/unit/bookingReceipt.test.ts __tests__/unit/zoneBookingAcceptState.test.ts __tests__/unit/zoneBookingRequestExpiry.test.ts __tests__/unit/matchroomResourceCapacity.test.ts --runInBand` passed 4 suites / 12 tests. Runtime/device verification and founder acceptance are not inferred from static checks.
+
+QA-016 local record integrity: one held wallet transaction for PKR 301, one accepted request, one linked room and one booked PS5 resource. QA-017 local request ID and matchroom ID linkage is present; a full-room notification is a separate event and may lack a request. QA-018 matching report has category/reason but no description; source/query support optional description end-to-end.
+
+The 212 canonical payment-migration acceptance criteria are unchanged. QA-001 remains open and QA-013 remains unapproved. No cloud deployment, account reset/reseed, push, gateway activation, or production action occurred.
+
+### Cycle 04 verification update (2026-12-01)
+
+- `npm run typecheck` — passed (exit 0).
+- `npx jest __tests__/unit/bookingReceipt.test.ts __tests__/unit/zoneBookingAcceptState.test.ts __tests__/unit/zoneBookingRequestExpiry.test.ts __tests__/unit/matchroomResourceCapacity.test.ts --runInBand` — passed, 4 suites / 12 tests.
+- `git diff --check` — passed; Git reported only its normal LF-to-CRLF normalization notices for modified files.
+- A synthetic reservation sample was rendered from the updated receipt HTML into a one-page styled document. See `docs/payments/samples/MatchHai-Reservation-QA-SYNTHETIC.pdf` and the PNG preview. It is explicitly marked TEST DOCUMENT and is not a payment.
+- Report-specific automated action/data-flow coverage, Expo Go file sharing, visual device checks, keyboard behavior, and founder/Mubeen acceptance remain pending. The sample is a desktop rendering of the generated HTML, not Expo Print handset verification.
+
+### Remote test connection snapshot (2026-12-01)
+
+Expo Go Metro is running on port 8081 with `--go --lan --clear`. On this host, the LAN address is `192.168.1.2` and the Tailscale interface address is `100.104.57.118`; local probes to both `http://<address>:8081/status` returned HTTP 200. The Convex local service is listening on port 3210 and `/version` returned HTTP 200 on both host interfaces. Auth/service port 3211 is listening on `0.0.0.0`. Suggested Expo Go addresses: `exp://192.168.1.2:8081` on LAN and `exp://100.104.57.118:8081` on Tailscale. These are host-side probes only; the handset/session was not tested. Tailscale CLI is unavailable in this shell, so peer reachability and tailnet policy were not inspected or changed.
+
+### Verification result detail
+
+- **Passed:** `npm run typecheck` (exit 0); focused Jest command (4 suites, 12 passed, 0 failed, 0 skipped); `npx vitest run convex-test/matchroomAvailabilitySearch.test.ts --testTimeout=20000` (1 suite, 2 passed, 0 failed, 0 skipped); `git diff --check`.
+- **Failed then passed with adjusted runner timeout:** `npx vitest run convex-test/matchroomAvailabilitySearch.test.ts` hit the repository's default 5-second limit in both tests under host load. Re-running the same tests with a 20-second per-test timeout passed both; no project configuration or fixtures were changed.
+- **Not run / still pending:** direct moderation authorization/action tests, actual concurrent create against a live fixture, Expo Go PDF sharing, Android keyboard/layout tests, visual handset checks, and founder/Mubeen acceptance. No tests were marked todo.

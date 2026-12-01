@@ -221,3 +221,60 @@ The residual code now addresses QA-007 state-aware exact-record routing and scro
 | QA-011 | Visual ordering controls, evaluated date chips, 12-hour slot chips and compact status card use existing bounded availability and server final checks. | No live booking/device test; additional exploration beyond current evaluated window remains limited. |
 
 No payment acceptance requirement or status changed. Metro, Convex and auth TCP probes returned true on ports 8081, 3210 and 3211; listening-port checks do not establish app compatibility or sign-in.
+
+## Founder QA Cycle 04 — implementation update (2026-12-01)
+
+Baseline verified before edits: branch `feature/payfast-gateway-migration`, HEAD `17568ef046fb7a6ae857317b65ba6327c340fb8f`. The branch was 62 commits ahead of origin. The pre-existing modified/untracked auth, payment, Expo/runtime, dependency, analytics, and documentation paths were recorded and left intact.
+
+### QA-016 — Availability warning after successful creation (P0)
+
+- **Root cause:** The synthetic room shown by the founder is also present in the live availability view after creation. Its own successful booking/resource state can make the same slot unavailable while the success alert is displayed over the still-mounted creation form. The authoritative server-side check is still required before create; the post-create form warning is obsolete for that completed attempt.
+- **Integrity evidence:** Local Convex record trace matched the receipt screenshot. Booking intent suffix `7fsm` is `confirmed`, `paymentStatus=paid`, `heldStatus=held`, amount PKR 301. Exactly one wallet `hold` transaction (suffix `62vg`) exists for that intent and no linked payment transaction was found. Booking request suffix `jta` is `accepted` and points to the same matchroom suffix `cbk`; one PS5 resource suffix `3kwf` is booked to that request and same room. No duplicate room, wallet hold, or resource allocation was found. This is a reserved wallet amount, not a captured payment.
+- **Change:** The submit flow exposes the completed room ID only after successful mutation completion. The creation form stops showing stale availability/configuration warnings for that completed attempt. Pre-booking validation and server concurrency checks are unchanged; failed/conflicting attempts still surface their errors. The success action still routes to the returned matchroom ID.
+- **Status:** Code implemented; focused automated checks and device verification pending. No second booking/debit was created during inspection.
+
+### QA-017 — Zone Admin request linkage (P0)
+
+- **Finding:** The screenshot's synthetic request and matchroom have a real exact relationship: request suffix `jta` contains matchroom suffix `cbk`; zone resource allocation points to both. Queue normalization carries the booking request's own ID as `item.id`/`requestId`. `booking.request_submitted` requests and `zone.matchroom_full` room events remain distinct. The room event carries a room ID and may legitimately have no linked request.
+- **Root cause:** A stale matchroom deep-link context could continue resolving/showing its “no request linked” notice after an administrator switched to Requests or selected a request card. The card also exposed a redundant upper Accept shortcut in addition to the exact-record action row.
+- **Change:** Manual segment/request selection dismisses the stale room-link lookup context; request matching compares normalized string IDs. The Requests card now selects its own queue record and leaves Accept/Alternative/Reject to the dedicated action row. No request IDs are fabricated and no requests are duplicated. Authorization and action mutations remain server checked.
+- **Status:** Code implemented; exact-record, stale-context, historical-event and device verification pending.
+
+### QA-018 — Missing report reason/description (P1)
+
+- **Finding:** The matching local report stores `reason="Impersonation"` and has no `description`. Player report UI, create mutation, schema and Super Admin `getById` already accept/persist/return an optional description. Evidence indicates this report was submitted without additional text; it was not dropped by the admin query. Historical records remain unchanged.
+- **Change:** Report Detail always presents an “Original report description” section and explicitly identifies reports with no additional description. This stays separate from moderation action reasons, warning text, review notes and internal notes.
+- **Status:** Code implemented; creation/retrieval and device checks pending.
+
+### QA-019 — Super Admin Report Detail (P1)
+
+- **Change:** Moderation actions are now behind a compact selector; only the chosen action's form is shown. Report overview, original description, target context and moderation timeline remain grouped separately. Existing warn, temporary/permanent suspension, internal note, reviewed, resolve and reopen behavior retains its current authorization, reason, confirmation and audit paths. Destructive styling is limited to destructive actions.
+- **Status:** Code implemented; authorization/action regression and device checks pending.
+
+### QA-020 — Moderation keyboard handling (P1)
+
+- **Finding/change:** The screen used a non-scrolling `Screen` around its own nested `ScrollView`, so `Screen`'s focused-input visibility logic was disabled. The page now uses the shared keyboard-aware scrolling `Screen` as its single scroll container, with handled keyboard taps and drag dismissal. Android's existing `softwareKeyboardLayoutMode: resize` remains unchanged.
+- **Status:** Code implemented; Android device keyboard acceptance pending.
+
+### QA-006 — Typography regression (P1)
+
+- **Root cause:** Report detail and the shared report timeline/input used the decorative Martel serif family for body copy.
+- **Change:** The affected report screen, moderation inputs, and timeline body copy now use the loaded Inter Regular mapping; existing Montserrat heading and subheading mappings remain.
+- **Status:** Code implemented; font-load/text-scale and device checks pending.
+
+### QA-011 — Availability modal refinement (P2)
+
+- **Change:** The two overlay footers now separate actions by 12 dp and render Cancel as a ghost action. The same-venue header uses the visible category label, selected session shows start and end time, and date guidance says checked dates contain suggestions while other dates remain unchecked. The existing bounded results, staged selection and server revalidation remain.
+- **Status:** Code implemented; responsive/device checks pending.
+
+### QA-004 — Professional PDF receipt (P1)
+
+- **Root cause:** Booking Status queried only the intent and rendered `Venue not provided`; the intent query did not join its authorized matchroom, venue and branch display details. The matching local room does have a zone and branch.
+- **Change:** The owner/authorized-participant intent query now adds display-only matchroom, venue, branch, schedule, duration, seat-count and test-document context. Receipt HTML now uses the real MatchHai logo, dark/blue header, state-specific title, issue date, prominent amount/status, booking details, itemized summary, total, disclosure, and brand footer. Reservations remain clearly distinguished from captured payments; released/refunded states have distinct document titles and disclosures. Filenames identify document state and stable intent reference. Existing Expo Print/Sharing flow and owner guard remain.
+- **Sample/limits:** The HTML builder supports explicit synthetic-test labeling. A locally rendered PDF sample and actual Expo Go share/save layout check are pending. No handset acceptance is claimed.
+
+QA-001 remains open pending founder Wallet retest. QA-013 policy remains unapproved and unchanged. The 212 canonical payment-migration acceptance requirements remain authoritative and unchanged. Code implementation, automated verification, device verification and founder acceptance remain separate states.
+
+### Cycle 04 verification status update (2026-12-01)
+
+Shared target checks now pass: `npm run typecheck` (exit 0) and the focused booking receipt, zone booking accept-state, booking request expiry and resource-capacity Jest run (4 suites, 12 tests). `git diff --check` passes. The PDF HTML was rendered as a synthetic one-page reservation sample, explicitly marked TEST DOCUMENT. These checks do not establish Expo Go/native file sharing, visual/keyboard device acceptance, report-specific action authorization, or founder acceptance. QA-001 remains open; QA-013 policy remains unapproved.
