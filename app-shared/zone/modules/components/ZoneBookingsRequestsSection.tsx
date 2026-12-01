@@ -106,12 +106,11 @@ const RequestRow = React.memo(function RequestRow({
     <View style={integrated ? styles.requestExpandedCard : undefined}>
       <MatchroomCard
         room={buildRequestMatchroom(item)}
-        onAcceptPress={mode === "requests" ? () => {
-          onSelectRequest(item.id);
-          onAccept(item);
-        } : undefined}
+        // The request card selects this exact queue record. Accept stays in the
+        // dedicated action row below so the card cannot submit a second path.
+        onAcceptPress={undefined}
         onPress={() => onSelectRequest(selected ? null : item.id)}
-        acceptLabel={mode === "requests" ? "Accept" : undefined}
+        acceptLabel={undefined}
         containerStyle={integrated ? styles.requestEmbeddedMatchroomCard : undefined}
       />
       {mode === "pending" && offer ? (

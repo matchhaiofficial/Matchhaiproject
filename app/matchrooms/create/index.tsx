@@ -194,6 +194,18 @@ const formatCategoryLabel = (value: string) =>
     .join(" ");
 
 const formatCurrency = (value: number) => `Rs ${Math.round(value)}`;
+const formatSelectionRange = (date: string, time: string, durationMinutes: number) => {
+  const match = String(time || "").match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return formatVenueClock(time);
+  const total = Number(match[1]) * 60 + Number(match[2]) + Math.max(1, durationMinutes);
+  const dayOffset = Math.floor(total / (24 * 60));
+  const endMinutes = total % (24 * 60);
+  const endTime = `${String(Math.floor(endMinutes / 60)).padStart(2, "0")}:${String(endMinutes % 60).padStart(2, "0")}`;
+  const [year, month, day] = date.split("-").map(Number);
+  const endDate = new Date(Date.UTC(year, month - 1, day + dayOffset)).toISOString().slice(0, 10);
+  const endDateLabel = dayOffset ? formatVenueDate(endDate, { year: true }) : "";
+  return `${formatVenueClock(time)} – ${formatVenueClock(endTime)}${endDateLabel ? ` (ends ${endDateLabel})` : ""}`;
+};
 
 export default function CreateMatchroom() {
   useRouteLogger("CreateMatchroomScreen");
@@ -1183,6 +1195,7 @@ export default function CreateMatchroom() {
     closeActivationPrompt,
     closeAssessment,
     closeEasypaisaPhonePrompt,
+    createdMatchroomId,
     completeAssessment,
     confirmEasypaisaPayment,
     confirmActivation,
@@ -1927,7 +1940,7 @@ export default function CreateMatchroom() {
                     <View style={[styles.availabilityStatusCard, styles.marginTop8]}><AppIcon name="info-outline" size={16} color={COLORS.textSecondary} /><Text style={styles.availabilityStatusText}>Choose a date and time to check resources.</Text></View>
                   ) : checkingRateAvailability ? (
                     <View style={[styles.availabilityStatusCard, styles.marginTop8]} accessibilityLiveRegion="polite"><ActivityIndicator size="small" color={COLORS.accent} /><Text style={styles.availabilityStatusText}>Checking availability…</Text></View>
-                  ) : zoneRateOptions.some((option) => option.available === false) ? (
+                  ) : !createdMatchroomId && zoneRateOptions.some((option) => option.available === false) ? (
                     <View style={[styles.availabilityStatusCard, styles.availabilityUnavailable, styles.marginTop8]}><AppIcon name="error-outline" size={16} color={COLORS.warning} /><Text style={styles.availabilityStatusText}>{zoneRateOptions.find((option) => option.available === false)?.availabilityMessage || "No matching resource is available."}</Text></View>
                   ) : null}
                   {!checkingRateAvailability && nearbyRateTimes.length > 0 ? (
@@ -1979,24 +1992,24 @@ export default function CreateMatchroom() {
                       </View>
                     </Pressable>
                     <AppDialog visible={showAvailabilityExplorer} onClose={() => setShowAvailabilityExplorer(false)}>
-                      <AppModalHeader title="Other times · Same venue" subtitle={`${selectedZoneName || "Selected venue"} · ${selectedZoneRateKey || "Choose category"} · ${Math.round(authoritativeDurationMinutes / 60 * 100) / 100} hr`} onClose={() => setShowAvailabilityExplorer(false)} />
+                      <AppModalHeader title="Other times · Same venue" subtitle={`${selectedZoneName || "Selected venue"} · ${zoneRateOptions.find((option) => option.key === selectedZoneRateKey)?.label || "Choose category"} · ${Math.round(authoritativeDurationMinutes / 60 * 100) / 100} hr`} onClose={() => setShowAvailabilityExplorer(false)} />
                       <AppModalBody scroll contentContainerStyle={{ gap: 12 }}>
                         <Text style={styles.helperText}>{selectedZoneRateKey ? zoneRateOptions.find((option) => option.key === selectedZoneRateKey)?.detailLabel || "Price shown in the booking summary" : "Select a resource category first."}</Text>
                         {loadingSlotExplorer ? <View style={styles.availabilityStatusCard} accessibilityLiveRegion="polite"><ActivityIndicator size="small" color={COLORS.accent} /><Text style={styles.availabilityStatusText}>Checking evaluated dates…</Text></View> : null}
                         {!loadingSlotExplorer && slotExplorerDates.length === 0 ? <Text style={styles.helperText}>No suggestions in this bounded search. Your current date and time are unchanged.</Text> : null}
                         {slotExplorerDates.length > 0 ? <>
-                          <Text style={styles.helperText}>Evaluated dates · suggested times. Other dates have not been checked.</Text>
+                          <Text style={styles.helperText}>These dates were checked. Times shown are suggestions; other dates have not been checked.</Text>
                           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.evaluatedDateRow}>
                             {slotExplorerDates.map((day) => <Pressable key={day.scheduledDate} accessibilityRole="button" accessibilityState={{ selected: explorerDraftDate === day.scheduledDate }} onPress={() => { setExplorerDraftDate(day.scheduledDate); setExplorerDraftTime(""); }} style={[styles.evaluatedDateChip, explorerDraftDate === day.scheduledDate && styles.optionChipActive]}>
                               <Text style={[styles.optionChipText, explorerDraftDate === day.scheduledDate && styles.optionChipTextActive]}>{formatVenueDate(day.scheduledDate, { weekday: true })}</Text><Text style={styles.evaluatedDateMeta}>{day.availableTimes.length ? `${day.availableTimes.length} suggested times` : "No suggestions"}</Text>
                             </Pressable>)}
                           </ScrollView>
                           <View style={[styles.chipRow, styles.marginTop8]}>{(slotExplorerDates.find((day) => day.scheduledDate === explorerDraftDate)?.availableTimes || []).map((time) => <Pressable key={time} accessibilityRole="button" accessibilityState={{ selected: explorerDraftTime === time }} style={[styles.optionChip, explorerDraftTime === time && styles.optionChipActive]} onPress={() => setExplorerDraftTime(time)}><Text style={styles.optionChipText}>{formatVenueClock(time)}</Text></Pressable>)}</View>
-                          {explorerDraftDate && explorerDraftTime ? <Text style={styles.helperText}>Selected: {formatVenueDate(explorerDraftDate, { year: true })} · {formatVenueClock(explorerDraftTime)} · {zoneRateOptions.find((option) => option.key === selectedZoneRateKey)?.detailLabel || "Price in booking summary"}</Text> : null}
+                          {explorerDraftDate && explorerDraftTime ? <Text style={styles.helperText}>Selected: {formatVenueDate(explorerDraftDate, { year: true })} · {formatSelectionRange(explorerDraftDate, explorerDraftTime, authoritativeDurationMinutes)} · {zoneRateOptions.find((option) => option.key === selectedZoneRateKey)?.detailLabel || "Price in booking summary"}</Text> : null}
                         </> : null}
                       </AppModalBody>
-                      <AppModalFooter>
-                        <AppButton variant="secondary" onPress={() => setShowAvailabilityExplorer(false)}>Cancel</AppButton>
+                      <AppModalFooter style={{ gap: 12 }}>
+                        <AppButton variant="ghost" onPress={() => setShowAvailabilityExplorer(false)}>Cancel</AppButton>
                         <AppButton disabled={!explorerDraftIsSuggested || loadingSlotExplorer} onPress={() => { setFormData((previous) => ({ ...previous, date: explorerDraftDate, time: explorerDraftTime })); setShowAvailabilityExplorer(false); }}>Use selected time</AppButton>
                       </AppModalFooter>
                     </AppDialog>
@@ -2031,8 +2044,8 @@ export default function CreateMatchroom() {
                           </Pressable>;
                         })}
                       </AppModalBody>
-                      <AppModalFooter>
-                        <AppButton variant="secondary" onPress={() => setShowAlternativeLocations(false)}>Cancel</AppButton>
+                      <AppModalFooter style={{ gap: 12 }}>
+                        <AppButton variant="ghost" onPress={() => setShowAlternativeLocations(false)}>Cancel</AppButton>
                         <AppButton disabled={!selectedAlternativeVenueKey || loadingAlternativeLocations} onPress={() => {
                           const candidate = alternativeLocations.find((item) => `${item.zoneId}:${item.branchId || "default"}` === selectedAlternativeVenueKey);
                           const candidateZone = candidateZones.find((zone) => String(zone.id) === String(candidate?.zoneId));
@@ -2059,7 +2072,7 @@ export default function CreateMatchroom() {
                 </View>
               )}
 
-              {selectedZoneId && selectedGame && zoneRateOptions.length === 0 && hasInsufficientCapacityOptions ? (
+              {!createdMatchroomId && selectedZoneId && selectedGame && zoneRateOptions.length === 0 && hasInsufficientCapacityOptions ? (
                 <View style={styles.section}>
                   <Text style={styles.helperText}>
                     This branch does not have enough configured resources for this game. Choose another branch, venue, or game.

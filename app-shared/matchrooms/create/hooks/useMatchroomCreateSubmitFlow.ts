@@ -215,6 +215,7 @@ export function useMatchroomCreateSubmitFlow(params: Params) {
     walkInTeamACaptainSeatNumber,
     walkInTeamBCaptainSeatNumber,
   } = params;
+  const [createdMatchroomId, setCreatedMatchroomId] = useState<string | null>(null);
 
   const [activating, setActivating] = useState(false);
   const [pendingParticipationProfile, setPendingParticipationProfile] =
@@ -532,6 +533,7 @@ export function useMatchroomCreateSubmitFlow(params: Params) {
   );
 
   const submit = useCallback(async (options?: SubmitOptions): Promise<boolean> => {
+    setCreatedMatchroomId(null);
     if (!user) return false;
     const profileOverride = options?.profileOverride ?? null;
     const skipPaymentPrompt = options?.skipPaymentPrompt === true;
@@ -938,6 +940,7 @@ export function useMatchroomCreateSubmitFlow(params: Params) {
         message: result.ok ? undefined : result.message,
       });
       if (result.ok) {
+        setCreatedMatchroomId(String(result.id || ""));
         // Wallet payment is now deducted atomically inside the create mutation
         // (convex/matchrooms.ts), so a failed charge rolls the matchroom back on
         // the server and surfaces here as result.ok === false. No separate
@@ -1300,6 +1303,7 @@ export function useMatchroomCreateSubmitFlow(params: Params) {
 
   return {
     activating,
+    createdMatchroomId,
     closeActivationPrompt,
     closeAssessment,
     completeAssessment,

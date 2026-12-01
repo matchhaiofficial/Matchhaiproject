@@ -535,6 +535,7 @@ export default function ZoneBookingsModule() {
     const [processingAction, setProcessingAction] = useState<"accept" | "reject" | "counter" | null>(null);
     const [errorText, setErrorText] = useState<string | null>(null);
     const [matchroomLookupDone, setMatchroomLookupDone] = useState(false);
+    const [dismissedMatchroomLinkContext, setDismissedMatchroomLinkContext] = useState(false);
     useRouteLogger("ZoneBookingsModule", {
         segment,
         requestStatus,
@@ -1154,10 +1155,15 @@ export default function ZoneBookingsModule() {
                 setSegment("matchrooms");
             }
         }
-    }, [deepMatchroomId, deepRequestId, deepSegment]);
+    }, [deepMatchroomId, deepRequestId, deepSegment, deepRefreshToken]);
 
     useEffect(() => {
-        if (!deepMatchroomId || deepRequestId || selectedRequestId || !zone?.id) return;
+        setDismissedMatchroomLinkContext(false);
+        setMatchroomLookupDone(false);
+    }, [deepMatchroomId, deepRefreshToken]);
+
+    useEffect(() => {
+        if (!deepMatchroomId || deepRequestId || selectedRequestId || dismissedMatchroomLinkContext || !zone?.id) return;
         let cancelled = false;
         const resolveRequestId = async () => {
             try {
@@ -1165,7 +1171,7 @@ export default function ZoneBookingsModule() {
                 const allRequests = await convex.query(api.bookings.listRequestsByZone, {
                     zoneId: zone.id as Id<"zones">,
                 });
-                const match = allRequests.find((r: any) => r.matchroomId === deepMatchroomId);
+                const match = allRequests.find((r: any) => String(r.matchroomId || "") === String(deepMatchroomId));
                 if (!cancelled && match) {
                     setSelectedRequestId((match as any)._id);
                 }
@@ -1182,16 +1188,16 @@ export default function ZoneBookingsModule() {
         return () => {
             cancelled = true;
         };
-    }, [deepMatchroomId, deepRequestId, selectedRequestId, zone?.id]);
+    }, [deepMatchroomId, deepRequestId, selectedRequestId, dismissedMatchroomLinkContext, zone?.id]);
 
     useEffect(() => {
-        if (!deepMatchroomId || !matchroomLookupDone || selectedRequestId || segment === "matchrooms") return;
+        if (!deepMatchroomId || !matchroomLookupDone || selectedRequestId || dismissedMatchroomLinkContext || segment === "matchrooms") return;
         showToast({
             type: "warning",
             title: "No booking request linked",
             message: "This matchroom doesn't have a booking request linked yet. Please select one from the Requests list.",
         });
-    }, [deepMatchroomId, matchroomLookupDone, selectedRequestId, segment, showToast]);
+    }, [deepMatchroomId, matchroomLookupDone, selectedRequestId, dismissedMatchroomLinkContext, segment, showToast]);
 
     useEffect(() => {
         setSelectedRequestId((prev) => {
@@ -1488,7 +1494,10 @@ export default function ZoneBookingsModule() {
                     },
                 ]}
                 value={segment}
-                onChange={(value) => setSegment(value)}
+                onChange={(value) => {
+                    if (value !== "matchrooms") setDismissedMatchroomLinkContext(true);
+                    setSegment(value);
+                }}
                 style={styles.segmentTabs}
                 itemTextStyle={styles.tabTitle}
                 scrollable
@@ -1516,7 +1525,10 @@ export default function ZoneBookingsModule() {
                     onLoadMore={() => loadQueuePage({ append: true })}
                     selectedRequestId={selectedRequestId}
                     processingAction={processingAction}
-                    onSelectRequest={setSelectedRequestId}
+                    onSelectRequest={(requestId) => {
+                        setDismissedMatchroomLinkContext(true);
+                        setSelectedRequestId(requestId);
+                    }}
                     onOpenCounterModal={openCounterModalForRequest}
                     onAccept={openAllocationSheet}
                     onReject={handleReject}
@@ -1541,7 +1553,10 @@ export default function ZoneBookingsModule() {
                     pendingOffers={pendingOffers}
                     selectedRequestId={selectedRequestId}
                     processingAction={processingAction}
-                    onSelectRequest={setSelectedRequestId}
+                    onSelectRequest={(requestId) => {
+                        setDismissedMatchroomLinkContext(true);
+                        setSelectedRequestId(requestId);
+                    }}
                     onOpenCounterModal={openCounterModalForRequest}
                     onAccept={openAllocationSheet}
                     onReject={handleReject}
