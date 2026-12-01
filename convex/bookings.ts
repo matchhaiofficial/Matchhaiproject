@@ -180,7 +180,33 @@ export const getIntentById = query({
     } catch {
       return null;
     }
-    return serializeBookingIntent(intent);
+    const serialized = serializeBookingIntent(intent);
+    const room = await ctx.db.get(intent.matchroomId);
+    const zone = room?.zoneId ? await ctx.db.get(room.zoneId as Id<"zones">) : null;
+    const creator = await ctx.db.get(intent.createdByUid);
+    const branch = Array.isArray(zone?.branches)
+      ? zone.branches.find((candidate: any) => String(candidate?.id || "") === String(room?.branchId || ""))
+      : null;
+    return {
+      ...serialized,
+      receiptMatchroomTitle: room?.title || null,
+      receiptGame: room?.game || intent.game || null,
+      receiptFormat: room?.format || null,
+      receiptVenueName: zone?.venueBrandName || zone?.name || null,
+      receiptBranchName: branch?.branchDisplayName || branch?.name || branch?.areaLabel || null,
+      receiptVenueStatus: zone && room?.zoneAdminApproved
+        ? "confirmed"
+        : zone
+          ? "awaiting_confirmation"
+          : room?.zoneId
+            ? "unresolved"
+            : "pending",
+      receiptIsTestDocument: Boolean(zone?.isDemo || String(creator?.email || "").endsWith("@matchhai.demo")),
+      receiptScheduledDate: room?.scheduledDate || null,
+      receiptScheduledTime: room?.scheduledTime || null,
+      receiptDurationMinutes: room?.durationMinutes || null,
+      receiptSeatCount: Array.isArray(intent.selectedSlots) ? intent.selectedSlots.length : 0,
+    };
   },
 });
 

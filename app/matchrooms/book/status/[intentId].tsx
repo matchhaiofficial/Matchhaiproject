@@ -6,6 +6,7 @@ import React, { useEffect, useState } from "react";
 import {
     ActivityIndicator,
     Alert,
+    Image,
     ScrollView,
     Text,
     View,
@@ -24,12 +25,27 @@ import { cancelBookingIntent } from "../../../../src/services/convex/bookingServ
 import { COLORS } from "../../../../src/theme";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
-import { formatVenueDateTime } from "../../../../src/utils/matchroomTime";
+import * as FileSystem from "expo-file-system/legacy";
+import { formatVenueClock, formatVenueDate, formatVenueDateTime } from "../../../../src/utils/matchroomTime";
+import { getCanonicalGameLabel } from "../../../../src/utils/gameLabels";
 import { buildBookingReceiptHtml } from "../../../../src/utils/bookingReceipt";
 import Logger from "../../../../src/utils/logger";
 import { PAYMENT_VERIFICATION_SAFE_MESSAGE, PAYMENT_SUPPORT_WITH_ORDER_HINT } from "../../../../src/utils/paymentUiCopy";
 import { buildLegacyMatchroomsHref } from "../../../../src/navigation/routes";
 import styles from "../../../../app-shared/matchrooms/book/status/status.styles";
+
+function formatReceiptSessionRange(date: string, time: string, durationMinutes: number) {
+    const parts = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const clock = time.match(/^(\d{1,2}):(\d{2})$/);
+    if (!parts || !clock || durationMinutes <= 0) return "Schedule not provided";
+    const total = Number(clock[1]) * 60 + Number(clock[2]) + durationMinutes;
+    const endDate = new Date(Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]) + Math.floor(total / 1440)))
+        .toISOString().slice(0, 10);
+    const endClock = `${String(Math.floor((total % 1440) / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+    const dateLabel = formatVenueDate(date, { weekday: true, year: true });
+    const endDateLabel = endDate !== date ? ` · ${formatVenueDate(endDate, { year: true })}` : "";
+    return `${dateLabel} · ${formatVenueClock(time)} – ${formatVenueClock(endClock)}${endDateLabel}`;
+}
 
 export default function BookingStatusScreen() {
     const { intentId, gateway, paymentStatus: paymentStatusParam, orderRefNum } = useLocalSearchParams() as {
@@ -395,33 +411,63 @@ export default function BookingStatusScreen() {
         if (!intent || !user?._id || String(intent.createdByUid) !== String(user._id) || downloadingReceipt) return;
         setDownloadingReceipt(true);
         try {
-            const game = String(roomData?.game || intent.game || "Matchroom");
-            const title = String(roomData?.title || game);
-            const venue = String(roomData?.zoneName || roomData?.venueName || "Venue not provided");
-            const branch = String(roomData?.branchName || roomData?.walkIn?.branchName || "");
-            const dateTime = roomData?.scheduledDate && roomData?.scheduledTime
-                ? formatVenueDateTime(String(roomData.scheduledDate), String(roomData.scheduledTime), true)
+            const receiptIntent = intent as any;
+            const game = getCanonicalGameLabel(String(receiptIntent.receiptGame || roomData?.game || intent.game || ""));
+            const title = String(receiptIntent.receiptMatchroomTitle || roomData?.title || `${game} matchroom`);
+            const venueStatus = String(receiptIntent.receiptVenueStatus || "unresolved");
+            const venueName = String(receiptIntent.receiptVenueName || roomData?.zoneName || roomData?.venueName || "");
+            const venue = venueName
+                ? `${venueName}${venueStatus === "awaiting_confirmation" ? " · Awaiting venue confirmation" : ""}`
+                : venueStatus === "pending" || venueStatus === "awaiting_confirmation"
+                    ? "Awaiting venue confirmation"
+                    : "Venue details unavailable";
+            const branch = String(receiptIntent.receiptBranchName || roomData?.branchName || roomData?.walkIn?.branchName || "");
+            const scheduledDate = String(receiptIntent.receiptScheduledDate || roomData?.scheduledDate || "");
+            const scheduledTime = String(receiptIntent.receiptScheduledTime || roomData?.scheduledTime || "");
+            const durationMinutes = Number(receiptIntent.receiptDurationMinutes || roomData?.durationMinutes || 0);
+            const dateTime = scheduledDate && scheduledTime
+                ? formatReceiptSessionRange(scheduledDate, scheduledTime, durationMinutes)
                 : "Schedule not provided";
             const amount = `${String(intent.pricing?.currency || roomData?.paymentCurrency || "PKR")} ${Number(intent.heldAmount || intent.pricing?.totalCost || 0).toLocaleString("en-PK")}`;
+            const isReleased = intent.heldStatus === "released";
+            const isRefunded = intent.heldStatus === "refunded";
+            const isCaptured = intent.heldStatus === "captured";
+            const documentTitle = isRefunded ? "Refund Receipt" : isReleased ? "Reservation Release Confirmation" : isCaptured ? "Payment Receipt" : "Booking Reservation";
+            const reference = String((intent as any).publicReference || intent.id || intent._id || intentId);
+            const fileName = `MatchHai-${isRefunded ? "Refund" : isReleased ? "Release" : isCaptured ? "Payment" : "Reservation"}-${reference.slice(-10)}-${Date.now()}.pdf`;
+            const logoUri = Image.resolveAssetSource(require("../../../../assets/logo.png"))?.uri;
             const html = buildBookingReceiptHtml({
-                reference: String(intent.id || intent._id || intentId),
-                createdDate: intent.createdAt ? formatVenueDateTime(new Date(intent.createdAt).toISOString().slice(0, 10), "", false) : "",
+                reference,
+                createdDate: formatVenueDate(new Date(), { year: true }),
                 title,
-                gameAndFormat: [game, roomData?.format].filter(Boolean).join(" · ") || "Not provided",
+                gameAndFormat: [game, receiptIntent.receiptFormat || roomData?.format].filter(Boolean).join(" · ") || "Game details unavailable",
                 venueAndBranch: [venue, branch].filter(Boolean).join(" · "),
                 scheduled: dateTime,
-                duration: roomData?.durationMinutes ? `${Math.round(Number(roomData.durationMinutes) / 60 * 100) / 100} hr` : "Not provided",
-                seats: intent.selectedSlots.length,
+                duration: Number(receiptIntent.receiptDurationMinutes || roomData?.durationMinutes) ? `${Math.round(Number(receiptIntent.receiptDurationMinutes || roomData?.durationMinutes) / 60 * 100) / 100} hr` : "Duration unavailable",
+                seats: Number(receiptIntent.receiptSeatCount || intent.selectedSlots.length),
                 amount,
                 financialState,
                 paymentReference: activeOrderRefNum,
+                paymentMethod: "MatchHai Wallet",
+                documentTitle,
+                logoUri,
+                isTestDocument: Boolean(receiptIntent.receiptIsTestDocument || roomData?.isDemo),
+                disclosure: isReleased
+                    ? "The booking reservation was released to the MatchHai Wallet. This document confirms release; it is not a cash refund."
+                    : isRefunded
+                        ? "The booking payment was refunded to the MatchHai Wallet. This document confirms the refund state shown above."
+                        : isCaptured
+                            ? "This receipt reflects funds captured for the booking at the time it was generated."
+                            : "This document confirms a wallet reservation. Reserved funds are held in the MatchHai Wallet and are not a completed payment.",
             });
             const file = await Print.printToFileAsync({ html, base64: false });
             if (!(await Sharing.isAvailableAsync())) {
                 showToast({ type: "error", title: "Receipt ready", message: "File sharing is unavailable on this device." });
                 return;
             }
-            await Sharing.shareAsync(file.uri, { mimeType: "application/pdf", UTI: "com.adobe.pdf", dialogTitle: "Save or share booking receipt" });
+            const targetUri = FileSystem.documentDirectory ? `${FileSystem.documentDirectory}${fileName}` : file.uri;
+            if (targetUri !== file.uri) await FileSystem.moveAsync({ from: file.uri, to: targetUri });
+            await Sharing.shareAsync(targetUri, { mimeType: "application/pdf", UTI: "com.adobe.pdf", dialogTitle: fileName });
         } catch (error) {
             Logger.error("BookingStatus", "Receipt generation failed", error);
             showToast({ type: "error", title: "Receipt unavailable", message: "Could not create the booking receipt. Please try again." });
