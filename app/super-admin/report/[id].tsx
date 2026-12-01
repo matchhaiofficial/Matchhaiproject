@@ -4,7 +4,6 @@ import {
   ActivityIndicator,
   Alert,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -85,6 +84,7 @@ export default function SuperAdminReportDetail() {
   const [activeAction, setActiveAction] = useState<ModAction | null>(null);
   const [actionText, setActionText] = useState("");
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [showActionChoices, setShowActionChoices] = useState(false);
   useRouteLogger("SuperAdminReportDetail", { reportId });
 
   const loadReport = async () => {
@@ -160,6 +160,7 @@ export default function SuperAdminReportDetail() {
     setDraftStatus(null);
     setActionText("");
     setActiveAction(action);
+    setShowActionChoices(false);
   };
 
   const closeAction = () => {
@@ -414,7 +415,7 @@ export default function SuperAdminReportDetail() {
   const moderationNotes = report?.moderationNotes || [];
 
   return (
-    <Screen style={styles.screen} scroll={false} keyboardAvoiding>
+    <Screen style={styles.screen} scroll keyboardAvoiding scrollProps={{ keyboardShouldPersistTaps: "handled", keyboardDismissMode: "on-drag" }}>
       <AppHeader title="Report Detail" onBack={() => router.back()} inlineTitle />
 
       {loading ? (
@@ -430,7 +431,7 @@ export default function SuperAdminReportDetail() {
           <Text style={styles.emptyTitle}>Report not found.</Text>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <View style={styles.content}>
           <View style={styles.card}>
             <View style={styles.rowBetween}>
               <Text style={styles.reason}>{report.reason}</Text>
@@ -448,7 +449,12 @@ export default function SuperAdminReportDetail() {
             {report.resolvedByName ? (
               <Text style={styles.meta}>Resolved By: {report.resolvedByName} | {formatDate(report.resolvedAt)}</Text>
             ) : null}
-            {report.description ? <Text style={styles.description}>{report.description}</Text> : null}
+            <View style={styles.descriptionPanel}>
+              <Text style={styles.contextLabel}>Original report description</Text>
+              <Text style={report.description?.trim() ? styles.description : styles.missingDescription}>
+                {report.description?.trim() || "No additional description was provided with this report."}
+              </Text>
+            </View>
           </View>
 
           {/* Target record */}
@@ -567,27 +573,18 @@ export default function SuperAdminReportDetail() {
             <Text style={styles.helperText}>
               Context-aware actions for this report. Destructive actions require a reason and a confirmation.
             </Text>
-            <View style={styles.actionRow}>
-              {moderationActions.map((action) => (
-                <Pressable
-                  key={action.key}
-                  style={[
-                    action.variant === "danger"
-                      ? styles.dangerButton
-                      : action.variant === "primary"
-                        ? styles.primaryButton
-                        : styles.secondaryButton,
-                    activeAction && activeAction.key === action.key ? styles.activeAction : null,
-                  ]}
-                  onPress={() => openAction(action)}
-                  disabled={busyAction !== null || busyStatus !== null}
-                >
-                  <Text style={action.variant === "danger" || action.variant === "primary" ? styles.dangerButtonText : styles.secondaryButtonText}>
-                    {action.label}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
+            <Pressable style={styles.secondaryButton} onPress={() => setShowActionChoices((visible) => !visible)} disabled={busyAction !== null || busyStatus !== null} accessibilityRole="button" accessibilityState={{ expanded: showActionChoices }}>
+              <Text style={styles.secondaryButtonText}>{activeAction?.label || "Choose moderation action"}</Text>
+            </Pressable>
+            {showActionChoices ? (
+              <View style={styles.actionChoiceList}>
+                {moderationActions.map((action) => (
+                  <Pressable key={action.key} style={action.destructive ? styles.dangerChoice : styles.actionChoice} onPress={() => openAction(action)}>
+                    <Text style={action.destructive ? styles.dangerButtonText : styles.secondaryButtonText}>{action.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
 
             <View style={styles.divider} />
 
@@ -723,7 +720,7 @@ export default function SuperAdminReportDetail() {
               </View>
             </View>
           ) : null}
-        </ScrollView>
+        </View>
       )}
     </Screen>
   );
@@ -809,16 +806,21 @@ const styles = StyleSheet.create({
   },
   meta: {
     color: COLORS.textSecondary,
-    fontFamily: FONTS.martelRegular,
+    fontFamily: FONTS.interRegular,
     fontSize: 13,
   },
   description: {
     marginTop: SPACING.sm,
     color: COLORS.text,
-    fontFamily: FONTS.martelRegular,
+    fontFamily: FONTS.interRegular,
     fontSize: 14,
     lineHeight: 22,
   },
+  descriptionPanel: { marginTop: SPACING.sm, padding: SPACING.md, borderRadius: RADII.lg, backgroundColor: COLORS.backgroundDark, gap: SPACING.xs },
+  missingDescription: { color: COLORS.textSecondary, fontFamily: FONTS.interRegular, fontSize: 14, lineHeight: 21 },
+  actionChoiceList: { gap: SPACING.sm, marginTop: SPACING.xs },
+  actionChoice: { minHeight: 48, justifyContent: "center", paddingHorizontal: SPACING.md, borderRadius: RADII.lg, backgroundColor: COLORS.overlayLight, borderWidth: 1, borderColor: COLORS.cardBorder },
+  dangerChoice: { minHeight: 48, justifyContent: "center", paddingHorizontal: SPACING.md, borderRadius: RADII.lg, backgroundColor: "rgba(239,83,80,0.16)", borderWidth: 1, borderColor: COLORS.error },
   sectionTitle: {
     color: COLORS.text,
     fontFamily: FONTS.heading,
@@ -826,7 +828,7 @@ const styles = StyleSheet.create({
   },
   helperText: {
     color: COLORS.textSecondary,
-    fontFamily: FONTS.martelRegular,
+    fontFamily: FONTS.interRegular,
     fontSize: 13,
     lineHeight: 20,
   },
@@ -843,7 +845,7 @@ const styles = StyleSheet.create({
   },
   contextValue: {
     color: COLORS.textSecondary,
-    fontFamily: FONTS.martelRegular,
+    fontFamily: FONTS.interRegular,
     fontSize: 14,
     lineHeight: 22,
   },
@@ -873,7 +875,7 @@ const styles = StyleSheet.create({
   },
   bannerText: {
     color: COLORS.text,
-    fontFamily: FONTS.martelRegular,
+    fontFamily: FONTS.interRegular,
     fontSize: 13,
   },
   actionRow: {
@@ -904,7 +906,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.lg,
     backgroundColor: COLORS.overlayLight,
     color: COLORS.text,
-    fontFamily: FONTS.martelRegular,
+    fontFamily: FONTS.interRegular,
     fontSize: 14,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm,

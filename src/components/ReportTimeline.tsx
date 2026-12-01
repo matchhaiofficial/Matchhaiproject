@@ -70,7 +70,7 @@ const styles = StyleSheet.create({
   emptyText: {
     marginTop: SPACING.sm,
     color: COLORS.textSecondary,
-    fontFamily: FONTS.martelRegular,
+    fontFamily: FONTS.interRegular,
     fontSize: 13,
     lineHeight: 20,
   },
@@ -112,7 +112,7 @@ const styles = StyleSheet.create({
   itemMeta: {
     marginTop: 2,
     color: COLORS.textSecondary,
-    fontFamily: FONTS.martelRegular,
+    fontFamily: FONTS.interRegular,
     fontSize: 12,
   },
 });

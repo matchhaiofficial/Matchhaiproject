@@ -256,7 +256,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.backgroundDark,
     color: COLORS.text,
     padding: SPACING.md,
-    fontFamily: FONTS.martelRegular,
+    fontFamily: FONTS.interRegular,
     fontSize: 14,
     marginTop: 2,
   },
