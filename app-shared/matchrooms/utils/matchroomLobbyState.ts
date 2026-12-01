@@ -1,5 +1,7 @@
 import { Matchroom } from "../../../src/services/convex/matchService";
 import { SkillTier } from "../../../src/services/skillRatingService";
+import { buildMatchroomQrPayload } from "../../../src/utils/matchroomQrPayload";
+export { buildMatchroomQrPayload } from "../../../src/utils/matchroomQrPayload";
 
 const WALKIN_SKILL_TIERS: SkillTier[] = [
   "Beginner",
@@ -274,7 +276,7 @@ export function deriveMatchroomLobbyState(
   // synthesize one from the room id — outsiders receive `matchCode: null`, and
   // a code derived from the public id would defeat that server-side gating.
   const matchCode = room?.matchCode || "";
-  const qrValue = room?.id ? `matchhai://matchrooms/${room.id}` : "";
+  const qrValue = buildMatchroomQrPayload(room?.id);
 
   return {
     isWalkInRoom,

@@ -29,9 +29,12 @@ import * as FileSystem from "expo-file-system/legacy";
 import { formatVenueClock, formatVenueDate, formatVenueDateTime } from "../../../../src/utils/matchroomTime";
 import { getCanonicalGameLabel } from "../../../../src/utils/gameLabels";
 import { buildBookingReceiptHtml } from "../../../../src/utils/bookingReceipt";
+import { getReceiptFontFaceCss } from "../../../../src/utils/receiptFonts";
+import { buildMatchroomReceiptQrDataUri } from "../../../../src/utils/matchroomReceiptQr";
 import Logger from "../../../../src/utils/logger";
 import { PAYMENT_VERIFICATION_SAFE_MESSAGE, PAYMENT_SUPPORT_WITH_ORDER_HINT } from "../../../../src/utils/paymentUiCopy";
 import { buildLegacyMatchroomsHref } from "../../../../src/navigation/routes";
+import { buildMatchroomQrPayload } from "../../../../src/utils/matchroomQrPayload";
 import styles from "../../../../app-shared/matchrooms/book/status/status.styles";
 
 function formatReceiptSessionRange(date: string, time: string, durationMinutes: number) {
@@ -412,15 +415,14 @@ export default function BookingStatusScreen() {
         setDownloadingReceipt(true);
         try {
             const receiptIntent = intent as any;
+            if (intent.matchroomId && roomData === undefined) {
+                showToast({ type: "info", title: "Matchroom loading", message: "Wait for the matchroom access details to load, then create the receipt again." });
+                return;
+            }
             const game = getCanonicalGameLabel(String(receiptIntent.receiptGame || roomData?.game || intent.game || ""));
             const title = String(receiptIntent.receiptMatchroomTitle || roomData?.title || `${game} matchroom`);
             const venueStatus = String(receiptIntent.receiptVenueStatus || "unresolved");
             const venueName = String(receiptIntent.receiptVenueName || roomData?.zoneName || roomData?.venueName || "");
-            const venue = venueName
-                ? `${venueName}${venueStatus === "awaiting_confirmation" ? " · Awaiting venue confirmation" : ""}`
-                : venueStatus === "pending" || venueStatus === "awaiting_confirmation"
-                    ? "Awaiting venue confirmation"
-                    : "Venue details unavailable";
             const branch = String(receiptIntent.receiptBranchName || roomData?.branchName || roomData?.walkIn?.branchName || "");
             const scheduledDate = String(receiptIntent.receiptScheduledDate || roomData?.scheduledDate || "");
             const scheduledTime = String(receiptIntent.receiptScheduledTime || roomData?.scheduledTime || "");
@@ -428,29 +430,59 @@ export default function BookingStatusScreen() {
             const dateTime = scheduledDate && scheduledTime
                 ? formatReceiptSessionRange(scheduledDate, scheduledTime, durationMinutes)
                 : "Schedule not provided";
-            const amount = `${String(intent.pricing?.currency || roomData?.paymentCurrency || "PKR")} ${Number(intent.heldAmount || intent.pricing?.totalCost || 0).toLocaleString("en-PK")}`;
+            const amountValue = Number(intent.heldAmount ?? intent.pricing?.totalCost ?? 0);
+            const amount = `${String(intent.pricing?.currency || roomData?.paymentCurrency || "PKR")} ${new Intl.NumberFormat("en-PK", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amountValue)}`;
             const isReleased = intent.heldStatus === "released";
             const isRefunded = intent.heldStatus === "refunded";
             const isCaptured = intent.heldStatus === "captured";
+            const isRoomTerminal = ["completed", "cancelled", "expired"].includes(String(roomData?.status || "").toLowerCase())
+                || isCancelled || isExpired || isReleased || isRefunded;
             const documentTitle = isRefunded ? "Refund Receipt" : isReleased ? "Reservation Release Confirmation" : isCaptured ? "Payment Receipt" : "Booking Reservation";
             const reference = String((intent as any).publicReference || intent.id || intent._id || intentId);
-            const fileName = `MatchHai-${isRefunded ? "Refund" : isReleased ? "Release" : isCaptured ? "Payment" : "Reservation"}-${reference.slice(-10)}-${Date.now()}.pdf`;
-            const logoUri = Image.resolveAssetSource(require("../../../../assets/logo.png"))?.uri;
+            const issuedAt = new Date();
+            const issuedToken = issuedAt.toISOString().slice(0, 19).replace(/[-:T]/g, "");
+            const fileName = `Matchhai-${isRefunded ? "Refund" : isReleased ? "Release" : isCaptured ? "Payment" : "Reservation"}-${reference.slice(-10)}-${issuedToken}.pdf`;
+            const logoFileUri = Image.resolveAssetSource(require("../../../../assets/receipt-logo.png"))?.uri;
+            const logoBase64 = logoFileUri ? await FileSystem.readAsStringAsync(logoFileUri, { encoding: FileSystem.EncodingType.Base64 }) : "";
+            const logoUri = logoBase64 ? `data:image/png;base64,${logoBase64}` : null;
+            const fontFaceCss = await getReceiptFontFaceCss();
+            const matchroomId = String(intent.matchroomId || "");
+            const matchCode = !isRoomTerminal && roomData?.canViewCheckIn ? String(roomData?.matchCode || "") : "";
+            const qrPayload = !isRoomTerminal && roomData?.canViewCheckIn && matchroomId
+                ? buildMatchroomQrPayload(matchroomId)
+                : "";
+            const qrDataUri = buildMatchroomReceiptQrDataUri(qrPayload);
+            const resourceCategory = [roomData?.requestedResourceAssetType, roomData?.requestedResourceTier, roomData?.requestedResourceSurface]
+                .filter(Boolean).join(" · ");
+            const amountLabel = isRefunded ? "Amount refunded" : isReleased ? "Amount released" : isCaptured ? "Amount paid" : "Amount reserved";
             const html = buildBookingReceiptHtml({
                 reference,
-                createdDate: formatVenueDate(new Date(), { year: true }),
+                createdDate: formatVenueDate(issuedAt, { year: true }),
                 title,
                 gameAndFormat: [game, receiptIntent.receiptFormat || roomData?.format].filter(Boolean).join(" · ") || "Game details unavailable",
-                venueAndBranch: [venue, branch].filter(Boolean).join(" · "),
+                venueAndBranch: [venueName, branch].filter(Boolean).join(" · "),
                 scheduled: dateTime,
                 duration: Number(receiptIntent.receiptDurationMinutes || roomData?.durationMinutes) ? `${Math.round(Number(receiptIntent.receiptDurationMinutes || roomData?.durationMinutes) / 60 * 100) / 100} hr` : "Duration unavailable",
                 seats: Number(receiptIntent.receiptSeatCount || intent.selectedSlots.length),
                 amount,
+                amountLabel,
+                totalLabel: isRefunded ? "Total refunded" : isReleased ? "Total released" : isCaptured ? "Total paid" : "Total reserved",
                 financialState,
                 paymentReference: activeOrderRefNum,
                 paymentMethod: "MatchHai Wallet",
                 documentTitle,
                 logoUri,
+                fontFaceCss,
+                venueName: venueName || null,
+                branchName: branch || null,
+                venueConfirmationStatus: venueStatus === "confirmed" ? "Confirmed" : venueStatus === "awaiting_confirmation" ? "Awaiting venue confirmation" : venueStatus === "pending" ? "Pending" : venueStatus === "unresolved" ? "Unavailable" : "Status unavailable",
+                gameName: game,
+                formatName: String(receiptIntent.receiptFormat || roomData?.format || ""),
+                resourceCategory: resourceCategory || null,
+                matchroomId: matchroomId || null,
+                matchCode: matchCode || null,
+                matchroomQrDataUri: qrDataUri,
+                matchroomAccessUnavailableReason: isRoomTerminal ? "This matchroom is closed. Historical participation access is unavailable." : "Matchroom QR is unavailable until authorized matchroom details are available.",
                 isTestDocument: Boolean(receiptIntent.receiptIsTestDocument || roomData?.isDemo),
                 disclosure: isReleased
                     ? "The booking reservation was released to the MatchHai Wallet. This document confirms release; it is not a cash refund."

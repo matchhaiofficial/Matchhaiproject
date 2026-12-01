@@ -566,8 +566,23 @@ async function sanitizeZoneVisibleReport(ctx: any, report: any) {
     reporterUid,
     reportedUserId,
     reportedUserName,
+    moderationNotes,
+    reviewerNote,
+    reviewedByUid,
+    resolvedByUid,
     ...safeReport
   } = enriched;
+  return safeReport;
+}
+
+function sanitizeReporterVisibleReport(report: any) {
+  const {
+    moderationNotes,
+    reviewerNote,
+    reviewedByUid,
+    resolvedByUid,
+    ...safeReport
+  } = report;
   return safeReport;
 }
 
@@ -587,7 +602,7 @@ export const getMineById = query({
     if (!report || String(report.reporterUid) !== String(user._id)) {
       throw new Error("Report not found.");
     }
-    return await enrichReportForReporter(ctx, report);
+    return sanitizeReporterVisibleReport(await enrichReportForReporter(ctx, report));
   },
 });
 
@@ -609,7 +624,7 @@ export const listByReporter = query({
       .order("desc")
       .collect();
 
-    return await Promise.all(reports.map((report) => enrichReportForReporter(ctx, report)));
+    return await Promise.all(reports.map(async (report) => sanitizeReporterVisibleReport(await enrichReportForReporter(ctx, report))));
   },
 });
 
@@ -623,7 +638,7 @@ export const listMine = query({
       .collect();
 
     const filtered = args.status ? reports.filter((report: any) => report.status === args.status) : reports;
-    return await Promise.all(sortReportsDesc(filtered).map((report) => enrichReportForReporter(ctx, report)));
+    return await Promise.all(sortReportsDesc(filtered).map(async (report) => sanitizeReporterVisibleReport(await enrichReportForReporter(ctx, report))));
   },
 });
 
@@ -644,7 +659,7 @@ export const listMineByStatusPage = query({
     const filtered = args.status ? reports.filter((report: any) => report.status === args.status) : reports;
     const sorted = sortReportsDesc(filtered);
     const pageDocs = sorted.slice(offset, offset + limit);
-    const page = await Promise.all(pageDocs.map((report) => enrichReportForReporter(ctx, report)));
+    const page = await Promise.all(pageDocs.map(async (report) => sanitizeReporterVisibleReport(await enrichReportForReporter(ctx, report))));
     const nextOffset = offset + page.length;
     const isDone = nextOffset >= sorted.length;
     return {

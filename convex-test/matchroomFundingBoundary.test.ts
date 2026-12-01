@@ -220,6 +220,24 @@ describe("matchroom funding authority", () => {
     expect(result.ledger).toHaveLength(1);
   });
 
+  test("parallel duplicate submissions create one synthetic booking and one charge", async () => {
+    const { actor, args, state } = await fixture();
+    const results = await Promise.allSettled([
+      actor.mutation(api.matchrooms.create, args),
+      actor.mutation(api.matchrooms.create, args),
+    ]);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(2);
+    const sameHostRetries = results;
+    expect(sameHostRetries[0]).toMatchObject({ status: "fulfilled" });
+    expect(sameHostRetries[1]).toMatchObject({ status: "fulfilled" });
+    if (sameHostRetries[0].status !== "fulfilled" || sameHostRetries[1].status !== "fulfilled") throw new Error("Same-host retry unexpectedly failed");
+    expect(sameHostRetries[0].value).toBe(sameHostRetries[1].value);
+    const result = await state();
+    expect(result.rooms).toHaveLength(1);
+    expect(result.user?.walletBalance).toBe(85);
+    expect(result.ledger).toHaveLength(1);
+  });
+
   test("same create key cannot change covered seats while retaining the same total", async () => {
     const { actor, args, state } = await fixture();
     await actor.mutation(api.matchrooms.create, args);

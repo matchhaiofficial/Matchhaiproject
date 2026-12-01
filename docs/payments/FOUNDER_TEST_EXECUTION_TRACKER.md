@@ -340,4 +340,34 @@ Expo Go Metro is running on port 8081 with `--go --lan --clear`. On this host, t
 - **Passed:** `npm run typecheck` (exit 0); focused Jest command (4 suites, 12 passed, 0 failed, 0 skipped); `npx vitest run convex-test/matchroomAvailabilitySearch.test.ts --testTimeout=20000` (1 suite, 2 passed, 0 failed, 0 skipped); `git diff --check`.
 - **Failed then passed with adjusted runner timeout:** `npx vitest run convex-test/matchroomAvailabilitySearch.test.ts` hit the repository's default 5-second limit in both tests under host load. Re-running the same tests with a 20-second per-test timeout passed both; no project configuration or fixtures were changed.
 - **Moderation authorization regression coverage:** `npx jest __tests__/unit/permissions.superAdmin.test.ts __tests__/security/superAdminAbuse.test.ts __tests__/security/remediationContracts.test.ts __tests__/security/journeyWiringContracts.test.ts --runInBand` passed, 4 suites / 27 tests. These cover super-admin role/allowlist resolution, negative escalation cases, and source-level report/moderation wiring contracts. No focused behavioral test currently exercises report create → retrieval of optional description or each moderation action's authorization/audit effects; those remain pending.
-- **Not run / still pending:** direct report lifecycle and per-action moderation behavior tests, actual concurrent create against a live fixture, Expo Go PDF sharing, Android keyboard/layout tests, visual handset checks, and founder/Mubeen acceptance. No tests were marked todo.
+- **Superseded by the final refinement update below:** direct report lifecycle/moderation behavior tests now have isolated fixtures; device acceptance and live distinct-conflict testing remain pending.
+
+### Cycle 04 final refinement execution (2026-12-01)
+
+This section is the current status for QA-004, QA-006, QA-011, QA-016, QA-017, QA-018, QA-019 and QA-020. It supersedes earlier “no report automation” notes above. It does not constitute founder acceptance.
+
+| Defect | Implementation | Automated verification | Physical device / founder status |
+|---|---|---|---|
+| QA-004 | Refined branded PDF and four synthetic states. Active authorized rooms include the shared lobby QR payload and viewer-scoped match code; closed states show a historical reference only. | Receipt unit suite: 5 passed. Four Edge desktop PDFs each contain one A4 page. Independent local QR decode returned exact room-01/02 payloads for reservation/captured samples; release/refund previews correctly have no scannable QR. | Expo Print save/share, second-phone scan, printed scan and native app navigation pending. |
+| QA-006 | Inter body / Montserrat headings remain in report/timeline and are embedded in receipt HTML from bundled font assets. | Typecheck, receipt/UI tests passed. | Font fallback and accessibility scaling on handset pending. |
+| QA-011 | Availability overlay refinements remain implemented. | No new overlay-specific test in this pass. | Narrow screen and safe-area retest pending. |
+| QA-016 | Warning after success is a stale/reactive query over the slot just consumed by the successful create, not evidence of a failed allocation. The preserved local trace has exactly one held PKR 301 wallet row, one linked accepted request/room and one booked PS5 resource. | An isolated Convex regression now submits two identical creates concurrently and asserts one room and one debit. | No distinct competing-room/device trace yet; shared booking and financial data untouched. |
+| QA-017 | Exact request card selection, stale deep-link dismissal and current server checks retained. | Existing request action/expiry focused suites passed in prior Cycle 04 run. | Exact linked request actions and role/access checks remain pending on device. |
+| QA-018 | Report descriptions remain distinct from moderation notes; reporter-facing report reads strip internal notes/reviewer text; Super Admin detail displays description or honest historical empty state. | Isolated Convex tests cover submission, persistence, reporter/Super Admin retrieval, missing descriptions, role denial and internal-note privacy; UI rendering tests passed. | Founder submission/details review pending. |
+| QA-019 | Existing moderation actions and policy retained. | Isolated fixtures cover warning, 7-day/permanent suspension, internal note, Mark Reviewed, Resolve, authorization, required input and audit effects; UI tests verify empty suspension reason blocks and destructive suspension requires confirmation. | Device confirmation and moderation notification/audit review pending. |
+| QA-020 | Single keyboard-aware scroll surface and drag dismissal remain. | Typecheck passed; no device claim. | Android keyboard, multiline form and scrolling acceptance pending. |
+
+Latest command results:
+
+- `npm run typecheck` — passed (exit 0).
+- `npx jest __tests__/unit/bookingReceipt.test.ts __tests__/ui/SuperAdminReportDetail.test.tsx --runInBand --testTimeout=20000` — passed, 2 suites / 8 tests.
+- `npx vitest run convex-test/reportsAccess.test.ts convex-test/reportModeration.test.ts --testTimeout=30000` — passed, 2 files / 7 tests.
+- `npx vitest run convex-test/matchroomFundingBoundary.test.ts --testNamePattern='parallel duplicate submissions' --testTimeout=30000` — passed, one selected test (38 other cases skipped by the focused test-name filter).
+- Local independent JS QR decoding of desktop preview PNGs: reservation → `matchhai://matchrooms/SYNTHETIC-C04-ROOM-01`; captured payment → `matchhai://matchrooms/SYNTHETIC-C04-ROOM-02`; release/refund intentionally omit active QR images. Synthetic codes `SYNTHETIC-C04-01/02` map to their corresponding distinct sample room IDs.
+- Each refreshed PDF is one A4 page with readable content in the desktop preview. Browser rendering is not Expo Print or physical scan acceptance. Samples and generator are listed in the defect register.
+
+### Expo connection state (2026-12-01, rechecked)
+
+The single Metro process is already running as `expo start --go --lan --clear` on port 8081; no restart was needed. Host-side `GET /status` returned 200 on localhost, LAN `192.168.1.2`, and this machine's Tailscale address `100.104.57.118`. Expo Go URLs: `exp://192.168.1.2:8081` (same LAN) and `exp://100.104.57.118:8081` (tailnet). Convex local `:3210/version` returned 200. The host Tailscale address and process-side endpoint were verified, but no Tailscale CLI/peer probe or Mubeen handset was available; Mubeen-to-host reachability remains unverified. No development URL is embedded in receipt QR payloads. Connection QR PNGs were not regenerated because these URLs match the prior snapshot.
+
+QA-001 remains unresolved and QA-013 policy remains unapproved. The 212 canonical payment criteria are unchanged. Tests and rendering used isolated synthetic fixtures; no shared account, balance, booking, report, venue, persistent local database, cloud deployment, gateway or production state was altered.
