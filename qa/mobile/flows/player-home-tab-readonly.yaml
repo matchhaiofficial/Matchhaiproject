@@ -1,0 +1,24 @@
+appId: host.exp.exponent
+name: Player Home tab navigation (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# Home is an icon tab with a zero-bounds label on the SM-A325F. Use the point
+# inside its clickable app-tab bounds, not the Android system navigation bar.
+- openLink: exp://192.168.1.2:8081
+- runFlow:
+    when:
+      visible: "Venue Details"
+    commands:
+      - back
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- tapOn: "Discover"
+- tapOn:
+    point: "20%,90%"
+- extendedWaitUntil:
+    visible: "Profile"
+    timeout: 20000
+- assertVisible: "Discover"

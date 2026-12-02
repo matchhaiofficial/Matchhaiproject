@@ -1,0 +1,35 @@
+appId: host.exp.exponent
+name: Player Discover public profile (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# Discover and profile entry execute Convex queries. Tap within the first card's
+# identity area, away from the Add action. Do not retain any profile fields.
+- openLink: exp://192.168.1.2:8081
+- runFlow:
+    when:
+      visible: "Filters"
+    commands:
+      - tapOn: "Done"
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- tapOn: "Discover"
+- extendedWaitUntil:
+    visible: "Search (rooms|players|teams|venues)\\.\\.\\."
+    timeout: 15000
+- tapOn: "Players"
+- extendedWaitUntil:
+    visible: "\\d+ players? found"
+    timeout: 15000
+- assertNotVisible: "No Players Found"
+- tapOn:
+    point: "44%, 33%"
+- extendedWaitUntil:
+    visible: "Trust"
+    timeout: 20000
+- assertVisible: "Recent Activity"
+- back
+- assertVisible: "Players"
+- tapOn: "Home"

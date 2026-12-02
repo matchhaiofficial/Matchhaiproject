@@ -1,0 +1,24 @@
+appId: host.exp.exponent
+name: Player Profile tab route (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# Uses a point inside the Profile tab's verified Galaxy A32 bounds.
+- openLink: exp://192.168.1.2:8081
+- runFlow:
+    when:
+      visible: "Venue Details"
+    commands:
+      - back
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- tapOn: "Discover"
+- tapOn:
+    point: "80%,90%"
+- extendedWaitUntil:
+    visible: "Profile"
+    timeout: 20000
+- assertVisible: "Discover"
+- takeScreenshot: player-profile-route

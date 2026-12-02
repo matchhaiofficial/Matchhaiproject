@@ -1,0 +1,51 @@
+appId: host.exp.exponent
+name: Player Team Challenge detail (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# Opens a current user's challenge workspace only when one exists. Never use
+# payment, accept/reject, venue, lineup, chat, or sharing controls.
+- openLink: exp://192.168.1.2:8081
+- runFlow:
+    when:
+      visible: "Team Challenge"
+    commands:
+      - back
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- tapOn: "Discover"
+- tapOn:
+    point: "20%,90%"
+- extendedWaitUntil:
+    visible: "Home"
+    timeout: 20000
+- tapOn:
+    point: "7%,6%"
+- extendedWaitUntil:
+    visible: "My Challenges"
+    timeout: 15000
+- tapOn: "My Challenges"
+- extendedWaitUntil:
+    visible: "Active"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "Open challenge workspace"
+    commands:
+      - scrollUntilVisible:
+          element: "Open challenge workspace"
+          direction: DOWN
+          timeout: 10000
+      - tapOn:
+          text: "Open challenge workspace"
+          index: 0
+      - extendedWaitUntil:
+          visible: "Team Challenge"
+          timeout: 20000
+      - assertVisible: "Team Challenge"
+      - pressKey: BACK
+      - assertVisible: "My Challenges"
+- pressKey: BACK
+- assertVisible: "Home"

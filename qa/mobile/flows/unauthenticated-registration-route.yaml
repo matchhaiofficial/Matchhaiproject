@@ -1,0 +1,20 @@
+appId: host.exp.exponent
+name: Logged-out registration route (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# Navigation only: do not enter details or create an account.
+- openLink: exp://192.168.1.2:8081
+- runFlow:
+    when:
+      visible: "Reset password"
+    commands:
+      - tapOn: "Back to login"
+- extendedWaitUntil:
+    visible: "Welcome back"
+    timeout: 180000
+- assertVisible: "Email or Phone"
+- tapOn: "Create an account"
+- waitForAnimationToEnd:
+    timeout: 5000

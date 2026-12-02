@@ -1,0 +1,40 @@
+appId: host.exp.exponent
+name: Player My Matchrooms list (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# Reads the user's hosted/joined lists without opening a room or changing data.
+- openLink: exp://192.168.1.2:8081
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- tapOn: "Discover"
+- tapOn:
+    point: "80%,90%"
+- extendedWaitUntil:
+    visible: "Profile"
+    timeout: 20000
+- scrollUntilVisible:
+    element: "Recent Matches"
+    direction: DOWN
+    timeout: 20000
+- assertVisible: "Recent Matches"
+- tapOn:
+    text: "View All"
+    index: 1
+- extendedWaitUntil:
+    visible: "My Matchrooms"
+    timeout: 20000
+- assertVisible: "Search matchrooms..."
+- assertVisible: "Hosted.*"
+- tapOn: "Search matchrooms..."
+- inputText: "qa-auto-001-no-match-20261202"
+- assertVisible: "qa-auto-001-no-match-20261202"
+- eraseText
+- assertVisible: "Search matchrooms..."
+- hideKeyboard
+- tapOn: "Joined.*"
+- assertVisible: "Joined.*"
+- pressKey: BACK
+- assertVisible: "Profile"

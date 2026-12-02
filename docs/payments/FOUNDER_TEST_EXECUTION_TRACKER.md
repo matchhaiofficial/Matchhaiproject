@@ -409,3 +409,25 @@ QA-001 and QA-013 remain unresolved; the 212 canonical payment-migration criteri
 ### Final handover clarification — 2026-12-02
 
 The focused Convex suite was rerun after adding the pending-request/invitation regression: `npx vitest run convex-test/playerBlocking.test.ts` passed 7/7. In the broader seven-file run listed above, `playerBlocking.test.ts` was at its earlier six-test state (95/95 overall); the new seventh case then passed independently. Do not add those overlapping runs together as a single 102-test run. Final `npm run typecheck` passed after the blocked-screen error boundary change, and final `git diff --check` passed after these documentation edits. The Android export generated an Expo JavaScript/Hermes bundle and public app metadata; it did not generate a native Android manifest or APK. Metro's host-side HTTP and WebSocket probes and the current Expo QR payloads are verified, while actual handset routing, login/timeout behavior, and the full seven-account identity check remain pending. Six users have founder-local QA markers (four also have the synthetic-local marker); this does not confirm all seven expected accounts.
+
+### QA-AUTO-001 residual status — 2026-12-02
+
+This update supersedes earlier statements that the seven expected local personas could not be mapped. An alias-scoped, read-only Convex profile query found all seven profiles. It did not prove Better Auth password login or role-specific device navigation. No credential handover was available, no password/account state was changed, and Super Admin 02's `mustChangePassword=true` state prevented a safe login attempt. Detailed alias-only state is in `qa/mobile/qa-auto-001-report.md`; no names, emails, or user IDs are copied into this tracker.
+
+| Alias | Local profile state | QA gate |
+|---|---|---|
+| Player 01 | Demo/founder QA markers; verified synthetic-local KYC | Login/role screen not verified |
+| Player 02 | Demo/founder QA markers; verified synthetic-local KYC | Login/role screen not verified |
+| Player 03 | Founder-local unverified marker; KYC `not_started` | Preserve unverified state; login not verified |
+| Zone Admin 01 | Zone account; verified synthetic-local KYC marker; one owned zone | Login/role screen not verified |
+| Zone Admin 02 | Zone account; verified synthetic-local KYC marker; one owned zone | Login/role screen not verified |
+| Super Admin 01 | Demo/founder QA super-admin profile; KYC unset | Login/role screen not verified |
+| Super Admin 02 | Super-admin profile; not marked demo or founder QA seed | `mustChangePassword=true`; no login/reset attempted |
+
+After the founder unlocked the authorized Galaxy A32, `qa/mobile/flows/expo-go-project-launch.yaml` passed on 2026-12-02 in `qa/mobile/evidence/runs/20261202-174437-843`. The wireless ADB device remained authorized, local Metro/Convex/Better Auth checks remained healthy, and the app launched the local Expo Go project. This is a repeated launch smoke, not a new unique coverage criterion.
+
+The physical synthetic Expo Print check already passed in `qa/mobile/evidence/runs/20261202-170242-012`: Expo Print generated a one-page TEST ONLY PDF and its QR payload was decoded locally; captured and app-cache PDF files were removed. Physical camera scanning, a receipt generated from a real booking flow, native share/save behavior, and the production-app deep link remain unverified. The temporary route, Maestro flow, collector, and ADB reverse port 3212 were removed.
+
+Wallet findings remain P0/inconclusive. Opening Wallet previously invoked `repairRejectedRefundsForCaptain`; its result was not captured and the founder answered “not sure” about any observed balance/refund change. Current log windows postdate the screenshot. Read-only synthetic records showed no current rejected/paid team challenge for Player 01 or Player 02 in the inspected scope, but cannot reconstruct prior state or prove the mutation had no effect. Do not reopen the shared Wallet route or alter financial data. The isolated `teamRefundBoundary` suite passed 20/20; the three focused Wallet UI suites had 25 passes and one overview timeout, with no primitive-child exception reproduced. QA-001 remains unresolved and QA-013 remains unapproved.
+
+The physical ledger now has 39 unique checks: 34 passed, 2 failed (Wallet overview/transactions loading), 1 partial (profile accessibility), 1 unresolved (QA-001), and 1 blocked (landscape, portrait-only app orientation). The 45-row broader coverage inventory is separate from that ledger. The 212 canonical payment-migration criteria remain unchanged. The complete fixture plan is documented but nothing was seeded into the persistent shared local database. QA-AUTO-001 remains partial; do not start PRIV-001 until the remaining evidence and approval gates are resolved.

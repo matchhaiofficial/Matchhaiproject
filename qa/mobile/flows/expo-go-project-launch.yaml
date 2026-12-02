@@ -1,0 +1,13 @@
+appId: host.exp.exponent
+name: Expo Go opens Matchhai local project (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# Expo Go hosts the project; never clear its state or use Matchhai's standalone
+# application package ID here.
+- openLink: exp://192.168.1.2:8081
+- extendedWaitUntil:
+    visible: "Email or Phone|Discover"
+    timeout: 180000
+- assertVisible: "Email or Phone|Discover"

@@ -1,0 +1,42 @@
+﻿appId: host.exp.exponent
+name: Player My Team detail (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# Opens a visible existing team only to inspect its read-only detail presentation.
+# Never press join, leave, invite, challenge, rename, report, or delete actions.
+- openLink: exp://192.168.1.2:8081
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- tapOn: "Discover"
+- tapOn: "Teams"
+- extendedWaitUntil:
+    visible: "My Teams"
+    timeout: 15000
+- tapOn: "My Teams"
+- extendedWaitUntil:
+    visible: "Search teams\\.\\.\\.|No teams found|\\d+ teams? found"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "No teams found"
+    commands:
+      - assertVisible: "No teams found"
+- runFlow:
+    when:
+      visible: "\\d+ teams? found"
+    commands:
+      - tapOn: "VIEW"
+      - extendedWaitUntil:
+          visible: "Team Stats"
+          timeout: 20000
+      - assertVisible: "Team Stats"
+      - scrollUntilVisible:
+          element: "Lineup"
+          direction: DOWN
+          timeout: 20000
+      - assertVisible: "Lineup"
+      - pressKey: BACK
+      - assertVisible: "My Teams"

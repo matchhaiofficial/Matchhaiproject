@@ -1,0 +1,35 @@
+appId: host.exp.exponent
+name: Player Discover player filter (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# Player discovery filters update local state and rerun a query. Restore All.
+- openLink: exp://192.168.1.2:8081
+- runFlow:
+    when:
+      visible: "Filters"
+    commands:
+      - tapOn: "Done"
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- tapOn: "Discover"
+- extendedWaitUntil:
+    visible: "Search (rooms|players|teams|venues)\\.\\.\\."
+    timeout: 15000
+- tapOn: "Players"
+- tapOn:
+    point: "88%, 14%"
+- extendedWaitUntil:
+    visible: "Filters"
+    timeout: 10000
+- assertVisible: "Game"
+- assertVisible: "FC26"
+- tapOn: "FC26"
+- assertVisible: "1"
+- tapOn: "All"
+- assertVisible: "0"
+- tapOn: "Done"
+- assertVisible: "Players"
+- tapOn: "Home"

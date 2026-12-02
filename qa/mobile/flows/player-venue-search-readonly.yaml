@@ -1,0 +1,29 @@
+appId: host.exp.exponent
+name: Player venue list search (read-only)
+tags:
+  - smoke
+  - read-only
+---
+- openLink: exp://192.168.1.2:8081
+- runFlow:
+    when:
+      visible: "Venue Details"
+    commands:
+      - back
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- tapOn: "Discover"
+- tapOn: "Venues"
+- extendedWaitUntil:
+    visible: "Search venues..."
+    timeout: 20000
+- tapOn: "Search venues..."
+- inputText: "qa-venue-filter-20261202"
+- assertVisible: "qa-venue-filter-20261202"
+- extendedWaitUntil:
+    visible: "No Venues Found|\\d+ venues? found"
+    timeout: 20000
+- eraseText
+- assertVisible: "Search venues..."
+- hideKeyboard

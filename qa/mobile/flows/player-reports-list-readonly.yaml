@@ -1,0 +1,33 @@
+﻿appId: host.exp.exponent
+name: Player My Reports list and tabs (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# Reads the user's report-status tabs without opening a report or changing it.
+- openLink: exp://192.168.1.2:8081
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- tapOn:
+    point: "20%,90%"
+- extendedWaitUntil:
+    visible: "Home"
+    timeout: 20000
+- tapOn:
+    point: "7%,6%"
+- extendedWaitUntil:
+    visible: "My Reports"
+    timeout: 15000
+- tapOn: "My Reports"
+- extendedWaitUntil:
+    visible: "Pending"
+    timeout: 20000
+- assertVisible: "Reviewed"
+- assertVisible: "Resolved"
+- tapOn: "Reviewed"
+- assertVisible: "Reviewed"
+- tapOn: "Resolved"
+- assertVisible: "Resolved"
+- pressKey: BACK
+- assertVisible: "Home"

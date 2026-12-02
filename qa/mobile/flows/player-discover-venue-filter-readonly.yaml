@@ -1,0 +1,35 @@
+appId: host.exp.exponent
+name: Player Discover venue filter (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# Venue type filters update local state and rerun a discovery query. Restore All.
+- openLink: exp://192.168.1.2:8081
+- runFlow:
+    when:
+      visible: "Filters"
+    commands:
+      - tapOn: "Done"
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- tapOn: "Discover"
+- extendedWaitUntil:
+    visible: "Search (rooms|players|teams|venues)\\.\\.\\."
+    timeout: 15000
+- tapOn: "Venues"
+- tapOn:
+    point: "88%, 14%"
+- extendedWaitUntil:
+    visible: "Filters"
+    timeout: 10000
+- assertVisible: "Venue Type"
+- assertVisible: "Gaming Zones"
+- tapOn: "Gaming Zones"
+- assertVisible: "1"
+- tapOn: "All Venues"
+- assertVisible: "0"
+- tapOn: "Done"
+- assertVisible: "Venues"
+- tapOn: "Home"

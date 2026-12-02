@@ -1,0 +1,40 @@
+﻿appId: host.exp.exponent
+name: Player Friends list and filters (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# Reads the friends list and local status filters; does not open profiles or chats.
+- openLink: exp://192.168.1.2:8081
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- tapOn:
+    point: "20%,90%"
+- extendedWaitUntil:
+    visible: "Home"
+    timeout: 20000
+- tapOn:
+    point: "7%,6%"
+- extendedWaitUntil:
+    visible: "My Friends"
+    timeout: 15000
+- tapOn: "My Friends"
+- extendedWaitUntil:
+    visible: "Search friends by username"
+    timeout: 20000
+- assertVisible: "Total Friends"
+- assertVisible: "Online"
+- assertVisible: "Offline"
+- tapOn: "Search friends by username"
+- inputText: "qa-no-friend-7x9"
+- assertVisible: "No friends (match this filter|yet)"
+- eraseText
+- extendedWaitUntil:
+    visible: "Search friends by username"
+    timeout: 5000
+- hideKeyboard
+- tapOn: "Offline.*"
+- assertVisible: "Offline"
+- pressKey: BACK
+- assertVisible: "Home"

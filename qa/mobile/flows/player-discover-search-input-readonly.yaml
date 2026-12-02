@@ -1,0 +1,27 @@
+appId: host.exp.exponent
+name: Player Discover search text input (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# Uses an impossible query, checks input, and clears it without submitting.
+# Search is a Convex query; this flow performs no state-changing action.
+- openLink: exp://192.168.1.2:8081
+- runFlow:
+    when:
+      visible: "Venue Details"
+    commands:
+      - back
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- tapOn: "Discover"
+- extendedWaitUntil:
+    visible: "Search (rooms|players|teams|venues)\\.\\.\\."
+    timeout: 15000
+- tapOn: "Search (rooms|players|teams|venues)\\.\\.\\."
+- inputText: "qa-device-input-20261202"
+- assertVisible: "qa-device-input-20261202"
+- eraseText
+- assertVisible: "Search (rooms|players|teams|venues)\\.\\.\\."
+- hideKeyboard

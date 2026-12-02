@@ -1,0 +1,27 @@
+appId: host.exp.exponent
+name: Player Discover players and teams lists (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# Opens list tabs only; it does not open a record or invoke a mutation.
+- openLink: exp://192.168.1.2:8081
+- runFlow:
+    when:
+      visible: "Venue Details"
+    commands:
+      - back
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- tapOn: "Discover"
+- tapOn: "Players"
+- extendedWaitUntil:
+    visible: "Search players\\.\\.\\.|No players found|\\d+ players? found"
+    timeout: 30000
+- assertVisible: "Players"
+- tapOn: "Teams"
+- extendedWaitUntil:
+    visible: "Search teams\\.\\.\\.|No teams found|\\d+ teams? found"
+    timeout: 30000
+- assertVisible: "Teams"

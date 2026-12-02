@@ -1,0 +1,87 @@
+appId: host.exp.exponent
+name: Player My Report detail (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# Opens the current player's own report detail only when a report exists.
+# Report text is not captured; no moderation or follow-up action is available here.
+- openLink: exp://192.168.1.2:8081
+- runFlow:
+    when:
+      visible: "Report Detail"
+    commands:
+      - back
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- tapOn: "Discover"
+- tapOn:
+    point: "20%,90%"
+- extendedWaitUntil:
+    visible: "Home"
+    timeout: 20000
+- tapOn:
+    point: "7%,6%"
+- extendedWaitUntil:
+    visible: "My Reports"
+    timeout: 15000
+- tapOn: "My Reports"
+- extendedWaitUntil:
+    visible: "Pending"
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "Open report details"
+    commands:
+      - scrollUntilVisible:
+          element: "Open report details"
+          direction: DOWN
+          timeout: 10000
+      - tapOn:
+          text: "Open report details"
+          index: 0
+      - extendedWaitUntil:
+          visible: "Report Timeline"
+          timeout: 20000
+      - assertVisible: "Report Detail"
+      - pressKey: BACK
+      - assertVisible: "My Reports"
+- tapOn: "Reviewed"
+- runFlow:
+    when:
+      visible: "Open report details"
+    commands:
+      - scrollUntilVisible:
+          element: "Open report details"
+          direction: DOWN
+          timeout: 10000
+      - tapOn:
+          text: "Open report details"
+          index: 0
+      - extendedWaitUntil:
+          visible: "Report Timeline"
+          timeout: 20000
+      - assertVisible: "Report Detail"
+      - pressKey: BACK
+      - assertVisible: "My Reports"
+- tapOn: "Resolved"
+- runFlow:
+    when:
+      visible: "Open report details"
+    commands:
+      - scrollUntilVisible:
+          element: "Open report details"
+          direction: DOWN
+          timeout: 10000
+      - tapOn:
+          text: "Open report details"
+          index: 0
+      - extendedWaitUntil:
+          visible: "Report Timeline"
+          timeout: 20000
+      - assertVisible: "Report Detail"
+      - pressKey: BACK
+      - assertVisible: "My Reports"
+- pressKey: BACK
+- assertVisible: "Home"

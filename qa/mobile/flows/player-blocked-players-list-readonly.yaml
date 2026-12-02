@@ -1,0 +1,44 @@
+appId: host.exp.exponent
+name: Player Blocked Players list (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# Reads the blocked-player list only. Never select an Unblock control.
+- openLink: exp://192.168.1.2:8081
+- runFlow:
+    when:
+      visible: "Blocked players could not be loaded\\."
+    commands:
+      - back
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- tapOn: "Discover"
+- tapOn:
+    point: "20%,90%"
+- extendedWaitUntil:
+    visible: "Home"
+    timeout: 20000
+- tapOn:
+    point: "7%,6%"
+- extendedWaitUntil:
+    visible: "Blocked Players"
+    timeout: 15000
+- tapOn: "Blocked Players"
+- extendedWaitUntil:
+    visible: "No blocked players|Unblock|Blocked players could not be loaded\\."
+    timeout: 20000
+- assertVisible: "Blocked Players"
+- runFlow:
+    when:
+      visible: "No blocked players"
+    commands:
+      - assertVisible: "Players you block will appear here\\."
+- runFlow:
+    when:
+      visible: "Blocked players could not be loaded\\."
+    commands:
+      - assertVisible: "Retry"
+- pressKey: BACK
+- assertVisible: "Home"

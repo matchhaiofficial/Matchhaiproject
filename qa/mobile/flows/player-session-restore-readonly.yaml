@@ -1,0 +1,15 @@
+appId: host.exp.exponent
+name: Player session restore after Expo Go relaunch (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# stopApp preserves Expo Go app data; this flow does not clear state or log out.
+- stopApp
+- openLink: exp://192.168.1.2:8081
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- assertVisible: "Home"
+- assertVisible: "Profile"
+- assertNotVisible: "Sign in|Log in"

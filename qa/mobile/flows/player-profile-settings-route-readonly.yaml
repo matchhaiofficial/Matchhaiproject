@@ -1,0 +1,25 @@
+﻿appId: host.exp.exponent
+name: Player Profile settings route (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# The Galaxy A32 settings icon is the rightmost verified action on Profile.
+- openLink: exp://192.168.1.2:8081
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- tapOn: "Discover"
+- tapOn:
+    point: "80%,90%"
+- extendedWaitUntil:
+    visible: "Profile"
+    timeout: 20000
+- tapOn:
+    point: "89%,6%"
+- extendedWaitUntil:
+    visible: "Edit Profile"
+    timeout: 20000
+- assertVisible: "Basic Info"
+- back
+- assertVisible: "Discover"

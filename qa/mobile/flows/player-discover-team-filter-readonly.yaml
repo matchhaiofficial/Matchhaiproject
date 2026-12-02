@@ -1,0 +1,40 @@
+appId: host.exp.exponent
+name: Player Discover team filter (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# Discover team filters are local UI state and their list refresh is a Convex
+# query. Select a filter, verify the drawer remains responsive, then reset it.
+- openLink: exp://192.168.1.2:8081
+- runFlow:
+    when:
+      visible: "Filters"
+    commands:
+      - tapOn: "Done"
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- tapOn: "Discover"
+- extendedWaitUntil:
+    visible: "Search (rooms|players|teams|venues)\\.\\.\\."
+    timeout: 15000
+- tapOn: "Teams"
+- extendedWaitUntil:
+    visible: "Browse"
+    timeout: 10000
+- tapOn: "Browse"
+- tapOn:
+    point: "88%, 14%"
+- extendedWaitUntil:
+    visible: "Filters"
+    timeout: 10000
+- assertVisible: "Availability"
+- assertVisible: "Recruiting Now"
+- tapOn: "Recruiting Now"
+- assertVisible: "1"
+- tapOn: "Reset"
+- assertVisible: "0"
+- tapOn: "Done"
+- assertVisible: "Teams"
+- tapOn: "Home"

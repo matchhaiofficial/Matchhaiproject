@@ -1,0 +1,61 @@
+appId: host.exp.exponent
+name: Player Discover venue details (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# Reads the venue list and, when one exists, opens the first visible card.
+# It does not call, share, report, or start a matchroom.
+- openLink: exp://192.168.1.2:8081
+- runFlow:
+    when:
+      visible: "Venue Details"
+    commands:
+      - back
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- tapOn: "Discover"
+- tapOn: "Venues"
+- extendedWaitUntil:
+    visible: "Search venues..."
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "No Venues Found|\\d+ venues? found"
+    timeout: 30000
+- runFlow:
+    when:
+      visible: "No Venues Found"
+    commands:
+      - assertVisible: "Try adjusting your search or filters."
+- runFlow:
+    when:
+      visible: "Court|Zone|Hybrid"
+    commands:
+      - tapOn: "Court|Zone|Hybrid"
+      - extendedWaitUntil:
+          visible: "Venue Details"
+          timeout: 20000
+      - assertVisible: "Venue Details"
+      - extendedWaitUntil:
+          visible: "Games & Resources|Venue details unavailable"
+          timeout: 20000
+      - runFlow:
+          when:
+            visible: "Games & Resources"
+          commands:
+            - scrollUntilVisible:
+                element: "Games & Resources"
+                direction: DOWN
+                timeout: 20000
+            - assertVisible: "Games & Resources"
+            - scrollUntilVisible:
+                element: "Operating hours"
+                direction: UP
+                timeout: 20000
+            - assertVisible: "Operating hours"
+      - runFlow:
+          when:
+            visible: "Venue details unavailable"
+          commands:
+            - assertVisible: "Venue details unavailable"

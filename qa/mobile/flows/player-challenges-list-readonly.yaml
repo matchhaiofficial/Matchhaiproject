@@ -1,0 +1,30 @@
+﻿appId: host.exp.exponent
+name: Player My Challenges list and tabs (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# Reads active/history lists only; never opens a challenge workspace or action.
+- openLink: exp://192.168.1.2:8081
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- tapOn:
+    point: "20%,90%"
+- extendedWaitUntil:
+    visible: "Home"
+    timeout: 20000
+- tapOn:
+    point: "7%,6%"
+- extendedWaitUntil:
+    visible: "My Challenges"
+    timeout: 15000
+- tapOn: "My Challenges"
+- extendedWaitUntil:
+    visible: "Active"
+    timeout: 20000
+- assertVisible: "History"
+- tapOn: "History"
+- assertVisible: "History"
+- pressKey: BACK
+- assertVisible: "Home"

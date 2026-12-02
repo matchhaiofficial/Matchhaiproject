@@ -1,0 +1,125 @@
+# Mobile end-to-end coverage inventory
+
+This inventory maps implemented app routes to proposed physical-device
+scenarios. `Not run` means no execution evidence exists. A route or flow
+definition alone is not coverage. The 2026-12-02 physical smoke session used an
+authorized Samsung Galaxy A32 over authenticated Wireless debugging, Metro on
+the laptop LAN, and ADB reverse for local backend ports. Account and fixture
+access remain separate gates for scenarios that require them.
+
+## Classification
+
+- **RO**: read-only navigation or presentation check.
+- **REV**: reversible synthetic interaction; fixture and cleanup must be known.
+- **FIN**: financially state-changing, even when a mock provider is used.
+- **MOD**: moderation or destructive action.
+- **SEQ**: sequential multi-account test on one phone.
+- **2DEV**: requires simultaneous accounts on two devices.
+- **BE**: backend-only behavior, to be covered by existing Jest/Convex tests.
+- **NATIVE**: native-build dependent; Expo Go capability must be established first.
+- **PROVIDER**: external provider/sandbox dependent.
+
+## Authentication and account
+
+| ID | Scenario | Class | Route/evidence | Status |
+|---|---|---|---|---|
+| AUTH-01 | Open local Expo Go project; verify login or existing home screen | RO | `app/index.tsx`, `app/auth/login.tsx`; `evidence/matchhai-login-20261202.png` | Passed: physical Galaxy A32 opened local project and displayed login; no credentials entered |
+| AUTH-02 | Existing approved player login and role-specific landing | RO, SEQ | `app/auth/login.tsx`, `app/(player)/(tabs)/index.tsx`; `qa-auto-001-report.md` roster audit | Partial: all seven expected local user profiles were found by alias in a read-only query. Password login was not independently verified, the already-authenticated player's alias was not captured, and role-specific landing remains unverified because no protected credential handover is available. Super Admin 02 is marked `mustChangePassword=true`; no login/reset was attempted |
+| AUTH-03 | Logout and session restoration after relaunch | RO, SEQ | auth context and role layouts; `flows/player-session-restore-readonly.yaml` | Partial: Expo Go was stopped without clearing app data and the authenticated player tabs returned after relaunch; logout was not run |
+| AUTH-04 | Zone Admin and Super Admin role routing | RO, SEQ | `app/zone/`, `app/super-admin/` | Blocked: credentials absent |
+| AUTH-05 | Registration, verification, forgot/reset/change-password boundaries | RO/REV, NATIVE | `app/auth/*`; `evidence/matchhai-register-step1-20261202.png` | Partial: password recovery route and empty registration Step 1 opened; no fields entered or submitted; verification/reset/change-password not run |
+| AUTH-06 | Player 03 unverified KYC presentation and gate | RO, SEQ | auth and player discovery | Blocked: account handover absent; state must remain unverified |
+
+## Player discovery, profile, and communication
+
+| ID | Scenario | Class | Route/evidence | Status |
+|---|---|---|---|---|
+| PLAY-01 | Home and primary tab navigation | RO | `app/(player)/(tabs)/`; `flows/player-home-tab-readonly.yaml` | Partial: authenticated Player dashboard and Home/Discover tab navigation verified; other top-level destinations remain only partly covered |
+| PLAY-02 | Discover Matchrooms, search, filters, and detail | RO | `discover.tsx`, `matchrooms/[id].tsx`; `flows/player-discover-search-input-readonly.yaml`, `flows/player-discover-team-filter-readonly.yaml`, `flows/player-discover-matchroom-filter-readonly.yaml` | Partial: a synthetic no-result query was entered and cleared; Teams/Browse Recruiting Now changed the active count 0→1 and Reset restored 0; Rooms FC26 changed the count 0→1 and selecting All restored 0. Both returned Home. Matchroom results and matchroom detail remain unexplored |
+| PLAY-03 | Discover players, teams, and venues | RO | discover, team, venue routes; `flows/player-discover-player-team-lists-readonly.yaml`, `flows/player-discover-player-filter-readonly.yaml`, `flows/player-discover-public-profile-readonly.yaml`, `flows/player-discover-public-team-detail-readonly.yaml`, `flows/player-discover-venue-filter-readonly.yaml`, `flows/player-venue-search-readonly.yaml`, `flows/player-venue-detail-readonly.yaml` | Partial: Players and Teams list/search states opened; a public player profile rendered generic Trust and Recent Activity sections, then returned without friend, report, or block actions or retained profile content; one public team detail rendered Team Details, Team Stats, and Lineup, then returned without membership or team actions; Players FC26 and Venues Gaming Zones filters each raised the active count 0→1 and restored defaults 1→0; venue search was entered/cleared and one venue detail rendered Games & Resources. Team membership and venue actions remain unexplored |
+| PLAY-04 | Own/public profile, settings, and profile presentation | RO | profile routes, `blocked-players.tsx`; `flows/player-profile-route-readonly.yaml`, `flows/player-profile-settings-route-readonly.yaml` | Partial: Profile, My Games, and Connected Platforms sections were visually confirmed; screenshot account/platform identifiers were redacted. Edit Profile and Basic Info headings rendered and back navigation returned; no edits/saves were made. The My Games detail route was not opened: its focus effect can call `refreshUserStats` when linked-platform identifiers are present, and its Save/assessment handlers mutate profile data; the account’s platform state was not inspected. Other profile actions/settings remain uninspected |
+| PLAY-05 | Notifications, inbox, and chat navigation | RO | `notifications.tsx`, `inbox.tsx`, chat routes | Not run: opening Inbox auto-marks notifications read; friend/chat route entry can mark messages read or create a DM. Avoided to preserve existing state |
+| PLAY-06 | Team membership, invitations, management, and challenges | RO/REV, SEQ | `my-teams.tsx`, `teams/*`; `flows/player-my-teams-list-readonly.yaml`, `flows/player-team-detail-readonly.yaml` | Partial: My Teams list/search rendered; one team detail showed Team Stats and Lineup and returned. No invite, membership, challenge, rename, report, or delete action was used; mutations need fixture review |
+| PLAY-07 | Report/block/unblock flows | MOD, REV, SEQ | `app/(player)/profile/[uid].tsx`, `app/(player)/blocked-players.tsx`; `src/services/convex/reportService.ts`; `flows/player-blocked-players-list-readonly.yaml` | Partial: Blocked Players opened and the populated-list state rendered; no names were retained and no Unblock control was selected. Report submission calls a report mutation, and block/unblock controls mutate friendship state; those actions remain untested without an approved moderation fixture |
+| PLAY-08 | Chat message send/read and simultaneous conversation | REV, 2DEV | chat routes | Not run; one phone only |
+| PLAY-09 | My Reports list, status tabs, and own-report detail | RO | `app/(player)/reports.tsx`, `app/(player)/report/[id].tsx`; `flows/player-reports-list-readonly.yaml`, `flows/player-report-detail-readonly.yaml` | Partial: Pending, Reviewed, and Resolved tabs rendered and switched; an existing Pending report detail showed Report Detail and Report Timeline, then returned. The flow retained no report content or screenshot; moderation remains untested |
+| PLAY-10 | My Friends list, local search, and online-status filter | RO | `app/(player)/friends.tsx`; `flows/player-friends-list-readonly.yaml` | Partial: synthetic no-match text produced the empty-result message; clearing restored the placeholder, then Offline filter switched and returned. All/Online/Offline controls rendered; no friend profile or chat opened |
+| PLAY-11 | My Challenges list, tabs, and workspace presentation | RO | `app/teams/challenges.tsx`, `app/teams/challenge.tsx`; `flows/player-challenges-list-readonly.yaml`, `flows/player-challenge-detail-readonly.yaml` | Partial: Active/History tabs rendered and switched; an existing challenge workspace opened and its generic Team Challenge heading rendered before returning. Repair is a no-op in this branch; no payment, accept/reject, venue, lineup, chat, or share action was used |
+
+## Matchrooms and bookings
+
+| ID | Scenario | Class | Route/evidence | Status |
+|---|---|---|---|---|
+| ROOM-01 | Matchroom list, detail, code/QR, and lifecycle presentation | RO | `matchrooms/my.tsx`, `matchrooms/[id].tsx`; `flows/player-matchrooms-list-readonly.yaml` | Partial: My Matchrooms search field input/clear, Hosted/Joined tabs, tab switching, and back passed; no room record, code/QR, or lifecycle detail opened |
+| ROOM-02 | Create room and inspect availability explorer | REV | `matchrooms/create/`, venue routes | Not run; disposable fixture/cleanup not approved |
+| ROOM-03 | Direct join and captain approval/rejection | REV, SEQ | `matchrooms/[id].tsx` | Not run; shared room mutation not approved |
+| ROOM-04 | Join request, captain action, notification, and membership | REV, SEQ | `matchrooms/[id].tsx` | Not run |
+| ROOM-05 | Booking intent, status, receipt, and match code | FIN, RO | `matchrooms/book/`, `booking/[id].tsx` | Not run; existing financial data preserved |
+| ROOM-06 | Availability/resource conflict behavior | BE, REV | booking and Convex tests | Physical run not started |
+| ROOM-07 | Match result submission/vote lifecycle | REV, SEQ | `matchrooms/result.tsx`, `vote.tsx` | Not run; fixture mutation not approved |
+| ROOM-08 | Concurrent participants/captains on distinct devices | 2DEV, BE | matchroom lifecycle | Blocked: one physical device |
+| ROOM-09 | Player schedule search, tabs, and booking status navigation | RO | `app/(player)/schedule.tsx`; `flows/player-schedule-list-readonly.yaml`, `flows/player-schedule-search-readonly.yaml` | Partial: synthetic no-match search showed the empty state, clearing restored the placeholder, and Upcoming/Waiting/History tabs switched. No record was opened: lobby detail calls `matchrooms.syncLifecycleIfDue` on fetch, and booking status can automatically poll/sync an active Easypaisa attempt. A safe disposable fixture is needed for those detail routes |
+
+## Wallet and payments
+
+| ID | Scenario | Class | Route/evidence | Status |
+|---|---|---|---|---|
+| WAL-01 | Wallet overview and financial wording | FIN | `app/(player)/wallet.tsx`; `evidence/matchhai-wallet-20261202.png` | Failed: Overview remains on a spinner after 10 seconds; no balance, empty state, or error is rendered; QA-001 unresolved. Route focus also invokes `repairRejectedRefundsForCaptain`; outcome from this session is unknown |
+| WAL-02 | Empty/populated transactions and history filters | FIN | `app/(player)/wallet.tsx`; `evidence/matchhai-wallet-20261202.png` | Failed: Transactions tab shows `0+` and remains on a spinner after more than 20 seconds; no history, empty state, or error is rendered. Do not treat the route as read-only until its focus mutation is reviewed |
+| WAL-03 | Simulation history and loading/account-switch states | RO, SEQ | wallet screens | Not run; QA-001 unresolved |
+| WAL-04 | Wallet reservation and booking receipt/PDF presentation | RO, NATIVE | booking/wallet routes | Not run; receipt data access pending |
+| WAL-05 | Booking/payment simulation | FIN, PROVIDER | `matchrooms/book/pay/`, `.maestro/08-mock-payment.yaml` | Not run; no financial mutation approved |
+| WAL-06 | Cancellation/refund boundaries | FIN, BE | existing booking/payment logic | Not run; no cancellation/refund authorized |
+| WAL-07 | Provider-backed payment | FIN, PROVIDER, NATIVE | existing payment screens | Out of physical smoke scope; no real gateway activation |
+
+## Zone Admin
+
+| ID | Scenario | Class | Route/evidence | Status |
+|---|---|---|---|---|
+| ZONE-01 | Dashboard and authorized venue/branch visibility | RO | `zone/(tabs)/index.tsx`, `branches.tsx` | Not run |
+| ZONE-02 | Resource and pricing presentation | RO | zone module routes | Not run |
+| ZONE-03 | Booking requests, alternatives, history, and matchroom context | RO | `zone/modules/bookings.tsx` | Not run |
+| ZONE-04 | Accept/reject/proposal operational action | REV, FIN | zone bookings route | Not run; no operational mutation approved |
+| ZONE-05 | Notifications, wallet, and earnings presentation | RO | zone modules, `zone/wallet.tsx` | Not run |
+| ZONE-06 | Support/audit/settings modules | RO | zone module routes | Not run |
+
+## Super Admin
+
+| ID | Scenario | Class | Route/evidence | Status |
+|---|---|---|---|---|
+| ADMIN-01 | Dashboard and user/venue visibility | RO | super-admin tabs, users, zones | Not run |
+| ADMIN-02 | Report list/detail and original description | RO | `super-admin/(tabs)/reports.tsx`, `report/[id].tsx` | Not run |
+| ADMIN-03 | Moderation action UI, internal notes, and privacy | RO, MOD | report detail routes | Not run; no moderation change authorized |
+| ADMIN-04 | Keyboard avoidance and multiline internal note rendering | RO | report detail routes | Not run |
+| ADMIN-05 | Support tickets, payment/withdrawal/identity screens | RO | super-admin routes | Not run |
+| ADMIN-06 | User suspension, deletion, financial/admin mutations | MOD, FIN | admin routes | Not run; explicitly out of initial run |
+
+## QA Cycle 04 and device capabilities
+
+| ID | Scenario | Class | Route/evidence | Status |
+|---|---|---|---|---|
+| CYCLE4-01 | Receipt layout, PDF pages, generated QR payload, match code | RO, NATIVE | booking receipt implementation; `docs/payments/samples/*QA-SYNTHETIC.pdf`; `evidence/runs/20261202-170242-012/runner-summary.json` | Partial: four synthetic desktop PDFs were audited; handset Expo Print passed on the Galaxy A32 and generated a locally audited one-page 612 x 792 pt synthetic receipt with the expected QR payload. Captured PDF deleted after hash/text/QR audit. Physical camera scanning and a real booking receipt remain unverified |
+| CYCLE4-02 | Android keyboard, scrolling, spacing, rotation, back behavior | RO, NATIVE | Discover search and venue-detail flows; `evidence/rotation-audit-20261202.json`; `app.json` | Partial: text input, keyboard show/hide, down/up scrolling within venue detail, and system back were exercised. Landscape rotation is blocked because the app requests portrait and Android kept rotation at 0; the original device rotation setting was restored. Multiline keyboard avoidance and broader responsive spacing remain untested |
+| CYCLE4-03 | Error/loading/empty-state handling | RO | Wallet, bookings, admin routes; `evidence/matchhai-wallet-20261202.png`; focused Wallet UI suites | Partial: the physical Wallet Overview and Transactions previously remained on spinners; later source review and focused component tests did not reproduce the historical primitive-child exception. One `WalletCompleteHistory` overview test timed out; two other UI suites passed. Wallet was not reopened because its focus handler can trigger refund recovery |
+| CYCLE4-04 | Expo Go native-module limitations | NATIVE | runtime observation | Not run |
+
+## Existing automation boundaries
+
+`.maestro/01-login.yaml` calls `launchApp` with `clearState: true`; subsequent
+flows alter profile games, create rooms, join/approve/reject requests, create
+booking intents, simulate a payment, and submit result/votes. These are not
+read-only smoke tests. Do not run them against shared local data until their
+exact fixtures, expected mutations, and cleanup are reviewed. No existing
+stateful `.maestro/` flow has been run in this workstream. Separate read-only flows under `qa/mobile/flows/`
+were run against the physical device for Expo Go launch, password-recovery
+navigation, registration-route navigation, Discover search input, and venue
+detail navigation, and Players/Teams list presentation. Existing Convex Vitest/Jest
+suites remain the backend and component behavior layer; they do not establish
+physical-device acceptance or password/role access for the full QA account roster.
+
+The read-only local profile audit did verify that all seven named QA profile
+records exist and recorded their synthetic/KYC/access markers in
+`qa-auto-001-report.md` and `evidence/run-summary-20261202.json`. It did not
+verify passwords, Better Auth login, or role-specific screens. The physical
+launch flow was rerun after the founder unlocked the Galaxy and passed in
+`evidence/runs/20261202-174437-843`.

@@ -1,0 +1,33 @@
+﻿appId: host.exp.exponent
+name: Player Schedule list and tabs (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# Reads the player's schedule tabs; never opens a room or booking status action.
+- openLink: exp://192.168.1.2:8081
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- tapOn:
+    point: "20%,90%"
+- extendedWaitUntil:
+    visible: "Home"
+    timeout: 20000
+- tapOn:
+    point: "7%,6%"
+- extendedWaitUntil:
+    visible: "Schedule"
+    timeout: 15000
+- tapOn: "Schedule"
+- extendedWaitUntil:
+    visible: "Upcoming"
+    timeout: 20000
+- assertVisible: "Waiting"
+- assertVisible: "History"
+- tapOn: "Waiting"
+- assertVisible: "Waiting"
+- tapOn: "History"
+- assertVisible: "History"
+- pressKey: BACK
+- assertVisible: "Home"

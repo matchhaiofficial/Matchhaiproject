@@ -1,0 +1,39 @@
+appId: host.exp.exponent
+name: Player Discover public team detail (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# Opening a team uses reactive Convex queries. The captain text is within the
+# card's identity area; do not tap Request to Join or any administrative action.
+- openLink: exp://192.168.1.2:8081
+- runFlow:
+    when:
+      visible: "Filters"
+    commands:
+      - tapOn: "Done"
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- tapOn: "Discover"
+- extendedWaitUntil:
+    visible: "Search (rooms|players|teams|venues)\\.\\.\\."
+    timeout: 15000
+- tapOn: "Teams"
+- extendedWaitUntil:
+    visible: "Browse"
+    timeout: 10000
+- tapOn: "Browse"
+- extendedWaitUntil:
+    visible: "\\d+ public teams? found"
+    timeout: 15000
+- assertNotVisible: "No Teams Found"
+- tapOn: "Cap: .*"
+- extendedWaitUntil:
+    visible: "Team Details"
+    timeout: 20000
+- assertVisible: "Team Stats"
+- assertVisible: "Lineup"
+- back
+- assertVisible: "Browse"
+- tapOn: "Home"

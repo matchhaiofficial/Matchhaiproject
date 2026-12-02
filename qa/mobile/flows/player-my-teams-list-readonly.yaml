@@ -1,0 +1,21 @@
+appId: host.exp.exponent
+name: Player My Teams list route (read-only)
+tags:
+  - smoke
+  - read-only
+---
+# Opens the My Teams list without selecting a team or changing membership.
+- openLink: exp://192.168.1.2:8081
+- runFlow:
+    when:
+      visible: "Venue Details"
+    commands:
+      - back
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 180000
+- tapOn: "Discover"
+- tapOn: "My Teams"
+- extendedWaitUntil:
+    visible: "Search teams\\.\\.\\.|No teams found|\\d+ teams? found"
+    timeout: 20000
