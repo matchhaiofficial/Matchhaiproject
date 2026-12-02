@@ -236,6 +236,20 @@ workspace, checked its generic heading, and returned. The list/detail repair
 helpers are no-ops in this branch; no payment, accept/reject, venue, lineup,
 chat, or share control was used.
 
+**My Games boundary:** source review of `app/(player)/profile/game-details.tsx`
+shows that initial profile loading is a read-only `getById` query. An effect
+then automatically calls `refreshUserStats` when the selected game is active
+and the profile has a matching Steam, FACEIT, or PSN identifier. The Convex
+action can contact the external provider, then write returned platform stats,
+sync timestamps, and recalibrated skill scores through `updatePlatformLinks`.
+Save and assessment controls also mutate profile preferences. A read-only
+aggregate of founder-local QA marked profiles found two Steam/FACEIT-linked
+profiles with an active matching game, but did not safely map those rows to an
+alias. Since the handset's signed-in alias is unknown, do not open My Games
+details on the shared phone. Test rendering with a mocked refresh service;
+test provider behavior only in an isolated local fixture with mocked provider
+responses and disposable profile state. Do not refresh real provider accounts.
+
 The session-restore flow stops Expo Go without clearing state, reopens the
 local project, and checks that the player tabs return:
 
@@ -295,15 +309,15 @@ seven profile matches. Only aliases and QA-relevant state are recorded here;
 names, email addresses, and document IDs were omitted. `authId` being present
 does not prove Better Auth password login is available.
 
-| Alias | Profile state | Synthetic / verification state | Login or role gate |
-|---|---|---|---|
-| Player 01 | Player profile found | Demo and founder-local-QA markers; synthetic-local KYC marker; marked verified; no identity-verification rows | Not suspended; password change not required; login not independently verified |
-| Player 02 | Player profile found | Same synthetic and verified markers as Player 01; no identity-verification rows | Not suspended; password change not required; login not independently verified |
-| Player 03 | Player profile found | Founder-local unverified marker; KYC `not_started`; marked unverified; no identity-verification rows | Wallet and held balances are zero; not suspended; login not independently verified; preserve this KYC state |
-| Zone Admin 01 | Zone account found | Founder-local-QA and synthetic-local KYC markers; marked verified; one owned zone | Not suspended; password change not required; login not independently verified |
-| Zone Admin 02 | Zone account found | Same synthetic and verified markers; one owned zone | Not suspended; password change not required; login not independently verified |
-| Super Admin 01 | System super-admin profile found | Demo and founder-local-QA markers; KYC unset | Active; password change not required; login not independently verified |
-| Super Admin 02 | System super-admin profile found | Not marked demo and no founder-local-QA seed marker; KYC unset | Active but `mustChangePassword=true`, with no password-change timestamp; do not attempt login or reset |
+| Alias | Profile state | `users.authId` / Better Auth | Synthetic / verification state | Login or role gate |
+|---|---|---|---|---|
+| Player 01 | Player profile found | `authId` present; Better Auth component record/password login not independently verified | Demo and founder-local-QA markers; synthetic-local KYC marker; marked verified; no identity-verification rows | Not suspended; password change not required |
+| Player 02 | Player profile found | `authId` present; Better Auth component record/password login not independently verified | Same synthetic and verified markers as Player 01; no identity-verification rows | Not suspended; password change not required |
+| Player 03 | Player profile found | `authId` present; Better Auth component record/password login not independently verified | Founder-local unverified marker; KYC `not_started`; marked unverified; no identity-verification rows | Zero wallet/held balance; not suspended; preserve this KYC state |
+| Zone Admin 01 | Zone account found | `authId` present; Better Auth component record/password login not independently verified | Founder-local-QA and synthetic-local KYC markers; marked verified; one owned zone | Not suspended; password change not required |
+| Zone Admin 02 | Zone account found | `authId` present; Better Auth component record/password login not independently verified | Same synthetic and verified markers; one owned zone | Not suspended; password change not required |
+| Super Admin 01 | System super-admin profile found | `authId` present; Better Auth component record/password login not independently verified | Demo and founder-local-QA markers; KYC unset | Active; password change not required |
+| Super Admin 02 | System super-admin profile found | `authId` present; Better Auth component record/password login not independently verified | Not marked demo and no founder-local-QA seed marker; KYC unset | Active but `mustChangePassword=true`, with no password-change timestamp; do not attempt login or reset |
 
 No role/KYC/password changes were made. Protected credentials were unavailable,
 so only profile-state existence was verified; this does not satisfy persona
@@ -348,6 +362,9 @@ seven persistent shared QA accounts.
 ## Commands and limitations
 
 ```powershell
+$qaToolsRoot = Join-Path $env:LOCALAPPDATA 'Matchhai-QA-Tools'
+$env:JAVA_HOME = Join-Path $qaToolsRoot 'jdk-17\jdk-17.0.21.1+2'
+$env:Path = "$($env:JAVA_HOME)\bin;$(Join-Path $env:LOCALAPPDATA 'Android\Sdk\platform-tools');$(Join-Path $qaToolsRoot 'maestro\maestro\bin');$env:Path"
 java -version
 adb version
 adb devices -l
@@ -420,9 +437,10 @@ See [coverage inventory](./coverage.md) and the ignored local evidence under
 screens from untested authenticated routes; it is not founder acceptance.
 QA-001 remains unresolved: the Wallet loading gate is still not attributed to
 one pending request, and the historical native text runtime error was not
-reproduced. The three focused UI suites produced 25 passes and one timeout in
-`WalletCompleteHistory`; the React Native primitive-child exception did not
-appear, but this does not establish a fix. Do not reopen the shared Wallet
+reproduced. The initial default-timeout batch had one `WalletCompleteHistory`
+timeout; its focused rerun passed, and the full three-suite rerun passed 26/26
+with a 15-second per-test timeout. The React Native primitive-child exception
+did not appear, but this does not establish a fix. Do not reopen the shared Wallet
 route until it can be exercised through isolated fixtures or a reviewed
 read-only mechanism. No protected credential handover was present. QA-013
 financial policy remains unapproved. PRIV-001 remains for the next workstream.

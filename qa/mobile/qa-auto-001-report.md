@@ -84,15 +84,15 @@ omitted. A populated `authId` does not prove that password-based Better Auth
 login is usable. No credentials were available through a protected handover,
 and no login, password reset, or profile mutation was attempted.
 
-| Alias | Profile / fixture state | Verification | Access gate |
-|---|---|---|---|
-| Player 01 | Player profile; demo and founder-local-QA markers; synthetic-local KYC marker | Marked verified; no identity-verification rows | Not suspended; no forced password change; login unverified |
-| Player 02 | Same seeded synthetic player markers | Marked verified; no identity-verification rows | Not suspended; no forced password change; login unverified |
-| Player 03 | Founder-local unverified marker; balances zero | KYC `not_started`, marked unverified; no identity-verification rows | Not suspended; preserve this intentionally unverified state; login unverified |
-| Zone Admin 01 | Zone account; founder-local-QA and synthetic-local KYC markers; one owned zone | Marked verified; no identity-verification rows | Not suspended; login unverified |
-| Zone Admin 02 | Same zone fixture markers; one owned zone | Marked verified; no identity-verification rows | Not suspended; login unverified |
-| Super Admin 01 | System super-admin; demo and founder-local-QA markers | KYC unset; no identity-verification rows | Active; login unverified |
-| Super Admin 02 | System super-admin; not marked demo; no founder-local-QA seed marker | KYC unset; no identity-verification rows | Active with `mustChangePassword=true` and no password-change timestamp; not used |
+| Alias | Profile / fixture state | `users.authId` / Better Auth | Verification | Access gate |
+|---|---|---|---|---|
+| Player 01 | Player profile; demo and founder-local-QA markers; synthetic-local KYC marker | `authId` present; Better Auth component record/password login not independently verified | Marked verified; no identity-verification rows | Not suspended; no forced password change |
+| Player 02 | Same seeded synthetic player markers | `authId` present; Better Auth component record/password login not independently verified | Marked verified; no identity-verification rows | Not suspended; no forced password change |
+| Player 03 | Founder-local unverified marker; balances zero | `authId` present; Better Auth component record/password login not independently verified | KYC `not_started`, marked unverified; no identity-verification rows | Not suspended; preserve intentionally unverified state |
+| Zone Admin 01 | Zone account; founder-local-QA and synthetic-local KYC markers; one owned zone | `authId` present; Better Auth component record/password login not independently verified | Marked verified; no identity-verification rows | Not suspended |
+| Zone Admin 02 | Same zone fixture markers; one owned zone | `authId` present; Better Auth component record/password login not independently verified | Marked verified; no identity-verification rows | Not suspended |
+| Super Admin 01 | System super-admin; demo and founder-local-QA markers | `authId` present; Better Auth component record/password login not independently verified | KYC unset; no identity-verification rows | Active |
+| Super Admin 02 | System super-admin; not marked demo; no founder-local-QA seed marker | `authId` present; Better Auth component record/password login not independently verified | KYC unset; no identity-verification rows | Active with `mustChangePassword=true` and no password-change timestamp; not used |
 
 These profile checks establish that the seven local records exist, not that
 all seven credentials, Better Auth identities, or role-specific navigation
@@ -126,7 +126,7 @@ change before a future test.
 | Discover venue filter | Passed; selected Gaming Zones, confirmed the active filter count changed 0 to 1, restored All Venues to 0, and returned Home. The flow refreshed a discovery query only | `qa/mobile/flows/player-discover-venue-filter-readonly.yaml`; `evidence/runs/20261202-114056-516/runner-summary.json` |
 | Discover venue search | Passed; entered a synthetic no-match query, confirmed the list responded, cleared it, and restored the placeholder without opening a venue | `qa/mobile/flows/player-venue-search-readonly.yaml`; `evidence/runs/20261202-093123-915/runner-summary.json` |
 | Discover venue detail | Passed; opened a visible venue card, rendered Venue Details and Games & Resources, then scrolled down to Games & Resources and back to Operating hours; the unavailable state did not appear and no venue actions were used | `qa/mobile/flows/player-venue-detail-readonly.yaml`; `evidence/runs/20261202-093755-590/runner-summary.json` |
-| Profile route presentation | Partial; Profile, My Games, and Connected Platforms sections were visually confirmed on the physical phone; the retained screenshot has account and platform identifiers redacted. The My Games detail route was not opened because its focus effect can call `refreshUserStats` when linked-platform identifiers are present, and its Save/assessment handlers mutate profile data; the account’s platform state was not inspected. Settings content beyond initial headings and other profile actions remain uninspected | `qa/mobile/flows/player-profile-route-readonly.yaml`; `evidence/runs/20261202-094152-228/runner-summary.json`; source review of `app/(player)/profile/game-details.tsx` |
+| Profile route presentation | Partial; Profile, My Games, and Connected Platforms sections were visually confirmed; account/platform identifiers in the retained screenshot are redacted. Source review and read-only aggregate audit found that the My Games detail route can auto-refresh external stats for active linked games; two founder-QA-marked profiles have active Steam/FACEIT links. Their aliases were not safely mapped to the current handset login, so the detail route remains closed. Save/assessment handlers also mutate profile data. | `qa/mobile/flows/player-profile-route-readonly.yaml`; `evidence/runs/20261202-094152-228/runner-summary.json`; source review of `app/(player)/profile/game-details.tsx`; sanitized local profile-link aggregate |
 | Player Profile Settings route | Passed; Edit Profile and Basic Info rendered, then system back returned without editing or saving profile data | `qa/mobile/flows/player-profile-settings-route-readonly.yaml`; `evidence/runs/20261202-094702-721/runner-summary.json` |
 | My Reports list and own-report detail | Passed; Pending, Reviewed, and Resolved tabs rendered; an existing Pending report opened its generic Report Detail and Report Timeline headings, then returned to the list and Home. No report content or screenshot was retained and no moderation action was used | `qa/mobile/flows/player-reports-list-readonly.yaml`; `qa/mobile/flows/player-report-detail-readonly.yaml`; `evidence/runs/20261202-101207-038/runner-summary.json`; `evidence/runs/20261202-103337-019/runner-summary.json` |
 | Blocked Players list | Passed; the populated list state exposed its generic Unblock control. No control was selected and no player name or screenshot was retained | `qa/mobile/flows/player-blocked-players-list-readonly.yaml`; `evidence/runs/20261202-110146-321/runner-summary.json` |
@@ -247,12 +247,44 @@ The [CLI logs reference](https://docs.convex.dev/cli/reference/logs) and
 [local deployments guide](https://docs.convex.dev/cli/local-deployments)
 describe those supported paths. The mutation outcome remains unknown.
 
+Source and environment review found no scheduled caller of
+`repairRejectedRefundsForCaptain`: `convex/crons.ts` schedules other recovery
+jobs, each behind `MATCHHAI_ENABLE_MAINTENANCE_CRONS=1` plus a per-job flag.
+The global and per-job flags were unset in both `.env.local` and the current
+shell. The available read-only interface does not expose the running Convex
+process's effective scheduled-job registry, so I cannot claim that every local
+cron is disabled. The refund-repair mutation is
+called by Wallet's focus effect and by the explicit `ChallengeRefundRecovery`
+button component; no other production callsite was found. Wallet's automatic
+Easypaisa status sync is a separate path that requires success/pending gateway
+route parameters and an order reference. It does not explain the ordinary
+dashboard Wallet opening recorded here. No recovery function was retriggered.
+
+### My Games external-refresh boundary
+
+`app/(player)/profile/game-details.tsx` loads the signed-in profile with a
+read-only `users.getById` query. A subsequent effect calls
+`refreshUserStats(..., { force: false })` when the selected game is active and
+the account has a matching Steam, FACEIT, or PSN identifier. The Convex
+`users.refreshExternalStats` action checks owner authorization and cooldown,
+calls the provider action(s), then invokes `users.updatePlatformLinks` when
+results are returned. That write can update linked-platform statistics, last
+sync timestamps, and derived skill scores. The effect is automatic on mount;
+the explicit Refresh button forces the call. Save and assessment handlers also
+write game preferences/skill state. In a read-only alias-safe aggregate, two
+founder-QA-marked profiles had active Steam/FACEIT links, but the exact aliases
+were not retained in the aggregate. The signed-in handset alias remains
+unknown, so My Games detail was not opened. Use a mocked service boundary for
+component rendering or an isolated local deployment with mocked provider
+responses and disposable profile state for integration coverage. Do not call
+external providers with existing QA-linked identifiers.
+
 ## Repository verification
 
 - `npm run typecheck`: passed.
 - Focused receipt unit suite, `npx jest __tests__/unit/bookingReceipt.test.ts --runInBand`: 1 suite and 5 tests passed. It verifies receipt HTML and QR construction; physical handset Expo Print also passed with synthetic data (see the handset audit above), while physical camera scanning remains unverified.
 - Isolated Convex refund-boundary suite, `npx vitest run convex-test/teamRefundBoundary.test.ts --testTimeout=30000`: 20 tests passed in the in-memory `convex-test` environment. This covers the bounded team-refund logic and idempotency without touching the persistent local deployment.
-- Focused Wallet UI suites: `WalletRefundContinuation` and `NativePaymentPanel` passed; `WalletCompleteHistory` had 1 test timeout (25 passed, 1 failed across 3 suites). The failing overview test timed out waiting for the Wallet Balance label; React `act(...)` warnings showed delayed history state updates. No primitive-child runtime exception was thrown. This does not reproduce or resolve the historical native error.
+- Focused Wallet UI suites: initial default-timeout run had one `WalletCompleteHistory` overview timeout. The test passed alone with `--testTimeout=15000`, then all three suites passed 26/26 using `--runInBand --testTimeout=15000 --silent`. No React Native primitive-child exception was thrown; this does not reproduce or resolve the historical native error.
 - Jest: 89 suites; 484 passed, 43 todo, and 2 failed. The two failures are in
   `security/remediationContracts.test.ts` and
   `security/journeyWiringContracts.test.ts`, both asserting the existing
