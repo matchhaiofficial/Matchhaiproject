@@ -1022,10 +1022,13 @@ async function cancelMatchroomAndReturnPayments(
       updatedAt: input.now,
     });
   }
-  await ctx.runMutation(internal.matchrooms.returnPaymentsForCancelledMatchroom, {
+  const settlement: any = await ctx.runMutation(internal.matchrooms.returnPaymentsForCancelledMatchroom, {
     matchroomId: input.matchroomId,
     reason: input.reason,
   });
+  if (!settlement?.ok) {
+    throw new Error("Matchroom cancellation settlement requires financial review.");
+  }
 }
 
 async function markCounterOfferUnavailable(ctx: any, input: {
@@ -2525,10 +2528,13 @@ export const rejectBookingRequest = mutation({
         now,
       });
     } else if (request?.matchroomId) {
-      await ctx.runMutation(internal.matchrooms.returnPaymentsForCancelledMatchroom, {
+      const settlement: any = await ctx.runMutation(internal.matchrooms.returnPaymentsForCancelledMatchroom, {
         matchroomId: request.matchroomId,
         reason: "booking_request_rejected",
       });
+      if (!settlement?.ok) {
+        throw new Error("Booking rejection settlement requires financial review.");
+      }
     }
 
     if (request?.requestKind !== "broadcast_fanout") {

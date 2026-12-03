@@ -450,6 +450,30 @@ describe("matchroom funding authority", () => {
     expect((await state()).rooms[0].title).toBe("Synthetic Room");
   });
 
+  test("cancelled-matchroom recovery reports a failed per-intent hold release", async () => {
+    const { t, userId } = await fixture();
+    const matchroomId = await t.run((ctx) => ctx.db.insert("matchrooms", {
+      hostUid: String(userId), hostName: "Synthetic Host", game: "cs2", title: "Settlement Review Room", status: "cancelled",
+      maxPlayers: 2, currentPlayers: 0, players: [], playerUids: [], pricing: { perPlayer: 15, currency: "PKR" },
+      slotsA: [], slotsB: [], createdAt: 1, updatedAt: 1,
+    }));
+    await t.run((ctx) => ctx.db.insert("bookingIntents", {
+      matchroomId, createdByUid: userId, side: "A", selectedSlots: [0], status: "cancelled", paymentStatus: "paid",
+      heldStatus: "held", heldAmount: 15, heldReference: "missing-synthetic-hold", createdAt: 1, updatedAt: 1,
+    }));
+
+    const result = await t.mutation(internal.matchrooms.returnPaymentsForCancelledMatchroom, {
+      matchroomId, reason: "booking_request_rejected",
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors).toEqual(expect.arrayContaining([
+      expect.objectContaining({ stage: "booking_hold_release", message: expect.stringContaining("Intent ") }),
+    ]));
+    expect(await t.run((ctx) => ctx.db.query("bookingIntents").withIndex("by_matchroomId", (q) => q.eq("matchroomId", matchroomId)).first()))
+      .toMatchObject({ heldStatus: "held" });
+  });
+
   test("public seat payment refuses external authority even on an existing confirmed intent", async () => {
     const { t, actor, userId } = await fixture();
     const roomId = await t.run((ctx) => ctx.db.insert("matchrooms", {

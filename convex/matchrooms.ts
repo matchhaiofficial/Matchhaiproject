@@ -7868,6 +7868,12 @@ export const returnPaymentsForCancelledMatchroom = internalMutation({
     let releaseResult: any = null;
     try {
       releaseResult = await releaseHeldBookingIntentsForMatchroom(ctx, args.matchroomId, args.reason);
+      for (const error of releaseResult?.errors || []) {
+        errors.push({
+          stage: "booking_hold_release",
+          message: `Intent ${error.intentId}: ${error.message}`,
+        });
+      }
     } catch (error: any) {
       errors.push({
         stage: "booking_hold_release",
@@ -7878,6 +7884,12 @@ export const returnPaymentsForCancelledMatchroom = internalMutation({
     let capturedRefundResult: any = null;
     try {
       capturedRefundResult = await refundCapturedBookingIntentsForMatchroom(ctx, args.matchroomId, args.reason);
+      for (const error of capturedRefundResult?.errors || []) {
+        errors.push({
+          stage: "booking_capture_refund",
+          message: `Intent ${error.intentId}: ${error.message}`,
+        });
+      }
     } catch (error: any) {
       errors.push({
         stage: "booking_capture_refund",
