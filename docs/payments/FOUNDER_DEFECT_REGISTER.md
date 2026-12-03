@@ -442,3 +442,8 @@ Added isolated public-mutation tests for friend-request sending in both block di
 ### PRIV-001 team invitation identity authorization - 2026-12-04
 
 The public `inviteToTeam` and `respondToTeamInvite` mutations trusted caller-supplied `fromUid` / `userId` without proving those IDs belonged to the authenticated caller. An authenticated player could try sending invitations as a captain or accepting an invitation as its recipient. Both mutations now use the established authenticated-user/KYC helper and reject a mismatched caller before reading or changing invitation state. Focused tests verify both spoofing attempts leave notifications, team membership, and `teamMembers` unchanged. The combined `socialBlockingInteractions.test.ts` suite passed 7/7. Valid on-device flows and wider invite regression remain to verify.
+
+
+### PRIV-001 established-DM interaction boundary follow-up - 2026-12-04
+
+Review of the other public DM mutations found that an existing block prevented `sendMessage` but still allowed generating an attachment upload URL, reacting to an old message, and editing a sent message. These operations now apply the same reciprocal block check. Per-user message deletion remains available as a personal history control, and historical reads remain available. The focused DM tests verify upload/reaction/edit rejection and unchanged historical message content, plus both directions of send rejection; `playerBlocking.test.ts` passed 10/10. The paired player-blocking and social-invitation suites passed 17/17. `npm run typecheck` passed.

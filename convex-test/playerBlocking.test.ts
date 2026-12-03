@@ -80,6 +80,38 @@ describe("PRIV-001 player blocking behavior", () => {
     expect(after.sender?.lastActiveAt).toBeUndefined();
   }, 30000);
 
+  test("an existing DM block stops uploads, reactions, and edits but preserves the message", async () => {
+    const t = convexTest(schema, modules);
+    const fixture = await t.run(async (ctx) => {
+      const senderId = await ctx.db.insert("users", player("dm-mutation-sender", "mutation-sender"));
+      const recipientId = await ctx.db.insert("users", player("dm-mutation-recipient", "mutation-recipient"));
+      const chatroomId = await ctx.db.insert("chatrooms", {
+        type: "dm",
+        participantUids: [String(senderId), String(recipientId)],
+        createdAt: 1,
+      });
+      const messageId = await ctx.db.insert("chatMessages", {
+        chatroomId,
+        senderUid: senderId,
+        senderUsername: "mutation-sender",
+        content: "Original message",
+        createdAt: Date.now(),
+      });
+      await ctx.db.insert("userBlocks", { userId: senderId, blockedUserId: recipientId, createdAt: 2, source: "user_action" });
+      return { chatroomId, messageId };
+    });
+
+    const sender = t.withIdentity({ subject: "dm-mutation-sender" });
+    await expect(sender.mutation(api.friendChat.generateUploadUrl, { chatroomId: fixture.chatroomId })).rejects.toThrow(/Cannot chat with/);
+    await expect(sender.mutation(api.friendChat.toggleReaction, { messageId: fixture.messageId, emoji: "👍" })).rejects.toThrow(/Cannot chat with/);
+    await expect(sender.mutation(api.friendChat.editMessage, { messageId: fixture.messageId, newContent: "Changed after block" })).rejects.toThrow(/Cannot chat with/);
+
+    const message = await t.run((ctx) => ctx.db.get(fixture.messageId));
+    expect(message?.content).toBe("Original message");
+    expect(message?.editedAt).toBeUndefined();
+    expect(message?.reactions).toBeUndefined();
+  }, 30000);
+
   test("a report persists its description and does not create a block or prevent eligible joining", async () => {
     const t = convexTest(schema, modules);
     const { reporterId, hostId, roomId } = await t.run(async (ctx) => {

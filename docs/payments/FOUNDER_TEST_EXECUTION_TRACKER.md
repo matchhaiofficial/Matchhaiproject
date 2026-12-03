@@ -573,3 +573,8 @@ Added `convex-test/socialBlockingInteractions.test.ts`: both block directions re
 ### PRIV-001 team invitation identity authorization - 2026-12-04
 
 Source review found that `inviteToTeam` and `respondToTeamInvite` accepted caller-supplied captain/recipient IDs without verifying them against authentication. Added the shared authenticated-user/KYC check at both public mutation boundaries. Spoofed captain invite and invitee acceptance attempts now reject without notification, roster, or member-row changes. `npx vitest run convex-test/socialBlockingInteractions.test.ts` passed 7/7. Full valid invitation/device acceptance remains pending.
+
+
+### PRIV-001 DM operation boundary follow-up - 2026-12-04
+
+Applied reciprocal block checks to DM attachment URL generation, reactions, and message edits, which could still mutate an established conversation after a block. Personal message removal and historical conversation reads remain available. `npx vitest run convex-test/playerBlocking.test.ts convex-test/socialBlockingInteractions.test.ts` passed 17/17; the player blocking suite passed 10/10. `npm run typecheck` passed.

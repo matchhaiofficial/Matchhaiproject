@@ -72,6 +72,13 @@ async function assertDmPairNotBlocked(ctx: any, userId: Id<"users">, friendId: I
   if (blockedBy) throw new Error("Cannot chat with this user.");
 }
 
+async function assertDmChatroomNotBlocked(ctx: any, chatroom: any, userId: Id<"users">) {
+  const otherParticipantUid = chatroom.participantUids.find((uid: string) => String(uid) !== String(userId));
+  if (otherParticipantUid) {
+    await assertDmPairNotBlocked(ctx, userId, otherParticipantUid as Id<"users">);
+  }
+}
+
 async function ensureChatroomMember(ctx: any, chatroomId: Id<"chatrooms">, userId: string, now: number) {
   const existing = await ctx.db
     .query("chatroomMembers")
@@ -257,10 +264,7 @@ export const sendMessage = mutation({
 
     // Existing DM rooms can outlive a later block, so recheck both directions
     // at the authoritative message-send boundary as well as when creating a DM.
-    const otherParticipantUid = chatroom.participantUids.find((uid: string) => String(uid) !== String(userId));
-    if (otherParticipantUid) {
-      await assertDmPairNotBlocked(ctx, userId, otherParticipantUid as Id<"users">);
-    }
+    await assertDmChatroomNotBlocked(ctx, chatroom, userId);
 
     const sender = await ctx.db.get(userId);
     if (!sender) throw new Error("User profile not found");
@@ -456,6 +460,7 @@ export const generateUploadUrl = mutation({
     if (!chatroom.participantUids.includes(String(userId))) {
       throw new Error("You are not a participant of this chat");
     }
+    await assertDmChatroomNotBlocked(ctx, chatroom, userId);
     return await ctx.storage.generateUploadUrl();
   },
 });
@@ -475,7 +480,6 @@ export const deleteForMe = mutation({
     if (!chatroom.participantUids.includes(String(userId))) {
       throw new Error("You are not a participant of this chat");
     }
-
     const deletedFor = message.deletedFor || [];
     if (!deletedFor.includes(String(userId))) {
       await ctx.db.patch(args.messageId, {
@@ -504,6 +508,7 @@ export const toggleReaction = mutation({
     if (!chatroom.participantUids.includes(String(userId))) {
       throw new Error("You are not a participant of this chat");
     }
+    await assertDmChatroomNotBlocked(ctx, chatroom, userId);
 
     const reactions: Array<{ emoji: string; userId: Id<"users">; createdAt: number }> =
       (message.reactions as any[]) || [];
@@ -540,6 +545,7 @@ export const editMessage = mutation({
     if (!chatroom.participantUids.includes(String(userId))) {
       throw new Error("You are not a participant of this chat");
     }
+    await assertDmChatroomNotBlocked(ctx, chatroom, userId);
 
     if (String(message.senderUid) !== String(userId)) {
       throw new Error("You can only edit your own messages");
