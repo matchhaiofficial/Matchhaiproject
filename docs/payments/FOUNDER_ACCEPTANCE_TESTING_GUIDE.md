@@ -342,9 +342,10 @@ This is the current PRIV-001 acceptance summary and supersedes earlier statement
 2. Capture each account's own Blocked Players list before changing a relationship. Reporting alone must not add an entry. A new explicit block should appear only in the acting account's list.
 3. In Discover, test player search plus A-hosted and B-hosted rooms. Then have C host an unrelated room: it must remain visible, while a new admission that would place the blocked pair together is rejected.
 4. Repeat after creating a request and invitation first, then adding the block before captain approval/invite acceptance. Confirm both are revalidated and no seat, payment intent, wallet hold, notification success or roster entry is created.
-5. Review existing funded intents and confirmed bookings without cancelling, refunding, evicting or editing anything. If an intent cannot complete due to the newly added block, pause and request a founder financial-policy decision. QA-013 remains unapproved.
-6. Remove only synthetic test relationships from each actor's Blocked Players screen. Unblocking A→B must not remove B→A, historical reports, booking records or financial history.
-7. Repeat the UI and routing cases on both tester devices and capture sanitized screen evidence plus before/after fixture state. Do not report PRIV-001 accepted until this evidence is reviewed.
+5. In an isolated funded-seat fixture, fund the existing booking intent, create a block in each direction before final seat fulfillment, and verify confirmation rejects before a hold, roster/seat write, or paid-intent transition. Keep the credited funds and pending intent unchanged; do not infer a refund entitlement.
+6. Review existing funded intents and confirmed bookings without cancelling, refunding, evicting or editing anything. If an intent cannot complete due to the newly added block, pause and request a founder financial-policy decision. QA-013 remains unapproved.
+7. Remove only synthetic test relationships from each actor's Blocked Players screen. Unblocking A→B must not remove B→A, historical reports, booking records or financial history.
+8. Repeat the UI and routing cases on both tester devices and capture sanitized screen evidence plus before/after fixture state. Do not report PRIV-001 accepted until this evidence is reviewed.
 
 ### Runtime handover state
 

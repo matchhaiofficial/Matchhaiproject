@@ -3307,9 +3307,11 @@ export const applyProviderUpdate = internalMutation({
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : "Payment reconciliation failed.";
+      const reconcileErrorCode = (error as { data?: { code?: string } } | null)?.data?.code;
       const walletCreditedBookingFailure =
         row.kind === "booking_intent" &&
-        /slot is no longer available|payment window expired|matchroom has expired|matchroom is locked/i.test(message);
+        (reconcileErrorCode === "BLOCKED_MATCHROOM_PARTICIPANT" ||
+          /slot is no longer available|payment window expired|matchroom has expired|matchroom is locked/i.test(message));
       const walletTopupCompletionFellBackToWallet =
         row.kind === "wallet_topup" &&
         walletCreditApplied &&

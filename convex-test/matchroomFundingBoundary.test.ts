@@ -203,6 +203,117 @@ describe("matchroom funding authority", () => {
     expect(await state()).toEqual(unverified);
   });
 
+  test.each(["payer_blocks_participant", "participant_blocks_payer"] as const)(
+    "a newly incompatible funded seat is rejected before hold or roster changes (%s)",
+    async (blockDirection) => {
+      const { t, credit, confirmArgs, state, roomId, userId, intentId } = await fundedSeatFixture();
+      const participantId = await t.run(async (ctx) => {
+        const id = await ctx.db.insert("users", {
+          authId: "synthetic-existing-participant", email: "participant@example.test", fullName: "Existing Participant",
+          username: "existing_participant", usernameLower: "existing_participant", accountType: "player", role: "player",
+          isOnline: false, isVerified: true, kycVerificationStatus: "verified", walletBalance: 100,
+          playsCs2: true, skillScores: { cs2: { rating: 50, tier: "Gold", matchesPlayed: 0, wins: 0, losses: 0, lastUpdated: 1 } },
+          createdAt: 1, updatedAt: 1,
+        });
+        const room = await ctx.db.get(roomId);
+        if (!room) throw new Error("Synthetic matchroom missing");
+        await ctx.db.patch(roomId, {
+          players: [...(room.players || []), { uid: String(id), username: "existing_participant", joinedAt: 2, role: "Player" }],
+          playerUids: [...(room.playerUids || []), String(id)],
+          currentPlayers: 1,
+        });
+        await ctx.db.insert("userBlocks", {
+          userId: blockDirection === "payer_blocks_participant" ? userId : id,
+          blockedUserId: blockDirection === "payer_blocks_participant" ? id : userId,
+          createdAt: 3,
+          source: "user_action",
+        });
+        return id;
+      });
+      await credit();
+      const funded = await state();
+
+      await expect(t.mutation(internal.matchrooms.confirmPaidMatchroomSeatIntentFromProvider, confirmArgs))
+        .rejects.toMatchObject({ data: { code: "BLOCKED_MATCHROOM_PARTICIPANT" } });
+
+      expect(await state()).toEqual(funded);
+      expect(await t.run((ctx) => ctx.db.get(intentId))).toMatchObject({
+        status: "approved_pending_payment",
+        paymentStatus: "unpaid",
+      });
+      expect(await t.run(async (ctx) => (await ctx.db.get(roomId))?.playerUids)).toEqual([String(participantId)]);
+      expect(funded.user?.walletBalance).toBe(115);
+      expect(funded.user?.walletHeldBalance || 0).toBe(0);
+      expect(funded.ledger.filter((row) => row.type === "hold")).toHaveLength(0);
+    },
+  );
+
+  test("verified provider payment remains available as wallet credit when a new block prevents seat fulfillment", async () => {
+    const { t, roomId, userId, intentId, paymentId, state } = await fundedSeatFixture();
+    const participantId = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("users", {
+        authId: "synthetic-blocked-seat-participant", email: "blocked-participant@example.test", fullName: "Blocked Participant",
+        username: "blocked_participant", usernameLower: "blocked_participant", accountType: "player", role: "player",
+        isOnline: false, isVerified: true, kycVerificationStatus: "verified", walletBalance: 100,
+        playsCs2: true, skillScores: { cs2: { rating: 50, tier: "Gold", matchesPlayed: 0, wins: 0, losses: 0, lastUpdated: 1 } },
+        createdAt: 1, updatedAt: 1,
+      });
+      const room = await ctx.db.get(roomId);
+      if (!room) throw new Error("Synthetic matchroom missing");
+      await ctx.db.patch(roomId, {
+        players: [{ uid: String(id), username: "blocked_participant", joinedAt: 2, role: "Player" }],
+        playerUids: [String(id)],
+        currentPlayers: 1,
+      });
+      await ctx.db.insert("userBlocks", { userId, blockedUserId: id, createdAt: 3, source: "user_action" });
+      return id;
+    });
+
+    const update = {
+      orderRefNum: "synthetic-seat-order",
+      source: "inquiry",
+      snapshot: {
+        transactionStatus: "SUCCESS",
+        responseCode: "0000",
+        paymentMode: "MA",
+        rawPayload: syntheticLegacyInquiryEvidence("synthetic-seat-order", 15, "synthetic-seat-receipt"),
+      },
+    } as const;
+    const result = await t.mutation(internal.easypaisa.applyProviderUpdate, update);
+
+    expect(result).toMatchObject({ ok: true, shouldRetry: false, status: "paid" });
+    const snapshot = await t.run(async (ctx) => ({
+      user: await ctx.db.get(userId),
+      intent: await ctx.db.get(intentId),
+      room: await ctx.db.get(roomId),
+      payment: await ctx.db.get(paymentId),
+      transactions: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", userId)).take(10),
+    }));
+    expect(snapshot.user?.walletBalance).toBe(115);
+    expect(snapshot.user?.walletHeldBalance || 0).toBe(0);
+    expect(snapshot.transactions.filter((row) => row.type === "deposit")).toHaveLength(1);
+    expect(snapshot.transactions.filter((row) => row.type === "hold")).toHaveLength(0);
+    expect(snapshot.intent).toMatchObject({ status: "approved_pending_payment", paymentStatus: "unpaid" });
+    expect(snapshot.room?.playerUids).toEqual([String(participantId)]);
+    expect(snapshot.payment).toMatchObject({ status: "paid", providerPayload: { bookingFundsMode: "wallet_hold" } });
+    expect(snapshot.payment?.lastError).toMatch(/blocked user/i);
+    const replayResult = await t.mutation(internal.easypaisa.applyProviderUpdate, update);
+    expect(replayResult).toMatchObject({ ok: true, shouldRetry: false, status: "paid" });
+    const replayed = await t.run(async (ctx) => ({
+      user: await ctx.db.get(userId),
+      intent: await ctx.db.get(intentId),
+      room: await ctx.db.get(roomId),
+      payment: await ctx.db.get(paymentId),
+      transactions: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", userId)).take(10),
+    }));
+    expect(replayed.user?.walletBalance).toBe(115);
+    expect(replayed.user?.walletHeldBalance || 0).toBe(0);
+    expect(replayed.transactions).toEqual(snapshot.transactions);
+    expect(replayed.intent).toEqual(snapshot.intent);
+    expect(replayed.room).toEqual(snapshot.room);
+    expect(replayed.payment).toMatchObject({ status: "paid", callbackCount: 2 });
+  });
+
   test("public create cannot attach an invented provider source", async () => {
     const { actor, args, state } = await fixture();
     const before = await state();
