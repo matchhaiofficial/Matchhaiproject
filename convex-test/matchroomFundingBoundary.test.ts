@@ -379,6 +379,19 @@ describe("matchroom funding authority", () => {
     expect(await state()).toEqual(first);
   });
 
+  test("host cancellation through updateStatus returns the exact room-create payment", async () => {
+    const { actor, args, state } = await fixture();
+    const roomId = await actor.mutation(api.matchrooms.create, args);
+
+    await actor.mutation(api.matchrooms.updateStatus, { matchroomId: roomId, status: "cancelled" });
+
+    const after = await state();
+    expect(after.rooms[0]).toMatchObject({ status: "cancelled" });
+    expect(after.user?.walletBalance).toBe(100);
+    expect(after.ledger.map((row) => row.type).sort()).toEqual(["refund", "withdrawal"]);
+    expect(after.ledger.find((row) => row.type === "refund")?.reference).toBe(`matchroom_create_refund:${roomId}`);
+  });
+
   test("same create key cannot change team mode", async () => {
     const { actor, args, state } = await fixture();
     await actor.mutation(api.matchrooms.create, args);

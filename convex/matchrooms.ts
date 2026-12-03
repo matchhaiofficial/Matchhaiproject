@@ -5316,6 +5316,7 @@ export const updateStatus = mutation({
         reason: `matchroom_${args.status}`,
       });
       if (args.status === "cancelled") {
+        await refundDirectMatchroomCreatePayment(ctx, args.matchroomId, "matchroom_cancelled");
         await notifyMatchroomCancelledPlayers(ctx, room, args.matchroomId, `matchroom_${args.status}`);
       }
     }
