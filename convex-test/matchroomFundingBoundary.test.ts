@@ -450,7 +450,11 @@ describe("matchroom funding authority", () => {
     expect((await state()).rooms[0].title).toBe("Synthetic Room");
   });
 
-  test("cancelled-matchroom recovery reports a failed per-intent hold release", async () => {
+  test.each([
+    { heldAmount: 15, heldReference: "missing-synthetic-hold" },
+    { heldAmount: 0, heldReference: "synthetic-hold-reference" },
+    { heldAmount: 15, heldReference: undefined },
+  ])("cancelled-matchroom recovery reports an unsettled per-intent hold %j", async ({ heldAmount, heldReference }) => {
     const { t, userId } = await fixture();
     const matchroomId = await t.run((ctx) => ctx.db.insert("matchrooms", {
       hostUid: String(userId), hostName: "Synthetic Host", game: "cs2", title: "Settlement Review Room", status: "cancelled",
@@ -459,7 +463,7 @@ describe("matchroom funding authority", () => {
     }));
     await t.run((ctx) => ctx.db.insert("bookingIntents", {
       matchroomId, createdByUid: userId, side: "A", selectedSlots: [0], status: "cancelled", paymentStatus: "paid",
-      heldStatus: "held", heldAmount: 15, heldReference: "missing-synthetic-hold", createdAt: 1, updatedAt: 1,
+      heldStatus: "held", heldAmount, heldReference, createdAt: 1, updatedAt: 1,
     }));
 
     const result = await t.mutation(internal.matchrooms.returnPaymentsForCancelledMatchroom, {
@@ -472,6 +476,42 @@ describe("matchroom funding authority", () => {
     ]));
     expect(await t.run((ctx) => ctx.db.query("bookingIntents").withIndex("by_matchroomId", (q) => q.eq("matchroomId", matchroomId)).first()))
       .toMatchObject({ heldStatus: "held" });
+  });
+
+  test("cancelled-matchroom recovery reports a Team Challenge side that could not be released", async () => {
+    const { t, userId } = await fixture();
+    const matchroomId = await t.run((ctx) => ctx.db.insert("matchrooms", {
+      hostUid: String(userId), hostName: "Synthetic Host", game: "cs2", title: "Challenge Settlement Review", status: "cancelled",
+      maxPlayers: 2, currentPlayers: 0, players: [], playerUids: [], pricing: { perPlayer: 15, currency: "PKR" },
+      slotsA: [], slotsB: [], createdAt: 1, updatedAt: 1,
+    }));
+    const challengeId = await t.run(async (ctx) => {
+      const otherId = await ctx.db.insert("users", {
+        authId: "other-challenge-captain", email: "other-challenge-captain@example.test", fullName: "Other Captain",
+        username: "other_challenge_captain", usernameLower: "other_challenge_captain", accountType: "player", isOnline: false,
+        kycVerificationStatus: "verified", walletBalance: 100, walletHeldBalance: 0, createdAt: 1, updatedAt: 1,
+      });
+      const makeTeam = (captainUid: typeof userId, name: string) => ({
+        captainUid, name, nameLower: name.toLowerCase(), game: "cs2", memberUids: [String(captainUid)], memberCount: 1,
+        maxMembers: 1, createdAt: 1, updatedAt: 1,
+      });
+      const teamAId = await ctx.db.insert("teams", makeTeam(userId, "Settlement A"));
+      const teamBId = await ctx.db.insert("teams", makeTeam(otherId, "Settlement B"));
+      return await ctx.db.insert("teamChallenges", {
+        challengerTeamId: teamAId, opponentTeamId: teamBId, game: "cs2", status: "accepted", captainAUid: userId,
+        captainBUid: otherId, teamAPaymentState: "held", teamAAmountDue: 15, matchroomId, createdAt: 1, updatedAt: 1,
+      });
+    });
+
+    const result = await t.mutation(internal.matchrooms.returnPaymentsForCancelledMatchroom, {
+      matchroomId, reason: "booking_request_rejected",
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.errors).toEqual(expect.arrayContaining([
+      expect.objectContaining({ stage: "team_challenge_release", message: expect.stringContaining("remains held") }),
+    ]));
+    expect(await t.run((ctx) => ctx.db.get(challengeId))).toMatchObject({ teamAPaymentState: "held" });
   });
 
   test("public seat payment refuses external authority even on an existing confirmed intent", async () => {

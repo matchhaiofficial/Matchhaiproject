@@ -7904,6 +7904,16 @@ export const returnPaymentsForCancelledMatchroom = internalMutation({
         action: "release",
         reason: args.reason,
       });
+      const challenge = await ctx.db
+        .query("teamChallenges")
+        .withIndex("by_matchroomId", (q: any) => q.eq("matchroomId", args.matchroomId))
+        .first();
+      if (challenge?.teamAPaymentState === "held" || challenge?.teamBPaymentState === "held") {
+        errors.push({
+          stage: "team_challenge_release",
+          message: "A Team Challenge payment remains held after cancellation settlement.",
+        });
+      }
     } catch (error: any) {
       errors.push({
         stage: "team_challenge_release",
@@ -7925,6 +7935,19 @@ export const returnPaymentsForCancelledMatchroom = internalMutation({
       }
     } catch (error: any) {
       cancellationNotificationError = String(error?.message || error || "Failed to notify cancelled matchroom players.");
+    }
+
+    const remainingIntents = await ctx.db
+      .query("bookingIntents")
+      .withIndex("by_matchroomId", (q: any) => q.eq("matchroomId", args.matchroomId))
+      .collect();
+    for (const intent of remainingIntents) {
+      if (intent.heldStatus === "held" || intent.heldStatus === "captured") {
+        errors.push({
+          stage: intent.heldStatus === "held" ? "booking_hold_release" : "booking_capture_refund",
+          message: `Intent ${String(intent._id)} remains ${intent.heldStatus} after cancellation settlement.`,
+        });
+      }
     }
 
     return {
