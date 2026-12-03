@@ -602,4 +602,4 @@ Collapsed self-block and blocked-by-other failures to one generic DM conversatio
 
 ### Team invitation authorization compatibility check - 2026-12-04
 
-Adjusted identity enforcement to compare against `requireCurrentUser` without introducing a new KYC condition on invitation responses. Existing KYC checks on team admission operations are unchanged. `socialBlockingInteractions.test.ts` plus `teamChallengeBlocking.test.ts` passed 20/20; typecheck is pending at this checkpoint.
+Adjusted identity enforcement to compare against `requireCurrentUser` without introducing a new KYC condition on invitation responses. Existing KYC checks on team admission operations are unchanged. `socialBlockingInteractions.test.ts` plus `teamChallengeBlocking.test.ts` passed 20/20; `npm run typecheck` passed.
