@@ -431,4 +431,50 @@ describe("PRIV-001 social interaction block boundaries", () => {
     expect(after.team?.memberUids).toEqual([String(fixture.captainId)]);
     expect(after.request?.status).toBe("pending");
   });
+
+  test("leaving a team cannot impersonate another member", async () => {
+    const t = convexTest(schema, modules);
+    const fixture = await t.run(async (ctx) => {
+      const captainId = await ctx.db.insert("users", player("leave-auth-captain", "leave-captain"));
+      const memberId = await ctx.db.insert("users", player("leave-auth-member", "leave-member"));
+      await ctx.db.insert("users", player("leave-auth-attacker", "leave-attacker"));
+      const teamId = await ctx.db.insert("teams", {
+        name: "Leave Auth Team", nameLower: "leave auth team", game: "cs2", captainUid: captainId,
+        captainUsername: "leave-captain", memberUids: [String(captainId), String(memberId)], memberCount: 2,
+        maxMembers: 5, status: "active", createdAt: 1, updatedAt: 1,
+      });
+      await ctx.db.insert("teamMembers", {
+        teamId, odxerId: captainId, username: "leave-captain", role: "captain", rosterRole: "main", rosterOrder: 0, joinedAt: 1,
+      });
+      const memberRecordId = await ctx.db.insert("teamMembers", {
+        teamId, odxerId: memberId, username: "leave-member", role: "member", rosterRole: "main", rosterOrder: 1, joinedAt: 1,
+      });
+      return { captainId, memberId, teamId, memberRecordId };
+    });
+
+    await expect(t.withIdentity({ subject: "leave-auth-attacker" }).mutation(api.teams.leaveTeam, {
+      teamId: fixture.teamId,
+      userId: fixture.memberId,
+    })).rejects.toThrow(/only perform this action for your own account/i);
+
+    const afterSpoof = await t.run(async (ctx) => ({
+      team: await ctx.db.get(fixture.teamId),
+      member: await ctx.db.get(fixture.memberRecordId),
+    }));
+    expect(afterSpoof.team?.memberUids).toEqual([String(fixture.captainId), String(fixture.memberId)]);
+    expect(afterSpoof.team?.memberCount).toBe(2);
+    expect(afterSpoof.member).not.toBeNull();
+
+    await t.withIdentity({ subject: "leave-auth-member" }).mutation(api.teams.leaveTeam, {
+      teamId: fixture.teamId,
+      userId: fixture.memberId,
+    });
+    const afterLeave = await t.run(async (ctx) => ({
+      team: await ctx.db.get(fixture.teamId),
+      member: await ctx.db.get(fixture.memberRecordId),
+    }));
+    expect(afterLeave.team?.memberUids).toEqual([String(fixture.captainId)]);
+    expect(afterLeave.team?.memberCount).toBe(1);
+    expect(afterLeave.member).toBeNull();
+  });
 });

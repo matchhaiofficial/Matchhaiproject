@@ -1192,6 +1192,7 @@ export const leaveTeam = mutation({
     userId: v.id("users"),
   },
   handler: async (ctx, args) => {
+    await requireTeamActionActor(ctx, String(args.userId));
     const team = await ctx.db.get(args.teamId);
     assertActiveTeam(team);
 
