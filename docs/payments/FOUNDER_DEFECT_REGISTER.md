@@ -433,3 +433,7 @@ Shared target checks now pass: `npm run typecheck` (exit 0) and the focused book
 ### PRIV-001 direct-message block recheck - 2026-12-04
 
 Source review found that `getOrCreateDM` checked reciprocal blocks, but `sendMessage` accepted messages in an already-existing DM without rechecking. A block added after chat creation therefore did not stop messages in that room. `sendMessage` now checks both participants' block rows before marking presence, creating a message, changing the chatroom, or scheduling a push. `convex-test/playerBlocking.test.ts` covers both block directions and confirms the message list, prior last-message preview, and sender presence remain unchanged. `npx vitest run convex-test/playerBlocking.test.ts` passed 9/9; `npm run typecheck` passed. Friend-request send/accept and team invitations already have reciprocal block guards in source; dedicated boundary verification of those invitation paths remains a follow-up.
+
+### PRIV-001 social invitation boundary tests — 2026-12-04
+
+Added isolated public-mutation tests for friend-request sending in both block directions, friend-request acceptance after a later block, and team invitations in both block directions. Rejections preserve pending request status, friendship rows, and notification state. `npx vitest run convex-test/socialBlockingInteractions.test.ts` passed 5/5. These tests complement the existing-DM send boundary checks; physical interaction/notification acceptance remains pending.

@@ -564,3 +564,7 @@ Extended `convex-test/walkInCreationBlocking.test.ts` to drive a synthetic Easyp
 ### PRIV-001 direct-message send boundary - 2026-12-04
 
 Found and fixed a gap for established DM rooms: `friendChat.sendMessage` relied on the creation-time block check and did not reject a later reciprocal block. Added an authoritative both-direction check before sender presence or any message/chatroom/push side effects. The focused `playerBlocking.test.ts` suite verifies each block direction and unchanged message/chatroom/presence state; passed 9/9. `npm run typecheck` passed. Source inspection confirms friend-request send and acceptance plus team invitation creation already check reciprocal block state; isolated mutation tests for those paths are still missing.
+
+### PRIV-001 social interaction verification follow-up — 2026-12-04
+
+Added `convex-test/socialBlockingInteractions.test.ts`: both block directions reject friend-request send and team invite, and accepting a pending friend request rejects a newly created block while preserving its pending notification and creating no friendship. The focused suite passed 5/5. This fills the previously recorded lack of isolated invitation mutation tests. Along with existing-DM send checks in `playerBlocking.test.ts` (9/9), both communication and invitation boundaries now have focused isolated coverage.
