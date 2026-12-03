@@ -370,6 +370,13 @@ async function completeMatchroomForResultVerification(
     action: "capture",
     reason: "matchroom_completed",
   });
+  const challenge = await ctx.db
+    .query("teamChallenges")
+    .withIndex("by_matchroomId", (q: any) => q.eq("matchroomId", matchroomId))
+    .first();
+  if (challenge?.teamAPaymentState === "held" || challenge?.teamBPaymentState === "held") {
+    throw new Error("Team Challenge funds remain uncaptured; result completion requires financial review.");
+  }
 
   return { ok: true, changed: true, status: "completed" as const };
 }
@@ -2272,6 +2279,15 @@ async function captureHeldBookingIntentsForMatchroom(ctx: any, matchroomId: Id<"
       });
       if (result?.captured) capturedCount += 1;
     }
+  }
+
+  const remainingHeldIntent = await ctx.db
+    .query("bookingIntents")
+    .withIndex("by_matchroomId", (q: any) => q.eq("matchroomId", matchroomId))
+    .filter((q: any) => q.eq(q.field("heldStatus"), "held"))
+    .first();
+  if (remainingHeldIntent) {
+    throw new Error("Booking funds remain uncaptured; match progression requires financial review.");
   }
 
   return { capturedCount };
@@ -5323,6 +5339,9 @@ export const updateStatus = mutation({
     }
 
     await ctx.db.patch(args.matchroomId, withLifecycleDueAt(room, updateData));
+    if (args.status === "in-progress") {
+      await captureHeldBookingIntentsForMatchroom(ctx, args.matchroomId);
+    }
     if (args.status === "cancelled" || args.status === "expired") {
       await releaseAllocatedResourcesForMatchroom(ctx, args.matchroomId, room);
       await expireBookingIntentsForMatchroom(ctx, args.matchroomId, `matchroom_${args.status}`);

@@ -464,6 +464,77 @@ describe("matchroom funding authority", () => {
     expect(balances).toMatchObject({ walletBalance: 100, walletHeldBalance: 0 });
   });
 
+  test("match start does not proceed when a booking hold cannot be captured", async () => {
+    const { t, actor, userId } = await fixture();
+    const { roomId, intentId } = await t.run(async (ctx) => {
+      const otherId = await ctx.db.insert("users", {
+        authId: "start-match-player", email: "start-match-player@example.test", fullName: "Second Player",
+        username: "start_match_player", usernameLower: "start_match_player", accountType: "player", isOnline: false,
+        kycVerificationStatus: "verified", walletBalance: 100, walletHeldBalance: 0, createdAt: 1, updatedAt: 1,
+      });
+      const roomId = await ctx.db.insert("matchrooms", {
+        hostUid: String(userId), hostName: "Synthetic Host", game: "cs2", title: "Capture Gate Room", status: "open",
+        maxPlayers: 2, currentPlayers: 2,
+        players: [
+          { uid: String(userId), username: "room_owner", joinedAt: 1 },
+          { uid: String(otherId), username: "start_match_player", joinedAt: 1 },
+        ],
+        playerUids: [String(userId), String(otherId)], pricing: { perPlayer: 15, currency: "PKR" },
+        slotsA: [], slotsB: [], scheduledStartAt: Date.now() - 1000, createdAt: 1, updatedAt: 1,
+      });
+      const intentId = await ctx.db.insert("bookingIntents", {
+        matchroomId: roomId, createdByUid: otherId, side: "A", selectedSlots: [0], status: "confirmed", paymentStatus: "paid",
+        heldStatus: "held", heldAmount: 0, heldReference: "invalid-capture-amount", createdAt: 1, updatedAt: 1,
+      });
+      return { roomId, intentId };
+    });
+
+    await expect(actor.mutation(api.matchrooms.startMatch, { matchroomId: roomId, hostUid: String(userId) }))
+      .rejects.toThrow(/unsettled|capture/i);
+    await expect(actor.mutation(api.matchrooms.updateStatus, { matchroomId: roomId, status: "in-progress" }))
+      .rejects.toThrow(/unsettled|capture/i);
+    expect(await t.run((ctx) => ctx.db.get(roomId))).toMatchObject({ status: "open" });
+    expect(await t.run((ctx) => ctx.db.get(intentId))).toMatchObject({ heldStatus: "held" });
+  });
+
+  test("result completion does not proceed while a Team Challenge hold remains uncaptured", async () => {
+    const { t, actor, userId } = await fixture();
+    const { roomId, challengeId } = await t.run(async (ctx) => {
+      const otherId = await ctx.db.insert("users", {
+        authId: "completion-challenge-player", email: "completion-challenge-player@example.test", fullName: "Second Captain",
+        username: "completion_challenge_player", usernameLower: "completion_challenge_player", accountType: "player", isOnline: false,
+        kycVerificationStatus: "verified", walletBalance: 100, walletHeldBalance: 0, createdAt: 1, updatedAt: 1,
+      });
+      const roomId = await ctx.db.insert("matchrooms", {
+        hostUid: String(userId), hostName: "Synthetic Host", game: "cs2", title: "Challenge Capture Gate", status: "in-progress",
+        maxPlayers: 2, currentPlayers: 2,
+        players: [
+          { uid: String(userId), username: "room_owner", joinedAt: 1 },
+          { uid: String(otherId), username: "completion_challenge_player", joinedAt: 1 },
+        ],
+        playerUids: [String(userId), String(otherId)], pricing: { perPlayer: 0, currency: "PKR" },
+        slotsA: [], slotsB: [], startedWithFullRoster: true, captainUidA: String(userId), captainUidB: String(otherId),
+        startTime: Date.now() - 2 * 60 * 1000, durationMinutes: 1, createdAt: 1, updatedAt: 1,
+      });
+      const makeTeam = (captainUid: typeof userId, name: string) => ({
+        captainUid, name, nameLower: name.toLowerCase(), game: "cs2", memberUids: [String(captainUid)], memberCount: 1,
+        maxMembers: 1, createdAt: 1, updatedAt: 1,
+      });
+      const teamAId = await ctx.db.insert("teams", makeTeam(userId, "Completion A"));
+      const teamBId = await ctx.db.insert("teams", makeTeam(otherId, "Completion B"));
+      const challengeId = await ctx.db.insert("teamChallenges", {
+        challengerTeamId: teamAId, opponentTeamId: teamBId, game: "cs2", status: "accepted", captainAUid: userId,
+        captainBUid: otherId, teamAPaymentState: "held", teamAAmountDue: 15, matchroomId: roomId, createdAt: 1, updatedAt: 1,
+      });
+      return { roomId, challengeId };
+    });
+
+    await expect(actor.mutation(api.matchrooms.updateStatus, { matchroomId: roomId, status: "completed" }))
+      .rejects.toThrow(/uncaptured|financial review/i);
+    expect(await t.run((ctx) => ctx.db.get(roomId))).toMatchObject({ status: "in-progress" });
+    expect(await t.run((ctx) => ctx.db.get(challengeId))).toMatchObject({ teamAPaymentState: "held" });
+  });
+
   test("same create key cannot change team mode", async () => {
     const { actor, args, state } = await fixture();
     await actor.mutation(api.matchrooms.create, args);
