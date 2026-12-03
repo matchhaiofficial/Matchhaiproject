@@ -39,6 +39,7 @@ function TeamChoice({
 
   return (
     <Pressable
+      testID={`matchroom-join-team-${option.team.toLowerCase()}`}
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       disabled={disabled}

@@ -371,3 +371,25 @@ external providers with existing QA-linked identifiers.
 Initial HEAD was `92b33e5613ab485203acb041a0b47aea28dde7de`. Reusable QA
 documentation and read-only Maestro flows are recorded in a scoped local
 commit; no push was made. Pre-existing user changes remain in the worktree.
+
+## Stateful QA follow-up checkpoint (2026-12-03)
+
+The latest disposable isolation verifier passed, and Player03's strict login
+flow reached Home. A subsequent Tekken room-join attempt failed before opening
+Discover: Maestro could not find that control and captured the Android launcher.
+No join, wallet, or booking mutation occurred. The Galaxy A32 was at 8% battery
+and discharging at the last check. Resume physical work after charging and
+reconfirming the disposable marker and verifier.
+
+Repository checks in this continuation passed: disposable TypeScript check,
+60 YAML parses, four strict runner-summary cases, and seven focused Wallet,
+refund, receipt, and booking Jest suites (26/26). The actual booking-generated
+receipt and native save/share remain outstanding.
+
+Additional focused Convex Wallet/refund/booking regressions passed: 109/109 tests
+across seven suites in the disposable source tree. See `stateful-e2e-results.md`
+for the exact command.
+
+Primary worktree checks also passed: typecheck, seven focused UI/unit suites
+(26/26), seven focused Convex suites (109/109), and parsing of all 71 Maestro
+YAML files. The actual booking receipt and physical join lifecycle remain open.

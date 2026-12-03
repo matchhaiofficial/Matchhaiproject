@@ -494,3 +494,25 @@ read-only mechanism. No protected credential handover was present. QA-013
 financial policy remains unapproved. PRIV-001 remains for the next workstream.
 The four desktop QA-SYNTHETIC receipt PDFs were audited for page count, financial labels, match codes, and QR payloads. The handset Expo Print smoke passed on the Galaxy A32: a synthetic one-page PDF was generated and audited locally, then both the captured file and app-cache copy were deleted. The retained proof screenshot and runner summary are under `evidence/runs/20261202-170242-012/`. The later lock-screen attempt was a valid preflight block and did not call Print. On 2026-12-02, after the founder unlocked the phone, `expo-go-project-launch.yaml` passed again in run `evidence/runs/20261202-174437-843`.
 The canonical 212 payment-migration criteria and statuses were not changed.
+
+## Stateful QA follow-up checkpoint (2026-12-03)
+
+The latest disposable isolation verifier passed, and Player03's strict login
+flow reached Home. A subsequent Tekken room-join attempt failed before opening
+Discover: Maestro could not find that control and captured the Android launcher.
+No join, wallet, or booking mutation occurred. The Galaxy A32 was at 8% battery
+and discharging at the last check. Resume physical work after charging and
+reconfirming the disposable marker and verifier.
+
+Repository checks in this continuation passed: disposable TypeScript check,
+60 YAML parses, four strict runner-summary cases, and seven focused Wallet,
+refund, receipt, and booking Jest suites (26/26). The actual booking-generated
+receipt and native save/share remain outstanding.
+
+Additional focused Convex Wallet/refund/booking regressions passed: 109/109 tests
+across seven suites in the disposable source tree. See `stateful-e2e-results.md`
+for the exact command.
+
+Primary worktree checks also passed: typecheck, seven focused UI/unit suites
+(26/26), seven focused Convex suites (109/109), and parsing of all 71 Maestro
+YAML files. The actual booking receipt and physical join lifecycle remain open.

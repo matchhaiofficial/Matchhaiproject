@@ -118,6 +118,8 @@ export default function BasicFields({ formData, onChange, selectedGame, minimumD
                 </Text>
                 <View style={styles.inputBox}>
                     <TextInput
+                        testID="matchroom-title-input"
+                        accessibilityLabel="Match title"
                         style={styles.input}
                         placeholder="Competitive 5v5"
                         placeholderTextColor="#757575"
@@ -149,6 +151,8 @@ export default function BasicFields({ formData, onChange, selectedGame, minimumD
                 <View style={styles.tabContainer}>
                     <View style={[styles.inputBox, styles.flex1]}>
                         <Pressable
+                            testID="matchroom-date-field"
+                            accessibilityLabel="Match date"
                             onPress={() => {
                                 const current = parseDate(formData.date) || minDate;
                                 setDateDraft(current);
@@ -172,6 +176,8 @@ export default function BasicFields({ formData, onChange, selectedGame, minimumD
                     </View>
                     <View style={[styles.inputBox, styles.flex1]}>
                         <Pressable
+                            testID="matchroom-time-field"
+                            accessibilityLabel="Match time"
                             onPress={() => {
                                 setTimeDraft(parseTimeToDraft(formData.time));
                                 setShowTimePicker(true);

@@ -4,6 +4,7 @@ appId: host.exp.exponent
 - tapOn:
     id: login-email-input
 - inputText: "${MAESTRO_EMAIL}"
+- hideKeyboard
 - tapOn:
     id: login-password-input
 - inputText: "${MAESTRO_PASSWORD}"

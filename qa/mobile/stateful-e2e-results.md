@@ -1,6 +1,6 @@
 # Stateful Matchhai QA results
 
-## Authoritative continuation update — 2026-12-03
+## Authoritative continuation update â€” 2026-12-03
 
 This section supersedes contradictory account, device, verifier, and Wallet
 statements in the historical sections below. Work resumed from the existing
@@ -57,11 +57,83 @@ lifecycle, moderation actions, and booking/payment workflow remain outstanding;
 the historical desktop/PDF sample review is not a substitute for an actual
 booking receipt. The goal is not complete.
 
+### Follow-up execution checkpoint â€” 2026-12-03
+
+The isolation verifier was rerun from the disposable project and exited 0. It
+verified loopback listeners 3220/3221, disposable backend process and SQLite
+paths, Metro 8082 ownership, authorized Galaxy A32 identity, reverse routes
+3220/3221/8082 with no 3210/3211 routes, HTTP 200 health checks, and matching
+server and fixture markers. A read-only fixture query returned 18 synthetic
+accounts, two zones, four branches, 48 resources, two teams, and PKR 240,000 in
+opening credits. No reseed or persistent database write occurred.
+
+Player03 authenticated through the strict `login-player.yaml` flow and reached
+Home with the disposable marker. A follow-up room-join flow failed at its
+navigation step: after returning to Home, Maestro could not find the Discover
+control; its failure screenshot showed the Android launcher. No join request,
+reservation, or wallet mutation was submitted. The phone was authorized and
+connected, but battery was 8% and discharging at the last check, so further
+physical actions await charging and reconnection. This attempt does not count
+as room lifecycle coverage.
+
+Disposable verification in this continuation: `npm run typecheck` exited 0;
+all 60 YAML files under `qa/mobile` parsed with `js-yaml.loadAll`; runner
+completion-summary checks passed four cases (complete, incomplete, failed, and
+interrupted); and seven focused Jest suites passed 26/26 tests across Wallet,
+refund recovery, booking receipt, and zone booking state. `git diff --check`
+reported no whitespace errors. A first YAML validation used a single-document
+parser and failed on Maestro's two-document format; the corrected multi-document
+parse passed. The strict runner and added test identifiers are synchronized
+between the primary repository and disposable source snapshot.
+
+The isolation verifier was rerun with sentinel process values for all four
+Convex environment variables; it passed and restored every original process
+value after the identity and fixture queries. Its stage output again reached
+the fixture identity check and returned a passing JSON result.
+
+ADB device discovery and reverse-route inspection are now bounded to 10
+seconds with explicit timeout and exit-code errors. A synthetic sleeping-process
+probe verified the timeout path in 10.2 seconds; the normal verifier passed
+with the actual authorized phone. The correction is present in both the primary
+repository and disposable source snapshot.
+
+The focused Convex regression command was rerun against seven existing suites
+in the disposable source tree and passed 109/109 tests:
+`npx vitest run --testTimeout=60000 convex-test/walletIntegrity.test.ts convex-test/walletCompleteHistory.test.ts convex-test/teamRefundBoundary.test.ts convex-test/refundIntegrity.test.ts convex-test/zoneWalletSettlement.test.ts convex-test/zoneWalletMoneyBoundary.test.ts convex-test/zoneWalletHistoryBoundary.test.ts`.
+
+The primary worktree independently passed `npm run typecheck` (exit 0), the
+same seven focused Jest suites (26/26), and the same seven Convex suites
+(109/109). `js-yaml.loadAll` parsed all 71 YAML files across `qa/mobile` and
+`.maestro`. These checks include the current primary working-tree sources;
+unrelated changes remain uncommitted.
+
+The actual populated booking receipt, matchroom join/approval, receipt QR
+decoding, and native save/share remain unverified. Gate 1 is currently passed;
+Gates 2â€“4 retain the earlier documented results; Gate 5 is partial; Gate 6 is
+not run; Gate 7 passed the checks listed above. Gates 8â€“9 now have a scoped
+local QA commit containing the primary-source automation changes and
+sanitized documentation. Unrelated worktree changes remain uncommitted.
+
+### Wallet spinner dependency trace
+
+Source review confirmed the screen spinner is gated by auth loading, service
+data loading, unresolved wallet summary or booking-intent subscriptions, and
+an initial wallet-history request. The rejected-refund repair mutation runs on
+focus but is not awaited by the spinner gate; failures are caught and logged.
+Wallet history uses a one-shot Convex query with a `finally` path that clears
+its loading flag and exposes a retry state on failure. `fetchServiceData`
+awaits booking-request and offer queries together and clears `serviceLoading`
+in `finally`, but those calls have no client-side timeout. That is a possible
+indefinite-loading dependency if a request never settles, not a confirmed cause
+of the historical device spinner: current physical Wallet screens loaded, and
+the earlier spinner-time request state was not captured. No Wallet behavior or
+financial logic was changed based on this source-only possibility.
+
 Run date: 2026-12-02
 Workspace: `D:\matchhai_payfast`
 Branch: `feature/payfast-gateway-migration`
 
-## Continuation — 2026-12-03
+## Continuation â€” 2026-12-03
 
 The Galaxy A32 reconnected over its already authorized Wireless ADB pairing.
 The endpoint was discovered at runtime and is intentionally omitted here. The
@@ -142,12 +214,12 @@ authorization; no public tunnel or unauthenticated connection was used.
 | Disposable deployment banner | Passed on the phone before account work and after session transitions |
 | `player-01` normal app login and Home route | Passed |
 | `player-01` profile screen and UI logout | Passed; confirmation was matched against its dialog text |
-| `zone-admin-01` app login and role route | Role route observed on device: Dashboard, Branches, Profile and the disposable banner. The first assertion expected “Zone Dashboard” while the implemented title is “Dashboard”; that assertion was corrected. UI logout passed |
+| `zone-admin-01` app login and role route | Role route observed on device: Dashboard, Branches, Profile and the disposable banner. The first assertion expected â€œZone Dashboardâ€ while the implemented title is â€œDashboardâ€; that assertion was corrected. UI logout passed |
 | `super-admin-01` app login and Super Admin dashboard | Passed |
 | `super-admin-01` UI logout | Passed |
 | `super-admin-02` mandatory password-change gate | Passed; no password input or change submitted |
 
-The verified-player profile-navigation probe asserted an unavailable “Username”
+The verified-player profile-navigation probe asserted an unavailable â€œUsernameâ€
 label and failed. It did not mutate app data. Profile route presence was observed
 separately, and the subsequent app logout passed. Maestro failure diagnostics
 are kept in the protected private QA directory, not repository evidence.

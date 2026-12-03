@@ -1,0 +1,26 @@
+appId: host.exp.exponent
+---
+- assertVisible: "Stateful QA deployment matchhai-stateful-e2e-2026-12-02"
+- tapOn: "Home"
+- tapOn: "Discover"
+- extendedWaitUntil:
+    visible: "Discover"
+    timeout: 30000
+- tapOn:
+    text: "Search rooms..."
+- inputText: "QA Receipt Test 20261203"
+- hideKeyboard
+- extendedWaitUntil:
+    visible: "QA Receipt Test 20261203"
+    timeout: 30000
+- tapOn: "QA Receipt Test 20261203"
+- assertVisible: "STA-948349"
+- tapOn:
+    id: matchroom-request-join-bottom-button
+- assertVisible: "Choose Team"
+- tapOn:
+    id: matchroom-join-team-b
+- extendedWaitUntil:
+    visible: "One-time Setup|Request Sent|Request Pending|Payment required|Wallet Payment Required"
+    timeout: 30000
+- assertVisible: "Stateful QA deployment matchhai-stateful-e2e-2026-12-02"

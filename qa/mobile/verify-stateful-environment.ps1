@@ -104,12 +104,38 @@ if ($metro.Name -ne 'node.exe' -or $metro.CommandLine -notmatch [regex]::Escape(
 Set-VerificationStage 'authorized-phone-and-adb-reverse'
 $adb = Join-Path $env:LOCALAPPDATA 'Matchhai-QA-Tools\scrcpy\scrcpy-win64-v5.0.1\adb.exe'
 if (-not (Test-Path -LiteralPath $adb)) { throw 'The installed local ADB executable is missing.' }
-$deviceRows = @(& $adb devices -l | Where-Object { $_ -match '^\S+\s+device\s+.*model:SM_A325F\b' })
+function Invoke-BoundedAdb([string[]]$Arguments, [string]$Action) {
+    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $startInfo.FileName = $adb
+    $startInfo.Arguments = $Arguments -join ' '
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $child = New-Object System.Diagnostics.Process
+    $child.StartInfo = $startInfo
+    if (-not $child.Start()) { throw "Could not start ADB $Action." }
+    $stdoutTask = $child.StandardOutput.ReadToEndAsync()
+    $stderrTask = $child.StandardError.ReadToEndAsync()
+    if (-not $child.WaitForExit(10000)) {
+        try { $child.Kill() } catch { }
+        $null = $child.WaitForExit(5000)
+        throw "ADB $Action timed out after 10 seconds."
+    }
+    $stdout = $stdoutTask.Result
+    $stderr = $stderrTask.Result.Trim()
+    if ($child.ExitCode -ne 0) {
+        $detail = (($stderr -split "`r?`n" | Select-Object -Last 3) -join ' ').Trim()
+        throw "ADB $Action exited $($child.ExitCode): $detail"
+    }
+    return @($stdout -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+}
+$deviceOutput = Invoke-BoundedAdb @('devices', '-l') 'device discovery'
+$deviceRows = @($deviceOutput | Where-Object { $_ -match '^\S+\s+device\s+.*model:SM_A325F\b' })
 if ($deviceRows.Count -ne 1) { throw 'Expected exactly one authorized Galaxy A32 in adb devices -l.' }
 $serial = [regex]::Match($deviceRows[0], '^(\S+)').Groups[1].Value
 if ($serial -notmatch '^\d{1,3}(?:\.\d{1,3}){3}:\d+$') { throw 'The Galaxy A32 is not connected over local Wireless ADB.' }
-$reverseRows = @(& $adb -s $serial reverse --list 2>$null)
-if ($LASTEXITCODE -ne 0) { throw 'Could not read the phone ADB reverse routes.' }
+$reverseRows = @(Invoke-BoundedAdb @('-s', $serial, 'reverse', '--list') 'reverse-route inspection')
 $reversePorts = @($reverseRows | ForEach-Object {
     if ($_ -match '\btcp:(\d+)\s+tcp:\1\s*$') { [int]$Matches[1] }
 } | Sort-Object -Unique)

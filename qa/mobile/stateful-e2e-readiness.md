@@ -254,3 +254,25 @@ physical camera scan remain unverified.
   must stay intact; any request to clear it would require separate approval.
 - No approval or action is requested for PRIV-001 implementation here. Do not
   start that work in this phase.
+
+## Stateful QA follow-up checkpoint (2026-12-03)
+
+The latest disposable isolation verifier passed, and Player03's strict login
+flow reached Home. A subsequent Tekken room-join attempt failed before opening
+Discover: Maestro could not find that control and captured the Android launcher.
+No join, wallet, or booking mutation occurred. The Galaxy A32 was at 8% battery
+and discharging at the last check. Resume physical work after charging and
+reconfirming the disposable marker and verifier.
+
+Repository checks in this continuation passed: disposable TypeScript check,
+60 YAML parses, four strict runner-summary cases, and seven focused Wallet,
+refund, receipt, and booking Jest suites (26/26). The actual booking-generated
+receipt and native save/share remain outstanding.
+
+Additional focused Convex Wallet/refund/booking regressions passed: 109/109 tests
+across seven suites in the disposable source tree. See `stateful-e2e-results.md`
+for the exact command.
+
+Primary worktree checks also passed: typecheck, seven focused UI/unit suites
+(26/26), seven focused Convex suites (109/109), and parsing of all 71 Maestro
+YAML files. The actual booking receipt and physical join lifecycle remain open.

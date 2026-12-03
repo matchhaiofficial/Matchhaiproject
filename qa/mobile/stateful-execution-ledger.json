@@ -41,7 +41,7 @@
                    "connection":  "authenticated-wireless-adb",
                    "endpointStored":  false,
                    "lastVerified":  "2026-12-03",
-                   "currentStatusAtLedgerUpdate":  "authorized; signed out after strict physical role flows; connected to disposable Expo Go marker verified"
+                   "currentStatusAtLedgerUpdate":  "authorized wireless ADB; last battery check 8% discharging; Expo Go HomeActivity after failed Discover navigation; no current marker assertion after that failure"
                },
     "flows":  [
                   {
@@ -169,6 +169,20 @@
                       "flow":  "verify-super-admin-role.yaml",
                       "status":  "passed",
                       "asserted":  "Post-password-change fresh login, Super Admin screen, normal UI logout"
+                  },
+                  {
+                      "alias":  "player-03",
+                      "flow":  "login-player.yaml",
+                      "status":  "passed",
+                      "asserted":  "disposable marker and Home"
+                  },
+                  {
+                      "alias":  "player-03",
+                      "flow":  "player03-join-tekken-receipt-room.yaml",
+                      "status":  "failed before mutation",
+                      "asserted":  "Discover navigation",
+                      "actual":  "Discover control not found; screenshot showed Android launcher",
+                      "financialMutation":  false
                   }
               ],
     "walletInvestigation":  {
@@ -179,7 +193,15 @@
                                 "refundRepairEffect":  "no eligible rejected-refund fixture; no mutation observed",
                                 "historicalSpinner":  "not reproduced; root cause not established",
                                 "androidLogs":  "no matching Wallet/auth/request errors or primitive-child exception in scoped capture",
-                                "reopen":  "overview and transactions reloaded successfully"
+                                "reopen":  "overview and transactions reloaded successfully",
+                                "sourceTrace":  {
+                                                    "sourceTrace":  "spinner gate includes authLoading, serviceLoading, unresolved walletSummary/bookingIntents, and initial history fetch",
+                                                    "refundRepairEffect":  "focus mutation is asynchronous and does not gate spinner",
+                                                    "historyBehavior":  "one-shot query clears loading in finally and exposes retry",
+                                                    "serviceLoadingRisk":  "Promise.all of booking requests/offers has no timeout; possible indefinite wait only if a request never settles",
+                                                    "historicalCause":  "not established; this path was not captured while spinner was present",
+                                                    "codeChanged":  false
+                                                }
                             },
     "verification":  {
                          "typescript":  {
@@ -190,8 +212,8 @@
                                         },
                          "maestroSyntax":  {
                                                "status":  "passed",
-                                               "yamlFileCount":  20,
-                                               "parser":  "yaml parseAllDocuments",
+                                               "yamlFileCount":  60,
+                                               "parser":  "js-yaml.loadAll",
                                                "exitCode":  0
                                            },
                          "focusedConvexTests":  {
@@ -209,7 +231,61 @@
                                              "testsFailed":  0,
                                              "command":  "npm test -- --runInBand __tests__/unit/bookingReceipt.test.ts __tests__/ui/WalletCompleteHistory.test.tsx __tests__/ui/WalletRefundContinuation.test.tsx",
                                              "exitCode":  0
-                                         }
+                                         },
+                         "followUpJest":  {
+                                              "status":  "passed",
+                                              "testFiles":  7,
+                                              "testsPassed":  26,
+                                              "testsFailed":  0,
+                                              "exitCode":  0,
+                                              "coverage":  "Wallet UI, refund recovery, booking receipt, zone booking expiry and acceptance"
+                                          },
+                         "runnerSummary":  {
+                                               "status":  "passed",
+                                               "cases":  4,
+                                               "coverage":  "terminal completion, incomplete final step, failed final step, interrupted output"
+                                           },
+                         "verifierRestoration":  {
+                                                     "status":  "passed",
+                                                     "testedVariables":  4,
+                                                     "result":  "sentinel process environment restored"
+                                                 },
+                         "adbTimeout":  {
+                                            "status":  "passed",
+                                            "timeoutSeconds":  10,
+                                            "probeElapsedSeconds":  10.2,
+                                            "normalDisposableVerifier":  "exit 0"
+                                        },
+                         "currentFocusedConvex":  {
+                                                      "status":  "passed",
+                                                      "testFiles":  7,
+                                                      "testsPassed":  109,
+                                                      "testsFailed":  0,
+                                                      "timeoutMs":  60000,
+                                                      "command":  "npx vitest run --testTimeout=60000 convex-test/walletIntegrity.test.ts convex-test/walletCompleteHistory.test.ts convex-test/teamRefundBoundary.test.ts convex-test/refundIntegrity.test.ts convex-test/zoneWalletSettlement.test.ts convex-test/zoneWalletMoneyBoundary.test.ts convex-test/zoneWalletHistoryBoundary.test.ts"
+                                                  },
+                         "primaryWorktree":  {
+                                                 "typecheckExitCode":  0,
+                                                 "focusedJest":  {
+                                                                     "testFiles":  7,
+                                                                     "testsPassed":  26,
+                                                                     "testsFailed":  0,
+                                                                     "exitCode":  0
+                                                                 },
+                                                 "focusedConvex":  {
+                                                                       "testFiles":  7,
+                                                                       "testsPassed":  109,
+                                                                       "testsFailed":  0,
+                                                                       "exitCode":  0,
+                                                                       "testTimeoutMs":  60000
+                                                                   },
+                                                 "yamlFilesParsed":  71,
+                                                 "yamlParser":  "js-yaml.loadAll",
+                                                 "yamlRoots":  [
+                                                                   "qa/mobile",
+                                                                   ".maestro"
+                                                               ]
+                                             }
                      },
     "continuedExecution":  {
                                "date":  "2026-12-03",
@@ -219,10 +295,28 @@
                                "matchroomLifecycle":  "not run",
                                "moderationMutations":  "not run",
                                "bookingAndReceipt":  "not run",
-                               "persistentDatabaseWritten":  false
+                               "persistentDatabaseWritten":  false,
+                               "latest":  {
+                                              "date":  "2026-12-03",
+                                              "fixtureQuery":  "read-only; 18 accounts, 2 zones, 4 branches, 48 resources, 2 teams, PKR 240000 opening credits",
+                                              "player03Login":  "passed",
+                                              "player03Join":  "failed before mutation at Discover navigation",
+                                              "batteryPercent":  8,
+                                              "typecheckExitCode":  0,
+                                              "yamlFilesParsed":  60,
+                                              "yamlParser":  "js-yaml.loadAll",
+                                              "runnerSummaryCases":  "4/4 passed",
+                                              "focusedJestSuites":  7,
+                                              "focusedJestTests":  "26/26 passed",
+                                              "persistentDatabaseWritten":  false,
+                                              "verifierEnvRestoration":  "passed; all four Convex process variables restored after identity/fixture queries",
+                                              "boundedAdb":  "device discovery and reverse route inspection use 10s timeout; simulated timeout passed",
+                                              "focusedConvex":  "7 suites; 109/109 passed",
+                                              "primaryWorkspaceChecks":  "typecheck 0; focused Jest 26/26; focused Convex 109/109; 71 YAML parsed"
+                                          }
                            },
     "notRun":  [
-                   "matchroom create/join/approval/result lifecycle",
+                   "matchroom create/join/approval/result lifecycle (join attempt failed before mutation)",
                    "block/unblock and report submission",
                    "matchroom code/QR physical scan",
                    "wallet-funded booking and venue review/counteroffer",
@@ -239,6 +333,8 @@
                 },
     "git":  {
                 "localCommitCreated":  true,
-                "pushPerformed":  false
+                "pushPerformed":  false,
+                "latestQaCommit":  "reported in final handover",
+                "unrelatedWorktreeChangesPreserved":  true
             }
 }

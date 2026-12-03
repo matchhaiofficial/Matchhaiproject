@@ -134,9 +134,14 @@ function Invoke-BoundedMaestro([string]$Path, [string]$OutputDirectory, [string]
 function Test-MaestroFlowSummary([string]$Output, [string]$ExpectedFlow) {
     $flowName = [IO.Path]::GetFileNameWithoutExtension($ExpectedFlow)
     $flowStarted = $Output -match ('(?m)^\s*> Flow ' + [regex]::Escape($flowName) + '\s*$')
-    $flowCompleted = $Output -match '(?m)\bCOMPLETED\s*$'
+    $nonEmptyLines = @($Output -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    $lastLine = if ($nonEmptyLines.Count) { $nonEmptyLines[-1].Trim() } else { '' }
+    # Maestro streams one status per action. A prior COMPLETED line is not a
+    # flow result: the process can time out or be interrupted on a later step.
+    $flowCompleted = $lastLine -match '\bCOMPLETED$'
     $flowFailed = $Output -match '(?m)\bFAILED\s*$'
-    return $flowStarted -and $flowCompleted -and -not $flowFailed
+    $timedOut = $Output -match '(?i)timed out|timeout|interrupted'
+    return $flowStarted -and $flowCompleted -and -not $flowFailed -and -not $timedOut
 }
 
 $captured = ''
