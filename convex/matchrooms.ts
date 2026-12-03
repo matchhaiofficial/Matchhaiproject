@@ -1840,6 +1840,24 @@ async function refundCapturedBookingIntentsForMatchroom(ctx: any, matchroomId: I
   return { refundedCount, errors };
 }
 
+async function assertMatchroomCancellationFundsSettled(ctx: any, matchroomId: Id<"matchrooms">) {
+  const intents = await ctx.db
+    .query("bookingIntents")
+    .withIndex("by_matchroomId", (q: any) => q.eq("matchroomId", matchroomId))
+    .collect();
+  if (intents.some((intent: any) => intent.heldStatus === "held" || intent.heldStatus === "captured")) {
+    throw new Error("Booking funds remain unsettled.");
+  }
+
+  const challenge = await ctx.db
+    .query("teamChallenges")
+    .withIndex("by_matchroomId", (q: any) => q.eq("matchroomId", matchroomId))
+    .first();
+  if (challenge?.teamAPaymentState === "held" || challenge?.teamBPaymentState === "held") {
+    throw new Error("Team Challenge funds remain held.");
+  }
+}
+
 type MatchroomCreateRefundResult = {
   refunded: boolean;
   reason?: string;
@@ -2192,6 +2210,7 @@ async function expireMatchroomForInvalidLifecycle(
     action: "release",
     reason,
   });
+  await assertMatchroomCancellationFundsSettled(ctx, matchroomId);
   return { changed: true, reason };
 }
 
@@ -5315,6 +5334,9 @@ export const updateStatus = mutation({
         action: "release",
         reason: `matchroom_${args.status}`,
       });
+      if (args.status === "cancelled" || args.status === "expired") {
+        await assertMatchroomCancellationFundsSettled(ctx, args.matchroomId);
+      }
       if (args.status === "cancelled") {
         await refundDirectMatchroomCreatePayment(ctx, args.matchroomId, "matchroom_cancelled");
         await notifyMatchroomCancelledPlayers(ctx, room, args.matchroomId, `matchroom_${args.status}`);
@@ -5671,6 +5693,7 @@ export async function performAdminCancel(
     action: "release",
     reason: cancellationReason,
   });
+  await assertMatchroomCancellationFundsSettled(ctx, args.matchroomId);
 
   await notifyMatchroomCancelledPlayers(ctx, room, args.matchroomId, cancellationReason, args.note, args.adminUid);
 
@@ -7938,17 +7961,13 @@ export const returnPaymentsForCancelledMatchroom = internalMutation({
       cancellationNotificationError = String(error?.message || error || "Failed to notify cancelled matchroom players.");
     }
 
-    const remainingIntents = await ctx.db
-      .query("bookingIntents")
-      .withIndex("by_matchroomId", (q: any) => q.eq("matchroomId", args.matchroomId))
-      .collect();
-    for (const intent of remainingIntents) {
-      if (intent.heldStatus === "held" || intent.heldStatus === "captured") {
-        errors.push({
-          stage: intent.heldStatus === "held" ? "booking_hold_release" : "booking_capture_refund",
-          message: `Intent ${String(intent._id)} remains ${intent.heldStatus} after cancellation settlement.`,
-        });
-      }
+    try {
+      await assertMatchroomCancellationFundsSettled(ctx, args.matchroomId);
+    } catch (error: any) {
+      errors.push({
+        stage: "settlement_postcondition",
+        message: String(error?.message || error || "Matchroom funds remain unsettled."),
+      });
     }
 
     return {

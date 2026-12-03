@@ -392,6 +392,21 @@ describe("matchroom funding authority", () => {
     expect(after.ledger.find((row) => row.type === "refund")?.reference).toBe(`matchroom_create_refund:${roomId}`);
   });
 
+  test("host deletion refuses to cancel while booking funds remain held", async () => {
+    const { t, actor, args, state, userId } = await fixture();
+    const roomId = await actor.mutation(api.matchrooms.create, args);
+    const intentId = await t.run((ctx) => ctx.db.insert("bookingIntents", {
+      matchroomId: roomId, createdByUid: userId, side: "A", selectedSlots: [0], status: "confirmed", paymentStatus: "paid",
+      heldStatus: "held", heldAmount: 0, createdAt: 1, updatedAt: 1,
+    }));
+    const before = await state();
+
+    await expect(actor.mutation(api.matchrooms.remove, { matchroomId: roomId })).rejects.toThrow(/settlement|held|unsettled/i);
+
+    expect(await state()).toEqual(before);
+    expect(await t.run((ctx) => ctx.db.get(intentId))).toMatchObject({ heldStatus: "held" });
+  });
+
   test("same create key cannot change team mode", async () => {
     const { actor, args, state } = await fixture();
     await actor.mutation(api.matchrooms.create, args);
@@ -484,9 +499,7 @@ describe("matchroom funding authority", () => {
     });
 
     expect(result.ok).toBe(false);
-    expect(result.errors).toEqual(expect.arrayContaining([
-      expect.objectContaining({ stage: "booking_hold_release", message: expect.stringContaining("Intent ") }),
-    ]));
+    expect(result.errors.length).toBeGreaterThan(0);
     expect(await t.run((ctx) => ctx.db.query("bookingIntents").withIndex("by_matchroomId", (q) => q.eq("matchroomId", matchroomId)).first()))
       .toMatchObject({ heldStatus: "held" });
   });
