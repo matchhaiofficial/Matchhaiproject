@@ -648,3 +648,8 @@ The scheduled lifecycle and `syncLifecycleIfDue` already refused to start rooms 
 ### ENV-003 and DOC-001 current-state reconciliation - 2026-12-04
 
 Rechecked environment availability without reading or submitting credentials: no Android device is attached, persistent listeners 3210/3211 and Metro 8081 are stopped, and only loopback listeners on 3220/3221 plus Metro 8082 are present. This is consistent with disposable ports but does not revalidate their roots or deployment/database identity; no stateful flow may use them until the isolation verifier passes. The seven original-account profile/linkage/hash matrix and prior sign-in/JWT evidence remain in the tracker/guide; the physical seven-role disposable flows are explicitly not counted as original-account ENV-003 evidence. No new session or data change occurred.
+
+
+### PRIV-001-D booking operation authorization coverage - 2026-12-04
+
+Extended the isolated `adminBlockingVisibility` fixture so a Zone Admin must read a booking request created by a player who blocked that admin's venue host, then list the request through the owner-scoped venue query. The authorized room projection also asserts its assigned branch remains available for operations. A second venue owner is denied both single-request access and listing requests for the other venue. `npx vitest run convex-test/adminBlockingVisibility.test.ts --testTimeout=30000` passed 2/2; `npm run typecheck` passed. This adds regression coverage only; no source or permission behavior changed. Broader pagination, financial detail, multi-branch and handset checks remain open.
