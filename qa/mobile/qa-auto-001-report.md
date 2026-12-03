@@ -393,3 +393,15 @@ for the exact command.
 Primary worktree checks also passed: typecheck, seven focused UI/unit suites
 (26/26), seven focused Convex suites (109/109), and parsing of all 71 Maestro
 YAML files. The actual booking receipt and physical join lifecycle remain open.
+
+## Founder handover — 2026-12-03
+
+Comprehensive stateful E2E is deferred, not completed. No further application-wide or state-changing scenario was initiated for this handover. The last recorded Player 03 room attempt failed during Discover navigation, before mutation. No in-flight Maestro scenario was known at handover. The founder reported the Galaxy A32 is charging; its device connection was not freshly checked.
+
+Preserved deployment identities: persistent local QA storage remains `D:\matchhai_payfast\.convex\local\default` (database file present; ports 3210/3211 were not listening at the read-only check); the disposable deployment remains `anonymous:anonymous-qa-stateful-disposable` at `%LOCALAPPDATA%\Matchhai\qa-stateful-e2e\qa-stateful-disposable`, marker `matchhai-stateful-e2e-2026-12-02`, database `.convex\local\default\convex_local_backend.sqlite3`, ports 3220/3221 and Metro 8082. The backend and Metro listeners were present at handover. No database reset, reseed, deletion, or recreation occurred. No persistent DB write was recorded.
+
+The protected credential handover, including the successfully updated disposable Super Admin 02 credential, remains outside Git at `C:\Users\pds\.codex\private\matchhai-stateful-e2e\credentials.json`. Contents are intentionally omitted. Seven representative roles passed identity/role navigation and normal logout. The physical disposable Wallet overview, history, filters, and reopen passed; refund repair had no eligible fixture, so no repair mutation was observed. The historical spinner cause is unconfirmed. Actual matchroom lifecycle, explicit block/unblock, report submission, wallet-funded and Zone Admin booking flows, actual booking-generated receipt, QR decode, and native save/share remain unrun.
+
+Infrastructure preserved: Maestro, authenticated Wireless ADB, scrcpy, strict stateful runner, read-only runner, bounded fail-closed disposable verifier, reverse-route checks, environment restoration, and protected credentials. The runner/verifier changes are synchronized in the primary checkout and disposable source snapshot. The disposable source root is not a Git repository; other source deltas are not promoted. No product correction is attributed to this QA work. Full development implementation remains in the founder's dedicated chat: PRIV-001-A through PRIV-001-E, ENV-003, QA-001, QA-013, and DOC-001.
+
+At this checkpoint the primary branch is `feature/payfast-gateway-migration`, HEAD `47c596117a063654572c23af6ec9b506e16c8f1e`; scoped QA commits exist, and the unrelated modified/untracked worktree was preserved. No push was made. See `stateful-e2e-results.md` for exact commands, evidence, outstanding scenarios, and the clean handover checkpoint.

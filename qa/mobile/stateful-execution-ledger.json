@@ -19,29 +19,13 @@
                                        },
                        "persistentCheckoutDatabaseUsedForWrites":  false
                    },
-    "fixtures":  {
-                     "seeded":  true,
-                     "singleUseProvisioning":  true,
-                     "accounts":  {
-                                      "verifiedPlayers":  12,
-                                      "unverifiedPlayers":  2,
-                                      "zoneAdmins":  2,
-                                      "superAdmins":  2
-                                  },
-                     "zones":  2,
-                     "branches":  4,
-                     "resources":  48,
-                     "teams":  2,
-                     "openingWalletCreditsPkr":  240000,
-                     "mustChangePasswordPreserved":  "super-admin-02"
-                 },
     "device":  {
                    "model":  "SM_A325F",
                    "androidVersion":  13,
                    "connection":  "authenticated-wireless-adb",
                    "endpointStored":  false,
                    "lastVerified":  "2026-12-03",
-                   "currentStatusAtLedgerUpdate":  "authorized wireless ADB; last battery check 8% discharging; Expo Go HomeActivity after failed Discover navigation; no current marker assertion after that failure"
+                   "currentStatusAtLedgerUpdate":  "Founder reported Galaxy A32 is charging; no fresh ADB connection/battery query at handover; last attempt ended at Android launcher after Discover navigation failed before mutation."
                },
     "flows":  [
                   {
@@ -316,14 +300,15 @@
                                           }
                            },
     "notRun":  [
-                   "matchroom create/join/approval/result lifecycle (join attempt failed before mutation)",
-                   "block/unblock and report submission",
-                   "matchroom code/QR physical scan",
-                   "wallet-funded booking and venue review/counteroffer",
-                   "actual booking-generated PDF receipt",
-                   "native receipt save/share",
-                   "two-device concurrency",
-                   "disposable fixture cleanup"
+                   "Matchroom create/join/approval/result lifecycle; Player 03 attempt failed before mutation",
+                   "Explicit block/unblock and report submission",
+                   "Wallet-funded booking and Zone Admin booking context/acceptance",
+                   "Actual booking-generated PDF receipt and financial wording",
+                   "Receipt QR payload decode; physical camera scan not established",
+                   "Native PDF save/share",
+                   "Two-device concurrency",
+                   "Disposable fixture cleanup",
+                   "Comprehensive application-wide stateful E2E deferred by founder"
                ],
     "privacy":  {
                     "credentialsCommitted":  false,
@@ -334,7 +319,112 @@
     "git":  {
                 "localCommitCreated":  true,
                 "pushPerformed":  false,
-                "latestQaCommit":  "reported in final handover",
-                "unrelatedWorktreeChangesPreserved":  true
-            }
+                "unrelatedWorktreeChangesPreserved":  true,
+                "latestQaCommit":  "47c596117a063654572c23af6ec9b506e16c8f1e",
+                "uncommittedWorktreePreserved":  true,
+                "currentUncommittedImplementationFiles":  [
+                                                              ".maestro/README.md",
+                                                              "app/auth/login.tsx",
+                                                              "convex/_generated/api.d.ts",
+                                                              "convex/devTeamSeed.ts",
+                                                              "convex/paymentModel.ts",
+                                                              "convex/runtimeEnv.ts",
+                                                              "convex/zoneWallet.ts",
+                                                              "docs/PAGE_COVERAGE.md",
+                                                              "package.json",
+                                                              "package-lock.json",
+                                                              "src/components/NotificationRuntimeBridge.tsx",
+                                                              "src/context/AuthContext.tsx",
+                                                              "src/lib/analytics/posthog.ts",
+                                                              "src/lib/convex.ts",
+                                                              "src/lib/monitoring/index.ts",
+                                                              "src/providers/AnalyticsProvider.tsx",
+                                                              "src/services/convex/authService.ts",
+                                                              "src/services/firebaseMessaging.ts",
+                                                              "src/services/localNotifications.ts",
+                                                              "src/services/pushRegistration.ts",
+                                                              "src/lib/runtime/",
+                                                              "docs/payfast-documentation/",
+                                                              "qa/mobile/stateful-flows/"
+                                                          ]
+            },
+    "handover":  {
+                     "date":  "2026-12-03",
+                     "comprehensiveStatefulE2E":  "deferred, not completed",
+                     "newStateChangingScenariosStarted":  false,
+                     "inFlightMaestroScenarioKnown":  false,
+                     "latestPhysicalAttempt":  "Player 03 login passed; Discover-to-room navigation failed before join submission; no room, wallet, or booking mutation from that attempt",
+                     "persistentDatabasePath":  "D:\\matchhai_payfast\\.convex\\local\\default",
+                     "persistentDatabasePresent":  true,
+                     "persistentPortsListening":  false,
+                     "disposableSourceRoot":  "%LOCALAPPDATA%\\Matchhai\\qa-stateful-e2e\\qa-stateful-disposable",
+                     "disposableDeployment":  "anonymous:anonymous-qa-stateful-disposable",
+                     "disposableMarker":  "matchhai-stateful-e2e-2026-12-02",
+                     "disposableDatabase":  ".convex\\local\\default\\convex_local_backend.sqlite3",
+                     "disposableBackendPorts":  [
+                                                    3220,
+                                                    3221
+                                                ],
+                     "metroPort":  8082,
+                     "disposableBackendAndMetroListenersObserved":  true,
+                     "freshFullIsolationVerifierRun":  false,
+                     "databasesResetReseededDeletedOrRecreated":  false,
+                     "persistentDatabaseWriteRecorded":  false,
+                     "protectedCredentialHandover":  "C:\\Users\\pds\\.codex\\private\\matchhai-stateful-e2e\\credentials.json",
+                     "credentialContentsCommitted":  false,
+                     "automation":  "Maestro, authenticated Wireless ADB, scrcpy, runner scripts, bounded fail-closed verifier, and environment isolation safeguards preserved",
+                     "runnerVerifierSyncedToDisposable":  true,
+                     "disposableTreeHasGitMetadata":  false,
+                     "noProductCorrectionFromQa":  true,
+                     "pushPerformed":  false,
+                     "currentHead":  "47c596117a063654572c23af6ec9b506e16c8f1e",
+                     "disposableSourceFilesComparedIdentical":  [
+                                                                    "qa/mobile/run-stateful-flow.ps1",
+                                                                    "qa/mobile/verify-stateful-environment.ps1",
+                                                                    "app/(player)/wallet.tsx",
+                                                                    "convex/zoneWallet.ts",
+                                                                    "convex/runtimeEnv.ts",
+                                                                    "convex/paymentModel.ts",
+                                                                    ".maestro/README.md"
+                                                                ],
+                     "disposableSourceFilesDivergent":  [
+                                                            "qa/mobile/provision-stateful-fixtures.mjs",
+                                                            "qa/mobile/stateful-flows/complete-super-admin02-password-change.yaml",
+                                                            "qa/mobile/stateful-flows/resume-super-admin02-password-change.yaml",
+                                                            "qa/mobile/README.md",
+                                                            "qa/mobile/coverage.md",
+                                                            "qa/mobile/stateful-e2e-readiness.md",
+                                                            "qa/mobile/qa-auto-001-report.md"
+                                                        ],
+                     "temporaryDisposableArtifact":  "Zero-byte top-level file named {clearTimeout(t); left untouched."
+                 },
+    "outstandingImplementation":  [
+                                      "PRIV-001-A",
+                                      "PRIV-001-B",
+                                      "PRIV-001-C",
+                                      "PRIV-001-D",
+                                      "PRIV-001-E",
+                                      "ENV-003",
+                                      "QA-001",
+                                      "QA-013",
+                                      "DOC-001"
+                                  ],
+    "fixtures":  {
+                     "seeded":  true,
+                     "singleUseProvisioning":  true,
+                     "accounts":  {
+                                      "verifiedPlayers":  12,
+                                      "unverifiedPlayers":  2,
+                                      "zoneAdmins":  2,
+                                      "superAdmins":  2
+                                  },
+                     "zones":  2,
+                     "branches":  4,
+                     "resources":  48,
+                     "teams":  2,
+                     "openingWalletCreditsPkr":  240000,
+                     "superAdmin02MustChangePassword":  false,
+                     "superAdmin02PasswordChangeCompleted":  true,
+                     "openingCreditsAreNotCurrentBalances":  true
+                 }
 }

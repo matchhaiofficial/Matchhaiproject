@@ -1,5 +1,119 @@
 # Stateful Matchhai QA results
 
+## Handover checkpoint — 2026-12-03 (comprehensive E2E deferred)
+
+The founder stopped further application-wide/state-changing E2E execution for
+this handover. No new scenario was started. The last known physical scenario
+was Player 03's Discover-to-room attempt, which failed before any join,
+reservation, booking, or wallet mutation. No in-flight Maestro scenario was
+reported at handover. Do not treat comprehensive stateful E2E as complete.
+
+### Preserved environments and credentials
+
+- Persistent QA data remains at
+  `D:\matchhai_payfast\.convex\local\default`; its database file exists.
+  Persistent service ports 3210/3211 were not listening at the read-only
+  handover check. No reset, reseed, deletion, or persistent database write was
+  performed.
+- The existing disposable deployment was preserved at
+  `%LOCALAPPDATA%\Matchhai\qa-stateful-e2e\qa-stateful-disposable`, deployment
+  `anonymous:anonymous-qa-stateful-disposable`, marker
+  `matchhai-stateful-e2e-2026-12-02`, database
+  `.convex\local\default\convex_local_backend.sqlite3`. The database was not
+  reset, reseeded, deleted, or recreated. At handover, the local backend owned
+  loopback listeners 3220/3221 and Metro owned 8082; this is a process/port
+  observation, not a fresh full identity-verifier run.
+- The prior full isolation verifier passed with backend/database roots, Metro
+  root, local-only endpoints, health checks, device reverse routes, deployment
+  marker, and fixture marker verified. Persistent ports were not routed to the
+  device. Do not run state-changing flows until that verifier is run again.
+- Protected synthetic credentials and the updated disposable Super Admin 02
+  credential remain outside Git at
+  `C:\Users\pds\.codex\private\matchhai-stateful-e2e\credentials.json`.
+  The authorized password-change workflow, fresh authentication, role route,
+  and normal logout passed. The credential contents are not recorded here.
+- Maestro, Wireless ADB, scrcpy, automation scripts, and environment isolation
+  safeguards remain installed/preserved. The founder reported that the Galaxy
+  A32 was charging. Its connection/charge state was not freshly queried for
+  this handover.
+
+### Completed infrastructure and actual verification
+
+Committed QA infrastructure includes the fail-closed disposable verifier,
+bounded ADB timeouts, strict Maestro terminal-summary parsing, explicit
+test identifiers, role and wallet flow definitions, read-only/stateful runner
+scripts, and sanitized QA documentation. The relevant runner and verifier
+files are identical between the primary checkout and disposable source root.
+No confirmed product correction was made by this QA work. Source changes in the
+disposable snapshot that are not part of those synchronized QA files remain
+unpromoted; the disposable tree has no Git metadata, so its full source delta
+cannot be attributed safely. A read-only hash comparison found identical
+`run-stateful-flow.ps1`, `verify-stateful-environment.ps1`, Wallet screen,
+`convex/zoneWallet.ts`, `convex/runtimeEnv.ts`, `convex/paymentModel.ts`, and
+`.maestro/README.md`. The disposable copy differs from primary in the fixture
+provisioner, the two Super Admin 02 password-flow YAML files, and QA docs
+(those docs were updated in primary for this handover). No source-root patch was
+copied during handover. The disposable tree also contains environment-specific
+loopback/password orchestration and booking flow files; they remain local and
+were not committed or promoted. Its zero-byte `{clearTimeout(t)` top-level
+file is a temporary artifact and was left untouched. The disposable `.env.local`
+and protected evidence remain local and were not read or committed.
+
+Actual recorded results: disposable isolation verifier passed; the seven
+representative role accounts passed identity/role navigation and normal
+logout, including the authorized disposable Super Admin 02 password change;
+physical disposable Wallet overview/history/filters/reopen passed; focused
+typecheck passed; primary focused Jest passed 26/26 and focused Convex passed
+109/109; 71 YAML files parsed; four strict runner-summary cases passed. Earlier
+checks and their exact commands remain in the sections below. These results
+are not a claim that all nine original completion gates passed.
+
+The Wallet spinner was not reproduced on the disposable phone. No rejected
+refund fixture was eligible, so refund repair made no observed mutation; this
+does not establish the historical spinner's cause. The source trace found no
+spinner dependency on the asynchronous refund-repair mutation. A service query
+without a client timeout is a possible indefinite-loading dependency only if
+it never settles; that cause was not observed or confirmed. QA-001 remains
+unresolved and QA-013 remains unapproved.
+
+### Incomplete operations and remaining scenarios
+
+Player 03 authenticated successfully. Discover navigation failed before join
+submission, and the failure screenshot showed the Android launcher. No join,
+approval, block/unblock, report, booking/payment, or receipt state change from
+that attempt is known to have occurred. Comprehensive matchroom creation/join
+and approval, explicit block/unblock, report submission, wallet-funded and
+Zone Admin booking context, booking acceptance, actual booking-generated PDF,
+QR payload decode, and native PDF save/share remain unrun. The previous
+synthetic Expo Print sample is not an actual booking receipt. Two-device
+concurrency was not performed.
+
+Disposable fixtures remain present (latest read-only query recorded 18
+synthetic accounts, 2 zones, 4 branches, 48 resources, 2 teams, and PKR 240,000
+opening credits). That is the opening-credit fixture total, not current wallet
+balances. Do not reset or duplicate credits. No fixture cleanup was performed.
+
+### Git and continuation handoff
+
+Primary branch `feature/payfast-gateway-migration` is at
+`47c596117a063654572c23af6ec9b506e16c8f1e` before the handover documentation
+checkpoint. Earlier QA commits are `24e6379`, `48e39c2`, `9b60762`, and
+`47c5961`; no push was made. The unrelated dirty worktree and untracked files
+listed by `git status` at handover were preserved and are not included in the
+QA checkpoint. The disposable source root is an independent snapshot without a
+Git repository; the QA runner/verifier changes are synchronized, while its
+other source changes were not promoted. No credentials, database contents,
+private environment configuration, or raw sensitive evidence were committed.
+
+Subsequent Codex chats can reuse the existing deployments, tools, verifier,
+scripts, protected credentials, and sanitized results in `qa/mobile/README.md`,
+`qa/mobile/stateful-e2e-readiness.md`, `qa/mobile/coverage.md`, and this file.
+Verify isolation and current device state before any scenario. Preserve the
+founder's dedicated development workstreams: PRIV-001-A through PRIV-001-E,
+ENV-003, QA-001, QA-013, and DOC-001. Full implementation is deferred to the
+existing dedicated development chat. Comprehensive stateful E2E is deferred,
+not complete.
+
 ## Authoritative continuation update â€” 2026-12-03
 
 This section supersedes contradictory account, device, verifier, and Wallet
