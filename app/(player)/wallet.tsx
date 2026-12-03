@@ -107,6 +107,7 @@ const DEFAULT_WALLET_FILTERS: WalletFilters = {
   amountRange: "all",
 };
 const WALLET_HISTORY_PAGE_SIZE = 20;
+const WALLET_SUMMARY_TIMEOUT_MS = 15_000;
 const WALLET_READ_TIMEOUT_MS = 15_000;
 const TYPE_FILTERS: { key: WalletFilterType; label: string }[] = [
   { key: "all", label: "All" },
@@ -466,6 +467,23 @@ export default function WalletScreen() {
     api.wallet.getSummary,
     userId ? { userId } : "skip",
   );
+  const [walletSummaryTimedOutFor, setWalletSummaryTimedOutFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!userId || walletSummary !== undefined) {
+      setWalletSummaryTimedOutFor(null);
+      return;
+    }
+
+    const ownerId = String(userId);
+    const timer = setTimeout(() => setWalletSummaryTimedOutFor(ownerId), WALLET_SUMMARY_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [userId, walletSummary]);
+  const walletSummaryPending = Boolean(
+    userId && walletSummary === undefined && walletSummaryTimedOutFor !== String(userId),
+  );
+  const walletSummaryUnavailable = Boolean(
+    userId && walletSummary === undefined && walletSummaryTimedOutFor === String(userId),
+  );
   const walletBalance = walletSummary?.balance ?? 0;
   const walletHeldBalance = walletSummary?.heldBalance ?? 0;
   const [walletHistory, setWalletHistory] = useState<any[]>([]);
@@ -712,7 +730,7 @@ export default function WalletScreen() {
   const loading =
     authLoading ||
     serviceLoading ||
-    (Boolean(userId) && walletSummary === undefined) ||
+    walletSummaryPending ||
     (Boolean(userId) && walletHistoryLoading && walletHistory.length === 0);
   const quickAmounts = [500, 1000, 2000, 5000];
   const activeTransactionFilterCount =
@@ -1115,10 +1133,12 @@ export default function WalletScreen() {
               <AppCard style={styles.balanceCard}>
                 <Text style={styles.balanceLabel}>Wallet Balance</Text>
                 <Text style={styles.balanceValue}>
-                  {formatCurrency(walletBalance)}
+                  {walletSummaryUnavailable ? "Unavailable" : formatCurrency(walletBalance)}
                 </Text>
                 <Text style={styles.balanceHelperText}>
-                  {WALLET_BALANCE_HELPER_TEXT}
+                  {walletSummaryUnavailable
+                    ? "Your balance could not be loaded. Reconnect and return to Wallet to retry."
+                    : WALLET_BALANCE_HELPER_TEXT}
                 </Text>
               </AppCard>
 
@@ -1296,7 +1316,7 @@ export default function WalletScreen() {
                 <AppCard style={styles.statCard}>
                   <Text style={styles.statLabel}>Reserved</Text>
                   <Text style={styles.statValue}>
-                    {formatCurrency(walletHeldBalance)}
+                    {walletSummaryUnavailable ? "Unavailable" : formatCurrency(walletHeldBalance)}
                   </Text>
                   <Text style={styles.statHelperText}>
                     {RESERVED_WALLET_HELPER_TEXT}
