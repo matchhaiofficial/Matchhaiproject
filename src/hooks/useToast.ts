@@ -9,11 +9,13 @@ interface ShowToastOptions {
   type?: ToastType;
   title?: string;
   message: string;
+  autoHide?: boolean;
+  visibilityTime?: number;
 }
 
 export function useToast() {
   const showToast = useCallback(
-    ({ type = "info", title, message }: ShowToastOptions) => {
+    ({ type = "info", title, message, autoHide = true, visibilityTime = 3500 }: ShowToastOptions) => {
       let mappedType: string = type;
 
       // App types map directly to toastConfig keys.
@@ -28,8 +30,8 @@ export function useToast() {
         type: mappedType, // "success" | "error" | "warning" | "delete"
         text1: title,
         text2: sanitizeToastMessage(message),
-        visibilityTime: 3500,
-        autoHide: true,
+        visibilityTime,
+        autoHide,
         position: "bottom",
       });
     },

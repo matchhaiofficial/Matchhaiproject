@@ -14,6 +14,7 @@ import ReportIssueModal from "../../../src/components/ReportIssueModal";
 import Screen from "../../../src/components/Screen";
 import { useAuth } from "../../../src/context/AuthContext";
 import { useToast } from "../../../src/hooks/useToast";
+import { usePlayerBlockAction } from "../../../src/hooks/usePlayerBlockAction";
 import { useEntrance } from "../../../src/motion/useEntrance";
 import { usePressScale } from "../../../src/motion/usePressScale";
 import { respondFriendRequestDecision, sendFriendRequestToUser } from "../../../src/services/convex/socialService";
@@ -137,6 +138,7 @@ export default function PlayerProfile() {
     const [reportReason, setReportReason] = useState("");
     const [reportDescription, setReportDescription] = useState("");
     const [reporting, setReporting] = useState(false);
+    const { confirmBlock: confirmPlayerBlock } = usePlayerBlockAction({ onBlocked: () => setProfile(null) });
     const touchDebugEnabled = __DEV__ && process.env.EXPO_PUBLIC_TOUCH_DEBUG === '1';
     const { animatedStyle: entranceStyle } = useEntrance({
         axis: "y",
@@ -464,29 +466,7 @@ export default function PlayerProfile() {
 
     const handleBlockPlayer = () => {
         if (!uid || actionLoading) return;
-        Alert.alert(
-            "Block this player?",
-            "You will no longer discover each other's hosted matchrooms, and neither of you can newly join a matchroom containing the other. This player will be removed from your ordinary player discovery. Existing confirmed bookings and financial obligations are not automatically cancelled. You can unblock them from Profile Settings.",
-            [
-                { text: "Cancel", style: "cancel" },
-                {
-                    text: "Block player",
-                    style: "destructive",
-                    onPress: async () => {
-                        setActionLoading(true);
-                        try {
-                            await convex.mutation(api.social.blockUser, { blockedUserId: uid as Id<"users"> });
-                            setProfile(null);
-                            showToast({ type: "success", title: "Player blocked", message: "You can manage blocked players from Profile Settings." });
-                        } catch {
-                            showToast({ type: "error", title: "Could not block player", message: "Please try again." });
-                        } finally {
-                            setActionLoading(false);
-                        }
-                    },
-                },
-            ],
-        );
+        confirmPlayerBlock(uid, profile?.username || "this player");
     };
 
     const renderBlockIconButton = () => {

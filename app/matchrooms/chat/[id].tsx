@@ -18,6 +18,7 @@ import { useAuth } from "../../../src/context/AuthContext";
 import { useChatTyping } from "../../../src/hooks/useChatTyping";
 import { useRouteLogger } from "../../../src/hooks/useRouteLogger";
 import { useToast } from "../../../src/hooks/useToast";
+import { usePlayerBlockAction } from "../../../src/hooks/usePlayerBlockAction";
 import { submitMatchroomChatMessageReport } from "../../../src/services/convex/reportService";
 import { uploadFileToConvex } from "../../../src/services/convex/storageService";
 import { COLORS } from "../../../src/theme";
@@ -74,7 +75,7 @@ export default function MatchroomChatScreen() {
     const router = useRouter();
     const { user } = useAuth();
     const { showToast } = useToast();
-    const blockUser = useMutation(api.social.blockUser);
+    const { confirmBlock: confirmPlayerBlock } = usePlayerBlockAction();
 
     const [input, setInput] = useState("");
     const [sending, setSending] = useState(false);
@@ -564,27 +565,7 @@ export default function MatchroomChatScreen() {
                     ? {
                         text: "Block sender",
                         style: "destructive",
-                        onPress: () => {
-                            Alert.alert(
-                                "Block this player?",
-                                "You will no longer discover each other's hosted matchrooms, and neither of you can newly join a matchroom containing the other. Existing bookings and financial obligations are not automatically cancelled. You can unblock this player from Profile Settings.",
-                                [
-                                    { text: "Cancel", style: "cancel" },
-                                    {
-                                        text: "Block player",
-                                        style: "destructive",
-                                        onPress: async () => {
-                                            try {
-                                                await blockUser({ blockedUserId: message.senderUid as Id<"users"> });
-                                                showToast({ type: "success", title: "Player blocked", message: "You can manage blocked players from Profile Settings." });
-                                            } catch {
-                                                showToast({ type: "error", title: "Could not block player", message: "Please try again." });
-                                            }
-                                        },
-                                    },
-                                ],
-                            );
-                        },
+                        onPress: () => confirmPlayerBlock(String(message.senderUid), message.senderName || "Player"),
                     }
                     : undefined,
                 {

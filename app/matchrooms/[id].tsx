@@ -35,6 +35,7 @@ import {
 import { useMatchroomJoinFlow } from "../../src/hooks/useMatchroomJoinFlow";
 import { useRouteLogger } from "../../src/hooks/useRouteLogger";
 import { useToast } from "../../src/hooks/useToast";
+import { usePlayerBlockAction } from "../../src/hooks/usePlayerBlockAction";
 import { useEntrance } from "../../src/motion/useEntrance";
 import { usePressScale } from "../../src/motion/usePressScale";
 import { submitUserReport } from "../../src/services/convex/reportService";
@@ -130,8 +131,7 @@ export default function MatchroomDetails() {
   const { showToast } = useToast();
   const [showJoinTeamSheet, setShowJoinTeamSheet] = useState(false);
   const [reportedPlayer, setReportedPlayer] = useState<{ uid: string; name: string } | null>(null);
-  const [blockingPlayerId, setBlockingPlayerId] = useState<string | null>(null);
-  const blockPlayerMutation = useMutation(api.social.blockUser);
+  const { confirmBlock: confirmPlayerBlock } = usePlayerBlockAction();
   const footerHitSlop = { top: 12, bottom: 12, left: 12, right: 12 };
   const touchDebugEnabled =
     __DEV__ && process.env.EXPO_PUBLIC_TOUCH_DEBUG === "1";
@@ -298,26 +298,8 @@ export default function MatchroomDetails() {
     setShowComplainModal(true);
   }, [setComplainDescription, setComplainReason, setShowComplainModal]);
   const confirmBlockPlayer = useCallback((playerUid: string, playerName: string) => {
-    Alert.alert(
-      "Block this player?",
-      `Block ${playerName}? You will no longer discover each other's hosted matchrooms, and neither of you can newly join a matchroom containing the other. Existing bookings and financial obligations are not automatically cancelled. You can unblock this player from Profile Settings.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Block player", style: "destructive", onPress: async () => {
-          if (blockingPlayerId) return;
-          setBlockingPlayerId(playerUid);
-          try {
-            await blockPlayerMutation({ blockedUserId: playerUid as Id<"users"> });
-            showToast({ type: "success", title: "Player blocked", message: "You can manage blocked players from Profile Settings." });
-          } catch {
-            showToast({ type: "error", title: "Could not block player", message: "Please try again." });
-          } finally {
-            setBlockingPlayerId(null);
-          }
-        } },
-      ],
-    );
-  }, [blockPlayerMutation, blockingPlayerId, showToast]);
+    confirmPlayerBlock(playerUid, playerName);
+  }, [confirmPlayerBlock]);
 
   const {
     handleRespondToRequest: handleRespondToRequestAction,
