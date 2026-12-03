@@ -216,17 +216,24 @@ describe("critical multi-user journeys", () => {
       updatedAt: 1,
     }));
 
-    const held = await t.withIdentity({ subject: "challenge-a-auth" }).mutation(api.teamChallenges.payTeamChallengeSideFromWallet, {
+    const payTeamA = () => t.withIdentity({ subject: "challenge-a-auth" }).mutation(api.teamChallenges.payTeamChallengeSideFromWallet, {
       challengeId: paidChallengeId,
       actorUid: captainA,
     });
-    expect(held).toMatchObject({ ok: true, side: "teamA", state: "held", amount: 200 });
-
-    const retried = await t.withIdentity({ subject: "challenge-a-auth" }).mutation(api.teamChallenges.payTeamChallengeSideFromWallet, {
-      challengeId: paidChallengeId,
-      actorUid: captainA,
-    });
-    expect(retried).toMatchObject({ ok: true, alreadyApplied: true, state: "held" });
+    const concurrentPayments = await Promise.all([payTeamA(), payTeamA()]);
+    expect(concurrentPayments).toHaveLength(2);
+    expect(concurrentPayments.every((result) => result.ok && result.state === "held")).toBe(true);
+    expect(concurrentPayments.filter((result) => result.alreadyApplied)).toHaveLength(1);
+    const paidState = await t.run(async (ctx) => ({
+      user: await ctx.db.get(captainA),
+      challenge: await ctx.db.get(paidChallengeId),
+      holds: await ctx.db.query("walletTransactions")
+        .withIndex("by_reference", (q) => q.eq("reference", `team_challenge_hold:${String(paidChallengeId)}:teamA`))
+        .take(5),
+    }));
+    expect(paidState.user).toMatchObject({ walletBalance: 300, walletHeldBalance: 200 });
+    expect(paidState.challenge).toMatchObject({ teamAPaymentState: "held" });
+    expect(paidState.holds).toHaveLength(1);
 
     await t.withIdentity({ subject: "challenge-a-auth" }).mutation(api.teamChallenges.cancel, {
       challengeId: paidChallengeId,

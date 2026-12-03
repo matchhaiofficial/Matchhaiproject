@@ -459,6 +459,10 @@ The source trace found full scheduled challenge creation only validated Team A's
 
 Local checkpoints for this follow-up: `08e89a9` adds captain/lineup pair coverage; `973f66f` adds lifecycle funding guards; `1cb59f5` verifies provider credit-only recovery and updates the focused evidence.
 
+### PRIV-001-B concurrent duplicate payment retry — 2026-12-04
+
+Changed the existing captain-gated payment journey to issue two simultaneous calls to the actual `api.teamChallenges.payTeamChallengeSideFromWallet` mutation. Exactly one request performs the hold; the other returns `alreadyApplied`. The captain has PKR 300 available and PKR 200 held from an initial PKR 500, with one hold ledger row. The existing cancellation step then restores the full available balance with one release. This verifies idempotency and records no duplicate debit defect. `npx vitest run convex-test/criticalJourneys.test.ts -t "team challenge acceptance is captain-gated" --testTimeout=30000` passed 1/1.
+
 ### PRIV-001-C focused walk-in admission check — 2026-12-03
 
 `convex-test/walkInBlocking.test.ts` passed 7/7: reciprocal block directions reject guest-pay, venue-pay, and free walk-in admissions before intent, wallet, roster, notification, or resource effects. A separate late-block case starts with a valid guest-pay walk-in request, adds a block, then verifies verified Easypaisa reconciliation retains funds as wallet credit without a hold or seat admission. No additional walk-in policy was introduced. Venue-created participant assignments, full administrative role visibility, live provider behavior, and handset acceptance remain open.
