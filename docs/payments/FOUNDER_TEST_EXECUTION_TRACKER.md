@@ -752,7 +752,7 @@ Rechecked the protected handover and primary persistent database without printin
 
 ### PRIV-001 Blocked Players screen component coverage - 2026-12-04
 
-Added focused component coverage for the Blocked Players screen: exhausted empty state, populated and unavailable/deleted targets, cursor pagination, confirmation before unblock, successful list refresh, failed-unblock retention, first-page loading, and recoverable list-query failure/retry. Focused Jest suite passed 6/6. TypeScript and diff check passed. Device acceptance remains pending.
+Added focused component coverage for the Blocked Players screen: exhausted empty state, populated and unavailable/deleted targets, cursor pagination, confirmation before unblock, successful list refresh, failed-unblock retention, first-page loading, recoverable list-query failure/retry, cancellation without mutation, and duplicate-tap prevention during a pending unblock. Focused Jest suite passed 8/8. TypeScript and diff check passed. Device acceptance remains pending.
 
 ### PRIV-001-A funded block/admission concurrency - 2026-12-04
 

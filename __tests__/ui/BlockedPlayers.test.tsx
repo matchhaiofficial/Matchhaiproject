@@ -1,6 +1,6 @@
 import React from "react";
 import { ActivityIndicator, Alert } from "react-native";
-import { act, render, screen, userEvent } from "@testing-library/react-native";
+import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 import { useMutation, usePaginatedQuery } from "convex/react";
 import BlockedPlayersScreen from "../../app/(player)/blocked-players";
 
@@ -116,6 +116,53 @@ describe("Blocked Players screen", () => {
     expect(mockUnblock).toHaveBeenCalledWith({ blockedUserId: "player-1" });
     expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ type: "success", title: "Player unblocked" }));
     expect(screen.getByText("No blocked players")).toBeOnTheScreen();
+  });
+
+  it("leaves the block intact when the player cancels the unblock confirmation", async () => {
+    mockPage = {
+      results: [{ blockId: "block-1", userId: "player-1", username: "player_one", fullName: "Player One", createdAt: 1 }],
+      status: "Exhausted",
+      loadMore: mockLoadMore,
+    };
+    render(<BlockedPlayersScreen />);
+    const user = userEvent.setup();
+    await user.press(screen.getByLabelText("Unblock player_one"));
+
+    const cancel = alertButtons?.find((button) => button?.text === "Cancel");
+    await act(async () => { await cancel?.onPress?.(); });
+
+    expect(mockUnblock).not.toHaveBeenCalled();
+    expect(screen.getByText("Player One")).toBeOnTheScreen();
+    expect(mockToast).not.toHaveBeenCalled();
+  });
+
+  it("disables repeat unblock taps while the mutation is pending", async () => {
+    mockPage = {
+      results: [{ blockId: "block-1", userId: "player-1", username: "player_one", fullName: "Player One", createdAt: 1 }],
+      status: "Exhausted",
+      loadMore: mockLoadMore,
+    };
+    let resolveUnblock: (() => void) | undefined;
+    mockUnblock.mockImplementation(() => new Promise<void>((resolve) => { resolveUnblock = resolve; }));
+    render(<BlockedPlayersScreen />);
+    const user = userEvent.setup();
+    await user.press(screen.getByLabelText("Unblock player_one"));
+    const confirm = alertButtons?.find((button) => button?.text === "Unblock player");
+    let completion: Promise<void> | undefined;
+    await act(async () => {
+      const pending = confirm?.onPress?.() as unknown;
+      if (pending && typeof (pending as Promise<void>).then === "function") completion = pending as Promise<void>;
+      await Promise.resolve();
+    });
+
+    const unblockButton = screen.getByLabelText("Unblock player_one");
+    expect(unblockButton.props.accessibilityState?.disabled).toBe(true);
+    await user.press(unblockButton);
+    expect(mockUnblock).toHaveBeenCalledTimes(1);
+
+    await act(async () => { resolveUnblock?.(); await completion; });
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ type: "success" })));
+    expect(mockUnblock).toHaveBeenCalledTimes(1);
   });
 
   it("preserves a failed unblock entry and offers a retry message", async () => {
