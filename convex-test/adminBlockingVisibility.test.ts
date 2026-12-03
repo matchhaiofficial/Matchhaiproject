@@ -72,13 +72,28 @@ describe("PRIV-001 authorized administrative visibility", () => {
         createdAt: 1,
         updatedAt: 1,
       });
+      const bookingIntentId = await ctx.db.insert("bookingIntents", {
+        matchroomId,
+        createdByUid: blockedViewer,
+        createdByUsername: "blocked_viewer",
+        side: "A",
+        selectedSlots: [1],
+        status: "confirmed",
+        paymentStatus: "paid",
+        heldStatus: "captured",
+        heldAmount: 500,
+        pricing: { totalCost: 500, perPlayerCost: 500, currency: "PKR" },
+        game: "cs2",
+        createdAt: 1,
+        updatedAt: 1,
+      });
       await ctx.db.insert("userBlocks", {
         userId: host,
         blockedUserId: blockedViewer,
         source: "user_action",
         createdAt: 2,
       });
-      return { matchroomId, zoneId, otherZoneId, bookingRequestId, blockedViewer };
+      return { matchroomId, zoneId, otherZoneId, bookingRequestId, bookingIntentId, blockedViewer };
     });
 
     await expect(t.withIdentity({ subject: "visibility-blocked-viewer" }).query(api.matchrooms.getById, {
@@ -108,6 +123,22 @@ describe("PRIV-001 authorized administrative visibility", () => {
     })).rejects.toThrow(/not found/i);
     await expect(t.withIdentity({ subject: "visibility-zone-owner" }).query(api.bookings.listRequestsByZone, {
       zoneId: fixture.otherZoneId,
+    })).rejects.toThrow(/not authorized/i);
+
+    const bookingIntent = await t.withIdentity({ subject: "visibility-zone-owner" }).query(api.bookings.getIntentById, {
+      intentId: fixture.bookingIntentId,
+    });
+    expect(bookingIntent).toMatchObject({
+      intentId: String(fixture.bookingIntentId),
+      heldStatus: "captured",
+      heldAmount: 500,
+    });
+    const roomIntents = await t.withIdentity({ subject: "visibility-zone-owner" }).query(api.bookings.listIntentsForMatchroom, {
+      matchroomId: fixture.matchroomId,
+    });
+    expect(roomIntents.map((intent: any) => String(intent.intentId))).toContain(String(fixture.bookingIntentId));
+    await expect(t.withIdentity({ subject: "visibility-other-zone" }).query(api.bookings.listIntentsForMatchroom, {
+      matchroomId: fixture.matchroomId,
     })).rejects.toThrow(/not authorized/i);
 
     const listed = await t.withIdentity({ subject: "visibility-zone-owner" }).query(api.zoneAdminBooking.listMatchroomsForZone, {
