@@ -800,6 +800,7 @@ export const inviteToTeam = mutation({
     toUid: v.id("users"),
   },
   handler: async (ctx, args) => {
+    await getAuthenticatedConvexUser(ctx, args.fromUid);
     const team = await ctx.db.get(args.teamId);
     assertActiveTeam(team);
     if (team.captainUid !== args.fromUid) throw new Error("Only captain can invite members");
@@ -902,6 +903,7 @@ export const respondToTeamInvite = mutation({
     accept: v.boolean(),
   },
   handler: async (ctx, args) => {
+    await getAuthenticatedConvexUser(ctx, args.userId);
     const notif = await ctx.db.get(args.notificationId);
     if (!notif) throw new Error("Invite not found");
     if (!["team_invite", "team.invite"].includes(String(notif.type || ""))) {

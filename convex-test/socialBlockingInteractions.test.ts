@@ -124,4 +124,65 @@ describe("PRIV-001 social interaction block boundaries", () => {
     })).rejects.toThrow(/not available/i);
     expect(await t.run((ctx) => ctx.db.query("notifications").take(10))).toHaveLength(0);
   });
+
+  test("team invite creation cannot impersonate the captain", async () => {
+    const t = convexTest(schema, modules);
+    const fixture = await t.run(async (ctx) => {
+      const captainId = await ctx.db.insert("users", player("impersonated-captain", "real-captain"));
+      const inviteeId = await ctx.db.insert("users", player("impersonated-invitee", "invitee"));
+      const teamId = await ctx.db.insert("teams", {
+        name: "Captain-only Team", nameLower: "captain-only team", game: "cs2", captainUid: captainId,
+        captainUsername: "real-captain", memberUids: [String(captainId)], memberCount: 1,
+        maxMembers: 5, status: "active", createdAt: 1, updatedAt: 1,
+      });
+      return { captainId, inviteeId, teamId };
+    });
+
+    await expect(t.withIdentity({ subject: "impersonated-invitee" }).mutation(api.teams.inviteToTeam, {
+      teamId: fixture.teamId,
+      fromUid: fixture.captainId,
+      toUid: fixture.inviteeId,
+    })).rejects.toThrow(/only perform this action for your own account/i);
+    expect(await t.run((ctx) => ctx.db.query("notifications").take(10))).toHaveLength(0);
+  });
+
+  test("team invite acceptance cannot impersonate the invitee", async () => {
+    const t = convexTest(schema, modules);
+    const fixture = await t.run(async (ctx) => {
+      const captainId = await ctx.db.insert("users", player("invite-auth-captain", "invite-captain"));
+      const inviteeId = await ctx.db.insert("users", player("invite-auth-invitee", "invite-target"));
+      const teamId = await ctx.db.insert("teams", {
+        name: "Invite Auth Team", nameLower: "invite auth team", game: "cs2", captainUid: captainId,
+        captainUsername: "invite-captain", memberUids: [String(captainId)], memberCount: 1,
+        maxMembers: 5, status: "active", createdAt: 1, updatedAt: 1,
+      });
+      const notificationId = await ctx.db.insert("notifications", {
+        toUid: inviteeId,
+        fromUid: captainId,
+        fromUsername: "invite-captain",
+        type: "team.invite",
+        status: "pending",
+        teamId,
+        teamName: "Invite Auth Team",
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      return { captainId, inviteeId, teamId, notificationId };
+    });
+
+    await expect(t.withIdentity({ subject: "invite-auth-captain" }).mutation(api.teams.respondToTeamInvite, {
+      notificationId: fixture.notificationId,
+      userId: fixture.inviteeId,
+      accept: true,
+    })).rejects.toThrow(/only perform this action for your own account/i);
+    const after = await t.run(async (ctx) => ({
+      team: await ctx.db.get(fixture.teamId),
+      invite: await ctx.db.get(fixture.notificationId),
+      members: await ctx.db.query("teamMembers").withIndex("by_teamId", (q) => q.eq("teamId", fixture.teamId)).take(10),
+    }));
+    expect(after.team?.memberUids).toEqual([String(fixture.captainId)]);
+    expect(after.team?.memberCount).toBe(1);
+    expect(after.invite?.status).toBe("pending");
+    expect(after.members).toHaveLength(0);
+  });
 });

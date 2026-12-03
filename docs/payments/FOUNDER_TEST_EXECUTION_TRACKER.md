@@ -565,6 +565,11 @@ Extended `convex-test/walkInCreationBlocking.test.ts` to drive a synthetic Easyp
 
 Found and fixed a gap for established DM rooms: `friendChat.sendMessage` relied on the creation-time block check and did not reject a later reciprocal block. Added an authoritative both-direction check before sender presence or any message/chatroom/push side effects. The focused `playerBlocking.test.ts` suite verifies each block direction and unchanged message/chatroom/presence state; passed 9/9. `npm run typecheck` passed. Source inspection confirms friend-request send and acceptance plus team invitation creation already check reciprocal block state; isolated mutation tests for those paths are still missing.
 
-### PRIV-001 social interaction verification follow-up — 2026-12-04
+### PRIV-001 social interaction verification follow-up - 2026-12-04
 
 Added `convex-test/socialBlockingInteractions.test.ts`: both block directions reject friend-request send and team invite, and accepting a pending friend request rejects a newly created block while preserving its pending notification and creating no friendship. The focused suite passed 5/5. This fills the previously recorded lack of isolated invitation mutation tests. Along with existing-DM send checks in `playerBlocking.test.ts` (9/9), both communication and invitation boundaries now have focused isolated coverage.
+
+
+### PRIV-001 team invitation identity authorization - 2026-12-04
+
+Source review found that `inviteToTeam` and `respondToTeamInvite` accepted caller-supplied captain/recipient IDs without verifying them against authentication. Added the shared authenticated-user/KYC check at both public mutation boundaries. Spoofed captain invite and invitee acceptance attempts now reject without notification, roster, or member-row changes. `npx vitest run convex-test/socialBlockingInteractions.test.ts` passed 7/7. Full valid invitation/device acceptance remains pending.
