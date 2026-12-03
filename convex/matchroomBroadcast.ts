@@ -685,6 +685,11 @@ export async function finalizeBroadcastFailure(
     }
   }
 
+  await ctx.runMutation((internal as any).matchrooms.settleBroadcastFailure, {
+    matchroomId,
+    reason,
+  });
+
   if (reason === "no_zone_response") {
     await notifyBroadcastMatchroomCancelledParticipants(ctx, { ...room, _id: matchroomId }, {
       reason,

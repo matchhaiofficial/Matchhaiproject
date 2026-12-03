@@ -4695,13 +4695,6 @@ async function createMatchroomFromValidatedArgs(ctx: any, args: any, options?: {
   }
 
   if (
-    args.locationMode === "broadcast" &&
-    (args.broadcastAreas || []).length > 0
-  ) {
-    await dispatchBroadcastZoneRequestsForMatchroom(ctx, matchroomId);
-  }
-
-  if (
     args.locationMode === "zone" &&
     normalizedPlayers.length >= args.maxPlayers &&
     Number(args.paymentReservedSlots || 0) >= args.maxPlayers
@@ -4741,6 +4734,9 @@ export const create = mutation({
 
     // Persisted server pricing controls both first charge and exact retries.
     await chargeCreatedMatchroom(ctx, matchroomId, actor.convexUser._id);
+    if (args.locationMode === "broadcast" && (args.broadcastAreas || []).length > 0) {
+      await dispatchBroadcastZoneRequestsForMatchroom(ctx, matchroomId);
+    }
 
     return matchroomId;
   },
@@ -4762,6 +4758,9 @@ export const createSeededDemo = internalMutation({
     });
     if (isMatchroomCreateFailureResult(result)) {
       throw new Error(result.message || "Could not create seeded matchroom.");
+    }
+    if (args.locationMode === "broadcast" && (args.broadcastAreas || []).length > 0) {
+      await dispatchBroadcastZoneRequestsForMatchroom(ctx, result);
     }
     return result;
   },
@@ -4802,6 +4801,9 @@ export const finalizePaidCreateFromProvider = internalMutation({
     await chargeCreatedMatchroom(ctx, matchroomId, args.userId, {
       provider: "easypaisa", orderRefNum: payment.orderRefNum, transactionId: String(payment._id),
     });
+    if (storedArgs.locationMode === "broadcast" && (storedArgs.broadcastAreas || []).length > 0) {
+      await dispatchBroadcastZoneRequestsForMatchroom(ctx, matchroomId);
+    }
     return { ok: true, matchroomId };
   },
 });
@@ -7336,6 +7338,66 @@ export const cancelUserPendingMatchroomRequests = mutation({
 // ============================================
 // INTERNAL MUTATIONS
 // ============================================
+
+// A terminal broadcast search with no confirmed venue is a terminal matchroom
+// failure as well. Reuse the regular expiry ledger paths so booking holds,
+// captured seat payments, challenge holds, allocated resources, and any exact
+// evidence-backed room-create payment are settled idempotently.
+export const settleBroadcastFailure = internalMutation({
+  args: {
+    matchroomId: v.id("matchrooms"),
+    reason: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const room = await ctx.db.get(args.matchroomId);
+    if (!room) return { settled: false, reason: "missing_room" };
+    if (
+      room.locationMode !== "broadcast" ||
+      !["failed", "expired"].includes(String(room.broadcastRequestStatus || "")) ||
+      room.venueConfirmedAt || room.confirmedZoneId
+    ) {
+      return { settled: false, reason: "broadcast_not_failed" };
+    }
+
+    const reason = `broadcast_${args.reason}`;
+    if (room.status !== "expired" && room.status !== "cancelled") {
+      await expireMatchroomForInvalidLifecycle(ctx, args.matchroomId, room, reason);
+    }
+
+    // Terminal expiry is idempotent; retry the money legs explicitly as well
+    // so a previously terminal room can finish a partially completed repair.
+    const releaseResult = await releaseHeldBookingIntentsForMatchroom(ctx, args.matchroomId, reason);
+    if (releaseResult.errors.length) {
+      throw new Error("Broadcast booking holds require settlement review.");
+    }
+    const refundResult = await refundCapturedBookingIntentsForMatchroom(ctx, args.matchroomId, reason);
+    if (refundResult.errors.length) {
+      throw new Error("Broadcast captured payments require settlement review.");
+    }
+    await ctx.runMutation(internal.teamChallenges.settleForMatchroom, {
+      matchroomId: args.matchroomId,
+      action: "release",
+      reason,
+    });
+    const createRefund = await refundDirectMatchroomCreatePayment(ctx, args.matchroomId, reason);
+
+    const remainingIntents = await ctx.db
+      .query("bookingIntents")
+      .withIndex("by_matchroomId", (q: any) => q.eq("matchroomId", args.matchroomId))
+      .collect();
+    if (remainingIntents.some((intent: any) => intent.heldStatus === "held" || intent.heldStatus === "captured")) {
+      throw new Error("Broadcast booking funds remain unsettled and require review.");
+    }
+
+    return {
+      settled: true,
+      reason,
+      releasedHolds: releaseResult.releasedCount,
+      refundedCaptures: refundResult.refundedCount,
+      refundedCreatePayment: createRefund.refunded,
+    };
+  },
+});
 
 // Check and expire matchrooms (called by scheduled job)
 export const checkExpiration = internalMutation({

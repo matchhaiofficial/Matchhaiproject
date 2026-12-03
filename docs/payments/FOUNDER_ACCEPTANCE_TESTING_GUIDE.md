@@ -95,7 +95,7 @@ Use separate seeded teams/captains and their approved roster members; the two re
 
 ## 13. Cancellation and hold release
 
-From the exact booking/challenge scenario, record the held amount and parent reference before cancellation. Request cancellation once; confirm the actual state and resulting available/held balances after refresh. Do not treat a requested cancellation as a confirmed provider cancellation. Relevant cases: BOOK-003/004, CHAL-005, LIFE-004/005 and NATIVE-003/004. Automated lifecycle races remain engineering acceptance.
+From the exact booking/challenge scenario, record the held amount and parent reference before cancellation. Request cancellation once; confirm the actual state and resulting available/held balances after refresh. Do not treat a requested cancellation as a confirmed provider cancellation. Relevant cases: BOOK-003/004, CHAL-005, LIFE-004/005 and NATIVE-003/004. Automated lifecycle races remain engineering acceptance. A focused isolated broadcast-failure regression now covers no-zone response with held or captured seats, direct room-create payment, and replay; both cases passed. Physical acceptance is pending. For a disposable device retest, use a synthetic broadcast with no eligible zones or all offers closed; verify the matchroom becomes terminal, wallet funds return once, requests/offers/resources close, and replay does not duplicate ledger entries. Do not use provider money.
 
 ## 14. Internal refund behavior
 

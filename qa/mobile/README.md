@@ -528,3 +528,18 @@ The protected credential handover, including the successfully updated disposable
 Infrastructure preserved: Maestro, authenticated Wireless ADB, scrcpy, strict stateful runner, read-only runner, bounded fail-closed disposable verifier, reverse-route checks, environment restoration, and protected credentials. The runner/verifier changes are synchronized in the primary checkout and disposable source snapshot. The disposable source root is not a Git repository; other source deltas are not promoted. No product correction is attributed to this QA work. Full development implementation remains in the founder's dedicated chat: PRIV-001-A through PRIV-001-E, ENV-003, QA-001, QA-013, and DOC-001.
 
 At this checkpoint the primary branch is `feature/payfast-gateway-migration`, HEAD `47c596117a063654572c23af6ec9b506e16c8f1e`; scoped QA commits exist, and the unrelated modified/untracked worktree was preserved. No push was made. See `stateful-e2e-results.md` for exact commands, evidence, outstanding scenarios, and the clean handover checkpoint.
+
+## Development continuation — 2026-12-03
+
+The separate core-defect workstream has since committed PRIV-001-A through
+PRIV-001-E and completed ENV-003's read-only seven-account verification. Focused
+privacy/payment evidence and limitations are recorded in
+[`docs/payments/FOUNDER_DEFECT_REGISTER.md`](../../docs/payments/FOUNDER_DEFECT_REGISTER.md)
+and [`docs/payments/FOUNDER_TEST_EXECUTION_TRACKER.md`](../../docs/payments/FOUNDER_TEST_EXECUTION_TRACKER.md).
+QA-013's no-venue broadcast settlement gap is also corrected and covered by
+focused Convex tests; general cancellation/refund policy remains unapproved.
+QA-001 remains unresolved: Wallet loading dependencies are traced, but the
+historical spinner and native text exception were not reproduced. No broad E2E
+or persistent database mutation was performed. These implementation commits do
+not change the historical physical-device coverage recorded above, and the 212
+canonical payment-migration criteria remain unchanged.

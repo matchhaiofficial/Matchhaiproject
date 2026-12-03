@@ -16,6 +16,17 @@ async function fixture() {
     accountType: "player", isOnline: false, playsCs2: true, kycVerificationStatus: "verified", walletBalance: 100,
     skillScores: { cs2: { rating: 50, tier: "Gold", matchesPlayed: 0, wins: 0, losses: 0, lastUpdated: 1 } }, createdAt: 1, updatedAt: 1,
   }));
+  const zoneId = await t.run((ctx) => ctx.db.insert("zones", {
+    ownerUid: userId,
+    name: "Synthetic Broadcast Venue",
+    status: "active",
+    games: ["cs2"],
+    primaryBranch: { areaLabel: "Karachi" },
+    branches: [],
+    pricing: { pc: { standard: { price: 10 } } },
+    createdAt: 1,
+    updatedAt: 1,
+  }));
   const args = {
     hostUid: String(userId), hostName: "room_owner", game: "cs2", title: "Synthetic Room", maxPlayers: 2,
     players: [{ uid: String(userId), username: "room_owner", joinedAt: 1 }], playerUids: [String(userId)],
@@ -25,7 +36,7 @@ async function fixture() {
     paymentStatus: "paid", paymentAmount: 15, paymentReservedSlots: 1, paymentCurrency: "PKR", clientCreateRequestId: "synthetic-room-create",
   };
   const state = () => t.run(async (ctx) => ({ user: await ctx.db.get(userId), rooms: await ctx.db.query("matchrooms").take(20), ledger: await ctx.db.query("walletTransactions").take(20) }));
-  return { t, actor: t.withIdentity({ subject: "room-owner" }), userId, args, state };
+  return { t, actor: t.withIdentity({ subject: "room-owner" }), userId, zoneId, args, state };
 }
 
 describe("matchroom funding authority", () => {
@@ -329,6 +340,17 @@ describe("matchroom funding authority", () => {
     expect(result.user?.walletBalance).toBe(85);
     expect(result.rooms).toHaveLength(1);
     expect(result.ledger).toHaveLength(1);
+  });
+
+  test("no eligible broadcast venue settles the already-recorded create payment", async () => {
+    const { t, actor, userId, zoneId, args, state } = await fixture();
+    await t.run((ctx) => ctx.db.delete(zoneId));
+    const roomId = await actor.mutation(api.matchrooms.create, args);
+    const result = await state();
+    expect(result.rooms.find((room) => room._id === roomId)?.status).toBe("expired");
+    expect(result.user?.walletBalance).toBe(100);
+    expect(result.ledger.filter((row) => row.userId === userId && row.type === "withdrawal")).toHaveLength(1);
+    expect(result.ledger.filter((row) => row.userId === userId && row.type === "refund")).toHaveLength(1);
   });
 
   test("parallel duplicate submissions create one synthetic booking and one charge", async () => {
