@@ -159,6 +159,14 @@ async function requireTeamActionActor(ctx: any, expectedUid: string) {
   return user;
 }
 
+async function requireTeamCaptain(ctx: any, team: any) {
+  const { user } = await requireCurrentUser(ctx);
+  if (String(user._id) !== String(team.captainUid || "")) {
+    throw new Error("Only the team captain can perform this action");
+  }
+  return user;
+}
+
 async function assertCanJoinTeamWithCurrentRoster(ctx: any, team: any, joiningUserId: Id<"users">) {
   const memberIds = Array.from(new Set([
     String(team.captainUid || ""),
@@ -419,6 +427,7 @@ export const update = mutation({
 
     const team = await ctx.db.get(teamId);
     assertActiveTeam(team);
+    await requireTeamCaptain(ctx, team);
 
     await ctx.db.patch(teamId, updateData);
     return true;
@@ -493,6 +502,7 @@ export const removeMember = mutation({
   handler: async (ctx, args) => {
     const team = await ctx.db.get(args.teamId);
     assertActiveTeam(team);
+    await requireTeamCaptain(ctx, team);
 
     // Can't remove captain
     if (team.captainUid === args.userId) {
@@ -562,6 +572,7 @@ export const transferCaptain = mutation({
   handler: async (ctx, args) => {
     const team = await ctx.db.get(args.teamId);
     assertActiveTeam(team);
+    await requireTeamCaptain(ctx, team);
     const previousCaptainUid = team.captainUid;
     const previousCaptainUsername = team.captainUsername || "Captain";
 
@@ -662,6 +673,7 @@ export const updateStats = mutation({
   handler: async (ctx, args) => {
     const team = await ctx.db.get(args.teamId);
     assertActiveTeam(team);
+    await requireTeamCaptain(ctx, team);
 
     const currentStats = team.stats || { wins: 0, losses: 0, matchesPlayed: 0 };
 
@@ -687,6 +699,7 @@ export const remove = mutation({
   handler: async (ctx, args) => {
     const team = await ctx.db.get(args.teamId);
     if (!team) throw new Error("Team not found");
+    await requireTeamCaptain(ctx, team);
     if (isTeamDeleted(team)) return true;
 
     const pendingInvites = await ctx.db
