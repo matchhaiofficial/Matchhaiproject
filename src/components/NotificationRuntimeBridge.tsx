@@ -7,7 +7,7 @@ import {
   addNotificationResponseReceivedListener,
   clearLastNotificationResponseAsync,
   getLastNotificationResponseAsync,
-} from "expo-notifications/build/NotificationsEmitter";
+} from "expo-notifications";
 import { api } from "../../convex/_generated/api";
 import { Id } from "../../convex/_generated/dataModel";
 import { useAuth } from "../context/AuthContext";

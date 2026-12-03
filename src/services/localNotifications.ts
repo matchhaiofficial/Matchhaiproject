@@ -1,15 +1,18 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
-import { setNotificationHandler } from "expo-notifications/build/NotificationsHandler";
-import { getPermissionsAsync, requestPermissionsAsync } from "expo-notifications/build/NotificationPermissions";
-import setNotificationChannelAsync from "expo-notifications/build/setNotificationChannelAsync";
-import { AndroidImportance } from "expo-notifications/build/NotificationChannelManager.types";
-import scheduleNotificationAsync from "expo-notifications/build/scheduleNotificationAsync";
-import cancelScheduledNotificationAsync from "expo-notifications/build/cancelScheduledNotificationAsync";
-import getAllScheduledNotificationsAsync from "expo-notifications/build/getAllScheduledNotificationsAsync";
-import { SchedulableTriggerInputTypes } from "expo-notifications/build/Notifications.types";
-import setBadgeCountAsync from "expo-notifications/build/setBadgeCountAsync";
-import getBadgeCountAsync from "expo-notifications/build/getBadgeCountAsync";
+import {
+  AndroidImportance,
+  SchedulableTriggerInputTypes,
+  cancelScheduledNotificationAsync,
+  getAllScheduledNotificationsAsync,
+  getBadgeCountAsync,
+  getPermissionsAsync,
+  requestPermissionsAsync,
+  scheduleNotificationAsync,
+  setBadgeCountAsync,
+  setNotificationChannelAsync,
+  setNotificationHandler,
+} from "expo-notifications";
 
 const ANDROID_CHANNEL_ID = "default";
 const STORAGE_KEY = "local_notifications.matchroom_reminders.v2";

@@ -729,3 +729,7 @@ The separate private-team roster projection noted in the historical share/privac
 ### ENV-003 fresh runtime availability check - 2026-12-04
 
 Fresh `adb devices -l` found no devices. Listener inspection found only loopback ports 3220/3221 and Metro 8082; process command lines identify the backend local-storage root and Expo CLI under the dedicated `qa-stateful-disposable` checkout. Persistent ports 3210/3211 and Metro 8081 are not listening. This confirms current local process roots, not current database marker/fixture state; those were checked separately using read-only queries earlier in this cycle. No credentials or stateful operations were used. Physical/device acceptance remains blocked, and the founder's stateful E2E pause remains in effect.
+
+### Expo notification public API imports - 2026-12-04
+
+The local notification service and runtime bridge were importing from `expo-notifications/build/*` implementation paths. They now import the same values from the package's public entry point, which exports each named API used here. The installed package export list was inspected, `npx expo install --check` reported dependencies up to date, and TypeScript passed. The related existing `reactiveUsageContracts.test.ts` suite passed 2/2; it verifies the bridge's bounded reactive query contract and does not itself assert the import path. Package/lockfile edits were not included because the lockfile also contains unrelated metadata churn.
