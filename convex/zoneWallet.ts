@@ -209,7 +209,7 @@ export const getSummary = query({
     const completedRooms: Doc<"matchrooms">[] = [];
     for (const payoutStatus of [undefined, "pending"] as const) {
       const candidates = await ctx.db.query("matchrooms")
-        .withIndex("by_zoneOwnerUid_status_resultVerificationStatus_venuePayoutStatus", q =>
+        .withIndex("zoneOwnerUid_status_resultVerificationStatus_venuePayoutStatus", q =>
           q.eq("zoneOwnerUid", String(actor.user._id)).eq("status", "completed")
             .eq("resultVerification.status", "resolved").eq("venuePayoutStatus", payoutStatus))
         .order("desc").take(PENDING_VENUE_PAYOUT_REVIEW_LIMIT + 1 - completedRooms.length);
