@@ -1,5 +1,5 @@
 import React from "react";
-import { Alert } from "react-native";
+import { ActivityIndicator, Alert } from "react-native";
 import { act, render, screen, userEvent } from "@testing-library/react-native";
 import { useMutation, usePaginatedQuery } from "convex/react";
 import BlockedPlayersScreen from "../../app/(player)/blocked-players";
@@ -9,10 +9,15 @@ const mockLoadMore = jest.fn();
 let mockPage: { results: any[]; status: string; loadMore: typeof mockLoadMore };
 const mockToast = jest.fn();
 const mockBack = jest.fn();
+let mockQueryError = false;
+let consoleErrorSpy: jest.SpyInstance | null = null;
 
 jest.mock("convex/react", () => ({
   useMutation: () => mockUnblock,
-  usePaginatedQuery: () => mockPage,
+  usePaginatedQuery: () => {
+    if (mockQueryError) throw new Error("query unavailable");
+    return mockPage;
+  },
 }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ back: mockBack }) }));
 jest.mock("../../src/hooks/useToast", () => ({ useToast: () => ({ showToast: mockToast }) }));
@@ -28,18 +33,44 @@ describe("Blocked Players screen", () => {
     mockUnblock.mockReset().mockResolvedValue(undefined);
     mockToast.mockReset();
     mockBack.mockReset();
+    mockQueryError = false;
+    consoleErrorSpy = null;
     alertButtons = undefined;
     alertSpy = jest.spyOn(Alert, "alert").mockImplementation((_title, _message, buttons) => {
       alertButtons = buttons;
     });
   });
 
-  afterEach(() => alertSpy.mockRestore());
+  afterEach(() => {
+    alertSpy.mockRestore();
+    consoleErrorSpy?.mockRestore();
+  });
 
   it("renders the empty state when the list is exhausted", () => {
     render(<BlockedPlayersScreen />);
     expect(screen.getByText("No blocked players")).toBeOnTheScreen();
     expect(screen.getByText("Players you block will appear here.")).toBeOnTheScreen();
+  });
+
+  it("shows a loading indicator before the first page arrives", () => {
+    mockPage = { results: [], status: "LoadingFirstPage", loadMore: mockLoadMore };
+    const view = render(<BlockedPlayersScreen />);
+    expect(view.UNSAFE_getByType(ActivityIndicator)).toBeTruthy();
+    expect(screen.queryByText("No blocked players")).toBeNull();
+  });
+
+  it("shows a recoverable list error and retries by remounting the paginated query", async () => {
+    consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    mockQueryError = true;
+    const view = render(<BlockedPlayersScreen />);
+    expect(screen.getByText("Blocked players could not be loaded.")).toBeOnTheScreen();
+
+    mockQueryError = false;
+    const user = userEvent.setup();
+    await user.press(screen.getByText("Retry"));
+
+    expect(screen.getByText("No blocked players")).toBeOnTheScreen();
+    expect(view.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
   });
 
   it("paginates populated entries and keeps deleted targets available to unblock", async () => {
