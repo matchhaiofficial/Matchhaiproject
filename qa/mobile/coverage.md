@@ -79,8 +79,8 @@ covered by that run.
 
 | ID | Scenario | Class | Route/evidence | Status |
 |---|---|---|---|---|
-| WAL-01 | Disposable Wallet overview and financial wording | FIN | `app/(player)/wallet.tsx`; `stateful-e2e-results.md` | Not run in the disposable deployment. The earlier persistent local smoke showed an unresolved spinner; it was not repeated. Refund-repair effects remain unobserved in this isolated run |
-| WAL-02 | Disposable transactions and history filters | FIN | `app/(player)/wallet.tsx`; `stateful-e2e-results.md` | Physical route not run. Five focused backend wallet suites passed 72/72 with a 60-second per-test timeout, including full traversal of 1,010 tied-timestamp records. The earlier persistent local spinner was not repeated |
+| WAL-01 | Disposable Wallet overview and financial wording | FIN | `app/(player)/wallet.tsx`; `stateful-e2e-results.md` | Partial: disposable Galaxy Wallet Overview loaded with PKR 20,000; no simulation history was present. Reopen had no spinner or matching native text exception. The historical persistent-screen spinner remains unresolved; refund recovery had no eligible fixture, so its historical effect remains undetermined |
+| WAL-02 | Disposable transactions and history filters | FIN | `app/(player)/wallet.tsx`; `stateful-e2e-results.md` | Partial: disposable Transactions rendered one synthetic opening-credit row; Refund and Failed filters showed empty states, Reset restored the row, and Wallet reopen loaded. The historical persistent-screen spinner remains unresolved. Five focused backend wallet suites passed 72/72 with a 60-second per-test timeout, including full traversal of 1,010 tied-timestamp records |
 | WAL-03 | Simulation history and loading/account-switch states | RO, SEQ | wallet screens | Not run; QA-001 unresolved |
 | WAL-04 | Wallet reservation and booking receipt/PDF presentation | RO, NATIVE | booking/wallet routes | Not run; receipt data access pending |
 | WAL-05 | Booking/payment simulation | FIN, PROVIDER | `matchrooms/book/pay/`, `.maestro/08-mock-payment.yaml` | Not run; no financial mutation approved |
