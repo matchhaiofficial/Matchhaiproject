@@ -238,7 +238,7 @@
                     "retainedHistoricalPersonalScreenshot":  "documented locally; not inspected, moved, or deleted"
                 },
     "git":  {
-                "localCommitCreated":  false,
+                "localCommitCreated":  true,
                 "pushPerformed":  false
             }
 }
