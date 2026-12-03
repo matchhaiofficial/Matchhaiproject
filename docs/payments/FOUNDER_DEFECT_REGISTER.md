@@ -30,6 +30,10 @@ Baseline: branch `feature/payfast-gateway-migration`, HEAD `12e8a5d`. The workin
 - **Physical retest boundary:** The authorized Galaxy A32 reconnected and showed the disposable environment marker, but remained at Super Admin 02's required password-change gate. The password was not changed. Wallet Overview/Transactions and refund-repair before/after behavior were not exercised on the device.
 - **Status:** QA-001 remains unresolved; this backend-only rerun does not diagnose the historical spinner or primitive-child exception. QA-013 remains unapproved.
 
+### QA-001 Wallet recovery retry follow-up — 2026-12-04
+
+The on-focus `repairRejectedRefundsForCaptain` recovery is retained. If that bounded automatic attempt fails, Wallet now shows uncertainty copy and an explicit “Check remaining refunds” action; a successful retry clears the failure state while retaining the continuation action when more work remains. The summary timeout now avoids redundant state writes and does not reschedule itself after expiring. The focused Wallet history and refund-recovery UI suites passed 18/18 and TypeScript passed. `adb devices -l` found no attached device, so the historical native rendering exception and Wallet handset spinners remain unresolved. No persistent Wallet route or database was used for this verification.
+
 ### QA-013 — Current leave and refund behavior audit
 
 - **Verified source behavior:** `convex/matchrooms.ts:isLeaveLocked` (around lines 1154–1159) blocks leaving for cancelled/expired rooms, once venue/zone confirmation exists, or once the computed 24-hour `lockAt` has elapsed. A full roster alone does not block leaving. `convex/matchrooms.ts:leave` (around lines 5191–5262) removes the leaver from players/UIDs, opens matching seats, recalculates live skill stats, synchronizes members, and for that user's linked intent releases funds only when `heldStatus === "held"`; it marks that intent released through `releaseBookingIntentHold(..., "left_before_lock")`. Captured intents are not refunded by this voluntary-leave path. Releasing the hold prevents the scheduled capture path from charging that intent.
