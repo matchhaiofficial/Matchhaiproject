@@ -21,7 +21,18 @@ jest.mock("convex/react", () => ({
 }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ back: mockBack }) }));
 jest.mock("../../src/hooks/useToast", () => ({ useToast: () => ({ showToast: mockToast }) }));
-jest.mock("../../src/components/AppHeader", () => ({ __esModule: true, default: () => null }));
+jest.mock("../../src/components/AppHeader", () => {
+  const React = require("react");
+  const { Pressable, Text } = require("react-native");
+  return {
+    __esModule: true,
+    default: ({ title, onBack }: { title: string; onBack: () => void }) => React.createElement(
+      Pressable,
+      { accessibilityRole: "button", accessibilityLabel: `Back from ${title}`, onPress: onBack },
+      React.createElement(Text, null, title),
+    ),
+  };
+});
 
 describe("Blocked Players screen", () => {
   let alertSpy: jest.SpyInstance;
@@ -50,6 +61,13 @@ describe("Blocked Players screen", () => {
     render(<BlockedPlayersScreen />);
     expect(screen.getByText("No blocked players")).toBeOnTheScreen();
     expect(screen.getByText("Players you block will appear here.")).toBeOnTheScreen();
+  });
+
+  it("returns to the previous settings screen from the header", async () => {
+    render(<BlockedPlayersScreen />);
+    const user = userEvent.setup();
+    await user.press(screen.getByRole("button", { name: "Back from Blocked Players" }));
+    expect(mockBack).toHaveBeenCalledTimes(1);
   });
 
   it("shows a loading indicator before the first page arrives", () => {
