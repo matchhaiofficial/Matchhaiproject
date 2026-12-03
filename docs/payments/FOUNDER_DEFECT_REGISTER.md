@@ -462,3 +462,8 @@ An accepted challenge's captain chat still allowed messages and attachment URLs 
 ### PRIV-001 direct team admission block check - 2026-12-04
 
 The direct `teams.addMember` path allowed an authenticated player to join a captain's team without checking reciprocal blocks. It now rejects a blocked player/captain pair before changing the team roster or membership table. `socialBlockingInteractions.test.ts` covers both directions and confirms the team count, roster, and member row remain unchanged. The suite passed 13/13. `npm run typecheck` passed.
+
+
+### PRIV-001 privacy-preserving DM rejection - 2026-12-04
+
+The DM block helper previously returned different error text depending on which user created the block, allowing a caller to infer the relationship direction. It now checks both indexed directions and returns one generic unavailable-conversation result. Both directional send tests assert the same response; all 10 `playerBlocking.test.ts` cases pass. `npm run typecheck` passed.

@@ -593,3 +593,8 @@ Added a reciprocal block recheck to team challenge chat write actions: send, upl
 ### PRIV-001 direct team admission boundary - 2026-12-04
 
 Added a reciprocal block check to the direct self-join mutation `teams.addMember`, closing the team admission path that bypassed join requests and invitations. The focused test verifies both block directions and unchanged roster/member state; `socialBlockingInteractions.test.ts` passed 13/13. `npm run typecheck` passed.
+
+
+### PRIV-001 DM block response privacy - 2026-12-04
+
+Collapsed self-block and blocked-by-other failures to one generic DM conversation response and evaluate both indexed directions before returning. This avoids revealing which participant created the relationship. `npx vitest run convex-test/playerBlocking.test.ts` passed 10/10 with the same asserted response in either direction. `npm run typecheck` passed.

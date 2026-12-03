@@ -67,7 +67,7 @@ describe("PRIV-001 player blocking behavior", () => {
     await expect(t.withIdentity({ subject: "dm-sender-auth" }).mutation(api.friendChat.sendMessage, {
       chatroomId: fixture.chatroomId,
       content: "Must not be delivered",
-    })).rejects.toThrow(/Cannot chat with/);
+    })).rejects.toThrow("This conversation is no longer available.");
 
     const after = await t.run(async (ctx) => ({
       chatroom: await ctx.db.get(fixture.chatroomId),
@@ -102,9 +102,9 @@ describe("PRIV-001 player blocking behavior", () => {
     });
 
     const sender = t.withIdentity({ subject: "dm-mutation-sender" });
-    await expect(sender.mutation(api.friendChat.generateUploadUrl, { chatroomId: fixture.chatroomId })).rejects.toThrow(/Cannot chat with/);
-    await expect(sender.mutation(api.friendChat.toggleReaction, { messageId: fixture.messageId, emoji: "👍" })).rejects.toThrow(/Cannot chat with/);
-    await expect(sender.mutation(api.friendChat.editMessage, { messageId: fixture.messageId, newContent: "Changed after block" })).rejects.toThrow(/Cannot chat with/);
+    await expect(sender.mutation(api.friendChat.generateUploadUrl, { chatroomId: fixture.chatroomId })).rejects.toThrow("This conversation is no longer available.");
+    await expect(sender.mutation(api.friendChat.toggleReaction, { messageId: fixture.messageId, emoji: "👍" })).rejects.toThrow("This conversation is no longer available.");
+    await expect(sender.mutation(api.friendChat.editMessage, { messageId: fixture.messageId, newContent: "Changed after block" })).rejects.toThrow("This conversation is no longer available.");
 
     const message = await t.run((ctx) => ctx.db.get(fixture.messageId));
     expect(message?.content).toBe("Original message");

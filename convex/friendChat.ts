@@ -55,21 +55,21 @@ async function ensureFriendship(ctx: any, userId: Id<"users">, friendId: Id<"use
 }
 
 async function assertDmPairNotBlocked(ctx: any, userId: Id<"users">, friendId: Id<"users">) {
-  const blocked = await ctx.db
-    .query("userBlocks")
-    .withIndex("by_userId_and_blockedUserId", (q: any) =>
-      q.eq("userId", userId).eq("blockedUserId", friendId)
-    )
-    .unique();
-  if (blocked) throw new Error("Cannot chat with a blocked user.");
-
-  const blockedBy = await ctx.db
-    .query("userBlocks")
-    .withIndex("by_userId_and_blockedUserId", (q: any) =>
-      q.eq("userId", friendId).eq("blockedUserId", userId)
-    )
-    .unique();
-  if (blockedBy) throw new Error("Cannot chat with this user.");
+  const [blocked, blockedBy] = await Promise.all([
+    ctx.db
+      .query("userBlocks")
+      .withIndex("by_userId_and_blockedUserId", (q: any) =>
+        q.eq("userId", userId).eq("blockedUserId", friendId)
+      )
+      .unique(),
+    ctx.db
+      .query("userBlocks")
+      .withIndex("by_userId_and_blockedUserId", (q: any) =>
+        q.eq("userId", friendId).eq("blockedUserId", userId)
+      )
+      .unique(),
+  ]);
+  if (blocked || blockedBy) throw new Error("This conversation is no longer available.");
 }
 
 async function assertDmChatroomNotBlocked(ctx: any, chatroom: any, userId: Id<"users">) {
