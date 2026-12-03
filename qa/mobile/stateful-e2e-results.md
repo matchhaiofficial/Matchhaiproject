@@ -382,3 +382,15 @@ physical Wallet retest remains pending. No persistent/disposable fixture write,
 database reset, provider call, cloud deployment, or push occurred. Unrelated
 primary worktree changes remain preserved. This source continuation does not
 restart or claim completion of the deferred comprehensive E2E campaign.
+
+### Read-only environment recheck — 2026-12-04
+
+The current workspace has no attached Android device (adb devices -l returned
+an empty device list). The persistent service ports 3210/3211 and Metro 8081
+were not listening. Loopback listeners were present on 3220/3221 and Metro 8082,
+matching the documented disposable-service ports, but this check did not
+revalidate their process roots, deployment marker, database identity, or app
+bundle. No device route, database, account, or financial state was accessed.
+Do not use these listeners for a state-changing flow until the full disposable
+isolation verifier is rerun. This is a read-only availability update, not a
+resumption of the deferred comprehensive E2E campaign.

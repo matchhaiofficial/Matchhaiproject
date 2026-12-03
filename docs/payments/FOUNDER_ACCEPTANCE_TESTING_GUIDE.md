@@ -365,3 +365,29 @@ The persistent local Convex database was found at `.convex/local/default/convex_
 Read-only database aggregation counted 68 total `users`, 6 accounts carrying founder QA source markers, of which 4 also carry the synthetic local QA fixture marker. Four users currently have verified KYC in the aggregate. This does not confirm that all seven expected founder QA accounts remain available; no identities or secrets are included here, and no account records were changed. The Android export is still being built; after it completes, verify the generated manifest/bundle path below and rerun final diff validation. WebSocket and handset authentication-timeout checks remain pending.
 
 **Final export and connectivity clarification:** `npx expo export --platform android --output-dir .convex/local/android-export` completed successfully, producing the JavaScript/Hermes Android bundle and Expo metadata. This export is not a native Android manifest or APK. Host-side Metro WebSocket upgrades succeeded over Wi-Fi and Tailscale; physical device routing, login/authentication timeout behavior, and the expected seven-account check are still unverified. The database aggregation found six founder-local QA markers, not seven confirmed identities. No shared account or data was changed.
+
+## Current evidence update — 2026-12-04
+
+ENV-003's original-account read-only matrix, Better Auth linkage and password-hash comparison are recorded in the founder test execution tracker. The guide's historical successful sign-in and Convex JWT evidence concerns the original account aliases; no fresh session was created in this update. A current listener check found persistent Convex/Auth ports 3210/3211 and Metro 8081 stopped, an empty ADB device list, and only loopback listeners on the documented disposable ports 3220/3221 with Metro 8082. Their process roots and deployment/database identity were not reverified; do not send account credentials or state-changing flows to them until the disposable isolation verifier passes. The seven disposable physical role flows do not substitute for ENV-003. No account, financial record or persistent database was changed.
+
+### QA-013 founder decision — seat capture at kickoff without venue approval
+
+The isolated scheduled-function regression proves that a full zone room and its booking request can remain open at kickoff with no venue approval while a held PKR 25 seat amount is captured. The public start mutations now reject that unapproved room, but the independent per-intent scheduled capture remains unchanged. No existing approved policy explicitly decides this case.
+
+| Decision factor | Current evidence and proposal |
+|---|---|
+| Scenario | A full zone-based matchroom reaches its scheduled kickoff while the booking request is still open and the venue is neither approved nor confirmed. |
+| Current behavior | The independent seat-capture job captures the hold. The room/request remain open; the lifecycle sweep and public start mutations do not start the unapproved room. |
+| Existing approved requirement | Starting a zone/broadcast match without venue confirmation is rejected. No approved rule establishes whether its player holds should be captured at kickoff. |
+| Confirmed risk | Players can be charged for a venue booking that has not been approved, while the match cannot start through the guarded paths. |
+| Options | Keep capture at kickoff; stop capture and leave the holds pending; or expire the unapproved booking and release holds through the existing terminal-expiry settlement path. |
+| Recommended option | Do not capture at kickoff without venue approval; terminalize the unapproved room and release its held seat funds and allocated resources through the existing expiry helpers. Prevent late venue acceptance from reviving that terminal room. |
+| Player impact | Recommended option returns held wallet funds and avoids charging for an unconfirmed venue; it may cancel a match the players expected to proceed. |
+| Venue impact | Releases reserved resources and avoids treating an unapproved request as a confirmed booking; the venue receives no payout for the unconfirmed booking. |
+| Platform impact | No commission is earned on an unconfirmed booking; there is no captured balance to refund or dispute. |
+| Technical complexity | Medium: make scheduled capture, room terminalization, approval races, hold settlement, resource release, notification and replay outcomes atomic/idempotent. |
+| Abuse and operations | Guard against late acceptance racing kickoff, duplicate release, stale requests and rooms being left indefinitely pending; preserve an auditable close reason. |
+| Required approval | Founder and venue-partner approval before changing capture timing, expiry, or venue reservation outcomes. |
+| Documentation updates | If approved, update Terms and Conditions, cancellation/refund disclosures, venue agreement, and the booking UI's approval/charge timing disclosure. |
+
+This recommendation is not approval to change financial or venue policy. Until a decision is recorded, scheduled capture behavior remains unchanged; the independent start guard remains in place. This section does not change any of the 212 canonical payment acceptance requirements.

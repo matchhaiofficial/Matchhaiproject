@@ -11,7 +11,9 @@ typecheck plus focused receipt/Wallet tests passed. Historical sections below
 contain checkpoint statuses that are superseded where the results file records
 later execution. Matchroom lifecycle, moderation actions, wallet-funded booking,
 actual booking receipt, and native save/share remain unexecuted; the goal remains
-open.
+open. Those seven physical flows used disposable QA identities and do not verify
+the seven original persistent QA accounts in ENV-003; their read-only account
+matrix and historical sign-in evidence are recorded in the founder tracker.
 
 Date: 2026-12-02
 Workspace: `D:\matchhai_payfast`
