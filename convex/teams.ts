@@ -35,6 +35,14 @@ async function isTeamViewerMember(ctx: any, team: any): Promise<boolean> {
   }
 }
 
+async function requireTeamQueryOwner(ctx: any, requestedUid: string) {
+  const { user } = await requireCurrentUser(ctx);
+  if (String(user._id) !== String(requestedUid)) {
+    throw new Error("Not authorized to view another user's teams");
+  }
+  return user;
+}
+
 function isPrivateTeam(team: any): boolean {
   return String(team?.visibility || "").toLowerCase() === "private";
 }
@@ -230,6 +238,7 @@ export const getWithMembers = query({
 export const listByCaptain = query({
   args: { captainUid: v.id("users") },
   handler: async (ctx, args) => {
+    await requireTeamQueryOwner(ctx, String(args.captainUid));
     const teams = await ctx.db
       .query("teams")
       .withIndex("by_captainUid", (q) => q.eq("captainUid", args.captainUid))
@@ -243,6 +252,7 @@ export const listByCaptain = query({
 export const listByMember = query({
   args: { userId: v.string() },
   handler: async (ctx, args) => {
+    await requireTeamQueryOwner(ctx, args.userId);
     // Get all team memberships for this user
     const memberships = await ctx.db
       .query("teamMembers")
@@ -291,6 +301,7 @@ export const searchByName = query({
 export const getUserTeams = query({
   args: { uid: v.string() },
   handler: async (ctx, args) => {
+    await requireTeamQueryOwner(ctx, args.uid);
     const allTeams = await ctx.db
       .query("teams")
       .order("desc")
@@ -304,6 +315,7 @@ export const getUserTeams = query({
 export const getUserTeamsForGame = query({
   args: { uid: v.string(), game: v.string() },
   handler: async (ctx, args) => {
+    await requireTeamQueryOwner(ctx, args.uid);
     const teams = await ctx.db
       .query("teams")
       .withIndex("by_game", (q) => q.eq("game", args.game))
@@ -773,6 +785,7 @@ export const remove = mutation({
 export const checkUserTeamLimit = query({
   args: { uid: v.string(), game: v.string() },
   handler: async (ctx, args) => {
+    await requireTeamQueryOwner(ctx, args.uid);
     const allTeams = await ctx.db
       .query("teams")
       .withIndex("by_game", (q) => q.eq("game", args.game))
