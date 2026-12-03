@@ -117,6 +117,10 @@ The shared venue formatter is now used for remaining inspected Zone Wallet payou
 
 The proposed cancellation policy remains **not approved**. No wallet ledger, cancellation entitlement, lock rule, or commission behavior was changed in this residual pass. Existing payment-migration acceptance requirements remain authoritative and were not edited.
 
+## Core defect resolution continuation — 2026-12-03
+
+The implementation status and focused evidence for PRIV-001-A through PRIV-001-E are recorded in the latest execution tracker entry and the corresponding local commits. Physical-device acceptance remains pending. QA-001 remains unresolved: the current source trace identifies the Wallet spinner dependencies but does not establish the historical cause, and the historical native text exception remains unreproduced. ENV-003 has protected credentials available for the seven named original aliases, but profile/auth linkage and individual account verification remain incomplete; the separate disposable credential set is not equivalent. QA-013 policy remains unapproved. The 212 canonical payment-migration criteria remain unchanged. DOC-001 reconciliation is partial: current source findings and limitations are recorded, while founder decisions and device acceptance remain open.
+
 Reviewed against the six founder screenshots and current source on 2026-11-29. The screenshots remain the evidence references (screenshots 1–6, in the order supplied). A code correction is not founder acceptance; each item below retains its device retest state. No provider, production, or cloud operation was used.
 
 ## Manual testing cycle 02 — QA-007 to QA-011 (2026-11-29)
