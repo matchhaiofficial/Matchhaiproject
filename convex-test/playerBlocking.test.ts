@@ -232,6 +232,7 @@ describe("PRIV-001 player blocking behavior", () => {
     const rowsBefore = await t.run((ctx) => ctx.db.query("userBlocks").take(10));
     expect(rowsBefore).toHaveLength(2);
     expect(rowsBefore.every((row) => row.source === "user_action")).toBe(true);
+    expect(await t.run((ctx) => ctx.db.query("reports").take(10))).toHaveLength(0);
     await expect(t.withIdentity({ subject: "a-auth" }).query(api.social.listBlocked, {
       paginationOpts: { numItems: 25, cursor: null },
     })).resolves.toMatchObject({ page: [{ userId: bId }] });

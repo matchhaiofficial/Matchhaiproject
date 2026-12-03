@@ -754,6 +754,10 @@ Rechecked the protected handover and primary persistent database without printin
 
 Added focused component coverage for the Blocked Players screen: exhausted empty state, populated and unavailable/deleted targets, cursor pagination, header back navigation, confirmation before unblock, successful list refresh, failed-unblock retention, first-page loading, recoverable list-query failure/retry, cancellation without mutation, and duplicate-tap prevention during a pending unblock. Focused Jest suite passed 9/9. TypeScript and diff check passed. Device acceptance remains pending.
 
+### PRIV-001 report/block action independence - 2026-12-04
+
+Extended the existing player-blocking mutation regression to assert that successful/idempotent blocks in both directions create no report records. The companion report regression already verifies that submitting a report preserves discovery/join eligibility and creates no block. `npx vitest run convex-test/playerBlocking.test.ts --testTimeout=30000` passed 11/11; `npm run typecheck` and `git diff --check` passed. This verifies action separation without changing report, moderation, or block behavior.
+
 ### PRIV-001-A funded block/admission concurrency - 2026-12-04
 
 Added an isolated race between creating a reciprocal block and confirming an already funded paid seat. The test accepts either serializable order: if confirmation commits first, the previously confirmed participant and single wallet hold remain; if blocking commits first, confirmation rejects and the intent, balance, held funds and roster remain unchanged. `npx vitest run convex-test/matchroomFundingBoundary.test.ts --testTimeout=30000` passed 55/55, including existing provider credit-only settlement and replay coverage. TypeScript and `git diff --check` passed. This does not define a new cancellation/refund right for a block created after an existing hold or confirmed seat; QA-013 policy remains unresolved, and live-provider/physical acceptance remains pending.
