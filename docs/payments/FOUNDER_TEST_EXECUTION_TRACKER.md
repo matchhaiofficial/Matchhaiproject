@@ -572,7 +572,7 @@ Added `convex-test/socialBlockingInteractions.test.ts`: both block directions re
 
 ### PRIV-001 team invitation identity authorization - 2026-12-04
 
-Source review found that `inviteToTeam` and `respondToTeamInvite` accepted caller-supplied captain/recipient IDs without verifying them against authentication. Added the shared authenticated-user/KYC check at both public mutation boundaries. Spoofed captain invite and invitee acceptance attempts now reject without notification, roster, or member-row changes. `npx vitest run convex-test/socialBlockingInteractions.test.ts` passed 7/7. Full valid invitation/device acceptance remains pending.
+Source review found that `inviteToTeam` and `respondToTeamInvite` accepted caller-supplied captain/recipient IDs without verifying them against authentication. Added authenticated-user identity checks at both public mutation boundaries without adding a KYC gate to invite responses. Spoofed captain invite and invitee acceptance attempts now reject without notification, roster, or member-row changes. `npx vitest run convex-test/socialBlockingInteractions.test.ts` passed 7/7. Full valid invitation/device acceptance remains pending.
 
 
 ### PRIV-001 DM operation boundary follow-up - 2026-12-04
@@ -598,3 +598,8 @@ Added a reciprocal block check to the direct self-join mutation `teams.addMember
 ### PRIV-001 DM block response privacy - 2026-12-04
 
 Collapsed self-block and blocked-by-other failures to one generic DM conversation response and evaluate both indexed directions before returning. This avoids revealing which participant created the relationship. `npx vitest run convex-test/playerBlocking.test.ts` passed 10/10 with the same asserted response in either direction. `npm run typecheck` passed.
+
+
+### Team invitation authorization compatibility check - 2026-12-04
+
+Adjusted identity enforcement to compare against `requireCurrentUser` without introducing a new KYC condition on invitation responses. Existing KYC checks on team admission operations are unchanged. `socialBlockingInteractions.test.ts` plus `teamChallengeBlocking.test.ts` passed 20/20; typecheck is pending at this checkpoint.

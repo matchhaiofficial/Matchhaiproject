@@ -150,6 +150,14 @@ async function getAuthenticatedConvexUser(ctx: any, expectedUid?: string) {
   return user;
 }
 
+async function requireTeamActionActor(ctx: any, expectedUid: string) {
+  const { user } = await requireCurrentUser(ctx);
+  if (String(user._id) !== String(expectedUid)) {
+    throw new Error("You can only perform this action for your own account");
+  }
+  return user;
+}
+
 // ============================================
 // QUERIES
 // ============================================
@@ -803,7 +811,7 @@ export const inviteToTeam = mutation({
     toUid: v.id("users"),
   },
   handler: async (ctx, args) => {
-    await getAuthenticatedConvexUser(ctx, args.fromUid);
+    await requireTeamActionActor(ctx, args.fromUid);
     const team = await ctx.db.get(args.teamId);
     assertActiveTeam(team);
     if (team.captainUid !== args.fromUid) throw new Error("Only captain can invite members");
@@ -906,7 +914,7 @@ export const respondToTeamInvite = mutation({
     accept: v.boolean(),
   },
   handler: async (ctx, args) => {
-    await getAuthenticatedConvexUser(ctx, args.userId);
+    await requireTeamActionActor(ctx, args.userId);
     const notif = await ctx.db.get(args.notificationId);
     if (!notif) throw new Error("Invite not found");
     if (!["team_invite", "team.invite"].includes(String(notif.type || ""))) {
@@ -1054,7 +1062,7 @@ export const respondToJoinRequest = mutation({
     accept: v.boolean(),
   },
   handler: async (ctx, args) => {
-    await getAuthenticatedConvexUser(ctx, args.captainUid);
+    await requireTeamActionActor(ctx, args.captainUid);
     const notif = await ctx.db.get(args.notificationId);
     if (!notif) throw new Error("Request not found");
     if (notif.status !== "pending") throw new Error("Already handled");

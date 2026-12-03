@@ -441,7 +441,7 @@ Added isolated public-mutation tests for friend-request sending in both block di
 
 ### PRIV-001 team invitation identity authorization - 2026-12-04
 
-The public `inviteToTeam` and `respondToTeamInvite` mutations trusted caller-supplied `fromUid` / `userId` without proving those IDs belonged to the authenticated caller. An authenticated player could try sending invitations as a captain or accepting an invitation as its recipient. Both mutations now use the established authenticated-user/KYC helper and reject a mismatched caller before reading or changing invitation state. Focused tests verify both spoofing attempts leave notifications, team membership, and `teamMembers` unchanged. The combined `socialBlockingInteractions.test.ts` suite passed 7/7. Valid on-device flows and wider invite regression remain to verify.
+The public `inviteToTeam` and `respondToTeamInvite` mutations trusted caller-supplied `fromUid` / `userId` without proving those IDs belonged to the authenticated caller. An authenticated player could try sending invitations as a captain or accepting an invitation as its recipient. Both mutations now use an authenticated-user identity check and reject a mismatched caller before reading or changing invitation state. Focused tests verify both spoofing attempts leave notifications, team membership, and `teamMembers` unchanged. The combined `socialBlockingInteractions.test.ts` suite passed 7/7. Valid on-device flows and wider invite regression remain to verify.
 
 
 ### PRIV-001 established-DM interaction boundary follow-up - 2026-12-04
@@ -467,3 +467,8 @@ The direct `teams.addMember` path allowed an authenticated player to join a capt
 ### PRIV-001 privacy-preserving DM rejection - 2026-12-04
 
 The DM block helper previously returned different error text depending on which user created the block, allowing a caller to infer the relationship direction. It now checks both indexed directions and returns one generic unavailable-conversation result. Both directional send tests assert the same response; all 10 `playerBlocking.test.ts` cases pass. `npm run typecheck` passed.
+
+
+### PRIV-001 invite-response authorization scope correction - 2026-12-04
+
+The invitation identity checks derive the actor from authentication but do not add a KYC gate to team invite response/decline or join-request response. This preserves prior response eligibility while preventing user-ID spoofing. KYC gates already present on team join/admission paths remain unchanged. `socialBlockingInteractions.test.ts` and `teamChallengeBlocking.test.ts` passed 20/20 after this adjustment; typecheck is pending at this checkpoint.
