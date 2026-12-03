@@ -9,32 +9,50 @@ type ConvexUrlValidationOptions = {
   allowedUrls?: string;
 };
 
-function normalizeConvexOrigin(value: string): string | null {
+function isPrivateIpv4(hostname: string): boolean {
+  const octets = hostname.split(".").map(Number);
+  if (octets.length !== 4 || octets.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) {
+    return false;
+  }
+  return octets[0] === 10
+    || octets[0] === 127
+    || (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31)
+    || (octets[0] === 192 && octets[1] === 168)
+    // RFC 6598 shared address space used by Tailscale and similar private meshes.
+    // This remains available only to local builds via normalizeConvexOrigin's allowLocal gate.
+    || (octets[0] === 100 && octets[1] >= 64 && octets[1] <= 127);
+}
+
+function normalizeConvexOrigin(value: string, allowLocal = false): string | null {
   try {
     const parsed = new URL(value.trim());
-    if (
-      parsed.protocol !== "https:"
-      || parsed.username
+    if (parsed.username
       || parsed.password
-      || parsed.port
       || (parsed.pathname !== "" && parsed.pathname !== "/")
       || parsed.search
       || parsed.hash
-      || !/^[a-z0-9]+(?:-[a-z0-9]+)*\.convex\.cloud$/i.test(parsed.hostname)
     ) {
       return null;
     }
+    const isHostedConvex = parsed.protocol === "https:"
+      && !parsed.port
+      && /^[a-z0-9]+(?:-[a-z0-9]+)*\.convex\.cloud$/i.test(parsed.hostname);
+    const isLocalConvex = allowLocal
+      && parsed.protocol === "http:"
+      && Boolean(parsed.port)
+      && (parsed.hostname === "localhost" || isPrivateIpv4(parsed.hostname));
+    if (!isHostedConvex && !isLocalConvex) return null;
     return parsed.origin;
   } catch {
     return null;
   }
 }
 
-function parseAllowedConvexOrigins(value: string | undefined): Set<string> {
+function parseAllowedConvexOrigins(value: string | undefined, allowLocal = false): Set<string> {
   return new Set(
     String(value || "")
       .split(",")
-      .map((entry) => normalizeConvexOrigin(entry))
+      .map((entry) => normalizeConvexOrigin(entry, allowLocal))
       .filter((entry): entry is string => Boolean(entry)),
   );
 }
@@ -47,21 +65,34 @@ export function assertConvexUrl(
   options: ConvexUrlValidationOptions = {},
 ): asserts url is string {
   const appEnv = String(options.appEnv ?? APP_ENV).trim().toLowerCase();
+  const isLocalBuild = appEnv === "local";
   const deploymentClass = String(
     options.deploymentClass ?? process.env.EXPO_PUBLIC_CONVEX_DEPLOYMENT_CLASS ?? "",
   ).trim().toLowerCase();
   const rawAllowedUrls = options.allowedUrls ?? process.env.EXPO_PUBLIC_CONVEX_ALLOWED_URLS;
-  const allowedUrls = parseAllowedConvexOrigins(rawAllowedUrls);
-  const normalizedUrl = url ? normalizeConvexOrigin(url) : null;
+  const allowedUrls = parseAllowedConvexOrigins(rawAllowedUrls, isLocalBuild);
+  const normalizedUrl = url ? normalizeConvexOrigin(url, isLocalBuild) : null;
 
   if (!normalizedUrl || String(url).includes("REPLACE_WITH_")) {
     throw new Error(
-      "[convex] EXPO_PUBLIC_CONVEX_URL must be an explicit HTTPS Convex cloud URL " +
-        "without a path, query, or placeholder.",
+      isLocalBuild
+        ? "[convex] Local builds must use an explicit HTTP URL on localhost or a private IPv4 address."
+        : "[convex] EXPO_PUBLIC_CONVEX_URL must be an explicit HTTPS Convex cloud URL " +
+          "without a path, query, or placeholder.",
     );
   }
 
   const isProductionBuild = appEnv === "production" || appEnv === "prod";
+  if (isLocalBuild && deploymentClass !== "local") {
+    throw new Error(
+      "[convex] Local builds must declare EXPO_PUBLIC_CONVEX_DEPLOYMENT_CLASS=local.",
+    );
+  }
+  if (!isLocalBuild && deploymentClass === "local") {
+    throw new Error(
+      "[convex] A non-local build cannot declare a local Convex deployment class.",
+    );
+  }
   if (isProductionBuild) {
     if (deploymentClass !== "production") {
       throw new Error(

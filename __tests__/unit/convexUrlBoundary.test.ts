@@ -56,4 +56,35 @@ describe("Convex URL deployment boundary", () => {
       allowedUrls: "https://striped-dog-623.convex.cloud",
     })).toThrow("DEPLOYMENT_CLASS=production");
   });
+
+  it.each([
+    "http://127.0.0.1:3220",
+    "http://100.104.57.118:3210",
+    "http://192.168.1.2:3210",
+  ])("accepts a private HTTP Convex origin only for an explicitly local build: %s", (url) => {
+    expect(() => assertConvexUrl(url, {
+      appEnv: "local",
+      deploymentClass: "local",
+      allowedUrls: url,
+    })).not.toThrow();
+  });
+
+  it.each([
+    ["http://127.0.0.1:3220", "qa"],
+    ["http://8.8.8.8:3220", "local"],
+  ])("rejects unsafe local Convex configuration %s / %s", (url, deploymentClass) => {
+    expect(() => assertConvexUrl(url, {
+      appEnv: "local",
+      deploymentClass,
+      allowedUrls: url,
+    })).toThrow();
+  });
+
+  it("rejects local HTTP Convex URLs from a non-local build even if allowlisted", () => {
+    expect(() => assertConvexUrl("http://127.0.0.1:3220", {
+      appEnv: "staging",
+      deploymentClass: "qa",
+      allowedUrls: "http://127.0.0.1:3220",
+    })).toThrow();
+  });
 });
