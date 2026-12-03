@@ -359,3 +359,24 @@ The previously retained ignored screenshot remains local and privacy-sensitive:
 
 An earlier automatic review blocked its deletion. It was not inspected,
 reproduced, moved, or deleted in this run. Do not attach it to reports.
+
+### Core defect development continuation — 2026-12-03
+
+After the QA-AUTO handover checkpoint, the primary branch received Wallet
+loading hardening (`75c1dc0`) and isolated matchroom-leave settlement evidence
+(`c864cda`). The Wallet overview no longer starts a history read; history and
+booking-request/offer count reads have 15-second client deadlines and visible
+retry states. The original physical spinner and native text exception remain
+unresolved; the Wallet UI suite passed 8/8 and TypeScript passed. The leave
+mutation suite passed 2/2 and verified concurrent once-only release, wallet
+credit notification deduplication, room roster/seat changes, room-level venue
+resource retention, and unchanged captured-fund behavior. No financial policy
+was changed.
+
+A fresh read-only availability check after these changes found no attached ADB
+device and no listeners on Metro 8081/8082 or local QA service ports
+3210/3211/3220/3221. No app route or live local database was accessed. All
+physical Wallet retest remains pending. No persistent/disposable fixture write,
+database reset, provider call, cloud deployment, or push occurred. Unrelated
+primary worktree changes remain preserved. This source continuation does not
+restart or claim completion of the deferred comprehensive E2E campaign.
