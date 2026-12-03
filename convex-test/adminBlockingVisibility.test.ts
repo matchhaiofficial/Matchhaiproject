@@ -72,6 +72,22 @@ describe("PRIV-001 authorized administrative visibility", () => {
         createdAt: 1,
         updatedAt: 1,
       });
+      const olderZoneRoomId = await ctx.db.insert("matchrooms", {
+        hostUid: String(host), hostName: "blocked_host", game: "cs2", title: "Older Authorized Zone Room",
+        status: "open", bookingSource: "zone_accepted", zoneAdminApproved: true,
+        zoneId: String(zoneId), branchId: "branch-1", maxPlayers: 4, currentPlayers: 1,
+        pricing: { perPlayer: 500, currency: "PKR" },
+        players: [{ uid: String(host), username: "blocked_host", joinedAt: 2, role: "Player" }],
+        playerUids: [String(host)], slotsA: [], slotsB: [], createdAt: 2, updatedAt: 2,
+      });
+      const newestZoneRoomId = await ctx.db.insert("matchrooms", {
+        hostUid: String(host), hostName: "blocked_host", game: "cs2", title: "Newest Authorized Zone Room",
+        status: "open", bookingSource: "zone_accepted", zoneAdminApproved: true,
+        zoneId: String(zoneId), branchId: "branch-1", maxPlayers: 4, currentPlayers: 1,
+        pricing: { perPlayer: 500, currency: "PKR" },
+        players: [{ uid: String(host), username: "blocked_host", joinedAt: 3, role: "Player" }],
+        playerUids: [String(host)], slotsA: [], slotsB: [], createdAt: 3, updatedAt: 3,
+      });
       const bookingIntentId = await ctx.db.insert("bookingIntents", {
         matchroomId,
         createdByUid: blockedViewer,
@@ -93,7 +109,7 @@ describe("PRIV-001 authorized administrative visibility", () => {
         source: "user_action",
         createdAt: 2,
       });
-      return { matchroomId, zoneId, otherZoneId, bookingRequestId, bookingIntentId, blockedViewer };
+      return { matchroomId, olderZoneRoomId, newestZoneRoomId, zoneId, otherZoneId, bookingRequestId, bookingIntentId, blockedViewer };
     });
 
     await expect(t.withIdentity({ subject: "visibility-blocked-viewer" }).query(api.matchrooms.getById, {
@@ -145,6 +161,26 @@ describe("PRIV-001 authorized administrative visibility", () => {
       zoneId: String(fixture.zoneId),
     });
     expect(listed.map((row: any) => row._id)).toContain(fixture.matchroomId);
+    const firstPage = await t.withIdentity({ subject: "visibility-zone-owner" }).query(api.zoneAdminBooking.listMatchroomsPageForZone, {
+      zoneId: String(fixture.zoneId),
+      limit: 1,
+    });
+    expect(firstPage).toMatchObject({
+      total: 3,
+      isDone: false,
+      continueCursor: "1",
+    });
+    expect(firstPage.page[0]?._id).toBe(fixture.newestZoneRoomId);
+    const secondPage = await t.withIdentity({ subject: "visibility-zone-owner" }).query(api.zoneAdminBooking.listMatchroomsPageForZone, {
+      zoneId: String(fixture.zoneId),
+      limit: 1,
+      cursor: firstPage.continueCursor,
+    });
+    expect(secondPage.page[0]?._id).toBe(fixture.olderZoneRoomId);
+    await expect(t.withIdentity({ subject: "visibility-other-zone" }).query(api.zoneAdminBooking.listMatchroomsPageForZone, {
+      zoneId: String(fixture.zoneId),
+      limit: 1,
+    })).rejects.toThrow(/not authorized/i);
     await expect(t.withIdentity({ subject: "visibility-other-zone" }).query(api.zoneAdminBooking.listMatchroomsForZone, {
       zoneId: String(fixture.zoneId),
     })).rejects.toThrow(/not authorized/i);
