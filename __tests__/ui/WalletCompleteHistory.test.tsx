@@ -121,6 +121,37 @@ test("overview does not wait for transaction history, and service-read timeout o
   expect(screen.getByRole("button", { name: "Retry wallet activity" })).toBeOnTheScreen();
 });
 
+test("an unresolved wallet summary stops blocking the screen and never displays zero as its balance", async () => {
+  jest.useFakeTimers();
+  (useQuery as jest.Mock).mockImplementation((reference, args) => {
+    if (args === "skip") return undefined;
+    const name = getFunctionName(reference);
+    if (name === "wallet:getSummary") return undefined;
+    if (name === "bookings:listIntentsByUser") return [];
+    if (name === "easypaisa:getCapability") return { available: false, reason: "Unavailable" };
+    return undefined;
+  });
+
+  render(<WalletScreen />);
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+  expect(screen.queryByText("Wallet Balance")).not.toBeOnTheScreen();
+
+  await act(async () => {
+    jest.advanceTimersByTime(14_999);
+    await Promise.resolve();
+  });
+  expect(screen.queryByText("Wallet Balance")).not.toBeOnTheScreen();
+
+  await act(async () => {
+    jest.advanceTimersByTime(1);
+    await Promise.resolve();
+  });
+  expect(screen.getByText("Wallet Balance")).toBeOnTheScreen();
+  expect(screen.getByText("Your balance could not be loaded. Reconnect and return to Wallet to retry.")).toBeOnTheScreen();
+  expect(screen.getAllByText("Unavailable").length).toBeGreaterThanOrEqual(4);
+  expect(screen.queryByText("PKR 0")).not.toBeOnTheScreen();
+});
+
 test("a first-page history timeout exits the spinner and exposes retry", async () => {
   jest.useFakeTimers();
   const query = jest.fn(() => new Promise(() => {}));
