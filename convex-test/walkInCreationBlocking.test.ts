@@ -23,6 +23,8 @@ test.each(["first_blocks_second", "second_blocks_first"] as const)(
         accountType: "zone",
         isOnline: false,
         kycVerificationStatus: "verified",
+        walletBalance: 500,
+        walletHeldBalance: 0,
         createdAt: 1,
         updatedAt: 1,
       });
@@ -93,7 +95,7 @@ test.each(["first_blocks_second", "second_blocks_first"] as const)(
       durationMinutes: 60,
       seatCount: 2,
       bookedSeatCount: 2,
-      paymentMode: "venue_pay" as const,
+      paymentMode: "matchhai_pay" as const,
       pricePerPlayer: 100,
       currency: "PKR",
       slotsA: [{ slotId: "A1", status: "confirmed" as const, uid: String(ids.firstId) }],
@@ -107,7 +109,7 @@ test.each(["first_blocks_second", "second_blocks_first"] as const)(
       paymentStatus: "paid" as const,
       paymentAmount: 200,
       paymentReservedSlots: 2,
-      paymentMethod: "venue",
+      paymentMethod: "wallet",
       walkIn: { branchId: "walkin-create-branch" },
     };
     const actor = t.withIdentity({ subject: "walkin-create-zone-owner" });
@@ -115,6 +117,7 @@ test.each(["first_blocks_second", "second_blocks_first"] as const)(
       rooms: await ctx.db.query("matchrooms").collect(),
       resources: await ctx.db.query("zoneResources").collect(),
       audit: await ctx.db.query("zoneAuditEvents").collect(),
+      owner: await ctx.db.get(ids.ownerId),
       first: await ctx.db.get(ids.firstId),
       second: await ctx.db.get(ids.secondId),
       transactions: await ctx.db.query("walletTransactions").collect(),
