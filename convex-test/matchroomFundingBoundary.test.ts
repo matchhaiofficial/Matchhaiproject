@@ -407,6 +407,22 @@ describe("matchroom funding authority", () => {
     expect(await t.run((ctx) => ctx.db.get(intentId))).toMatchObject({ heldStatus: "held" });
   });
 
+  test("already-cancelled host room retries settlement instead of returning early", async () => {
+    const { t, actor, userId } = await fixture();
+    const roomId = await t.run((ctx) => ctx.db.insert("matchrooms", {
+      hostUid: String(userId), hostName: "Synthetic Host", game: "cs2", title: "Legacy Cancelled Room", status: "cancelled",
+      maxPlayers: 2, currentPlayers: 0, players: [], playerUids: [], pricing: { perPlayer: 15, currency: "PKR" },
+      slotsA: [], slotsB: [], createdAt: 1, updatedAt: 1,
+    }));
+    const intentId = await t.run((ctx) => ctx.db.insert("bookingIntents", {
+      matchroomId: roomId, createdByUid: userId, side: "A", selectedSlots: [0], status: "cancelled", paymentStatus: "paid",
+      heldStatus: "held", heldAmount: 0, createdAt: 1, updatedAt: 1,
+    }));
+
+    await expect(actor.mutation(api.matchrooms.remove, { matchroomId: roomId })).rejects.toThrow(/settlement|held|unsettled/i);
+    expect(await t.run((ctx) => ctx.db.get(intentId))).toMatchObject({ heldStatus: "held" });
+  });
+
   test("same create key cannot change team mode", async () => {
     const { actor, args, state } = await fixture();
     await actor.mutation(api.matchrooms.create, args);

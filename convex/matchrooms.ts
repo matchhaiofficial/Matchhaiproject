@@ -5664,23 +5664,21 @@ export async function performAdminCancel(
   const room = await ctx.db.get(args.matchroomId);
   if (!room) throw new Error("Matchroom not found");
 
-  if (room.status === "cancelled") {
-    await releaseAllocatedResourcesForMatchroom(ctx, args.matchroomId, room);
-    return { ok: true, message: "Matchroom is already cancelled.", alreadyCancelled: true };
-  }
-
-  const cancellationReason = args.reason || "admin_cancel";
+  const alreadyCancelled = room.status === "cancelled";
+  const cancellationReason = (alreadyCancelled ? room.cancelReason : null) || args.reason || "admin_cancel";
   const cancelledAt = Date.now();
-  await ctx.db.patch(args.matchroomId, {
-    status: "cancelled",
-    isLocked: true,
-    cancelledBy: args.adminUid,
-    cancelledAt,
-    cancelReason: cancellationReason,
-    cancelNote: args.note || "",
-    lifecycleDueAt: undefined,
-    updatedAt: cancelledAt,
-  });
+  if (!alreadyCancelled) {
+    await ctx.db.patch(args.matchroomId, {
+      status: "cancelled",
+      isLocked: true,
+      cancelledBy: args.adminUid,
+      cancelledAt,
+      cancelReason: cancellationReason,
+      cancelNote: args.note || "",
+      lifecycleDueAt: undefined,
+      updatedAt: cancelledAt,
+    });
+  }
   await releaseAllocatedResourcesForMatchroom(ctx, args.matchroomId, room);
   await expireBookingIntentsForMatchroom(ctx, args.matchroomId, cancellationReason);
   await releaseHeldBookingIntentsForMatchroom(ctx, args.matchroomId, cancellationReason);
@@ -5697,7 +5695,11 @@ export async function performAdminCancel(
 
   await notifyMatchroomCancelledPlayers(ctx, room, args.matchroomId, cancellationReason, args.note, args.adminUid);
 
-  return { ok: true, message: "Lobby cancelled and players notified.", alreadyCancelled: false };
+  return {
+    ok: true,
+    message: alreadyCancelled ? "Matchroom cancellation settlement is complete." : "Lobby cancelled and players notified.",
+    alreadyCancelled,
+  };
 }
 
 export const adminCancel = mutation({
