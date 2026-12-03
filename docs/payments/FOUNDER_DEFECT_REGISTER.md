@@ -457,3 +457,8 @@ Team join requests were not checked against a reciprocal block with the captain,
 ### PRIV-001 team challenge chat block recheck - 2026-12-04
 
 An accepted challenge's captain chat still allowed messages and attachment URLs after one captain blocked the other. Challenge chat write operations now recheck reciprocal blocks across the chat's authorized participants before presence, message, upload, reaction, edit, or pin state changes. Historical message reads and read receipts remain available. The public send path regression creates an accepted isolated challenge, adds a late block, and confirms no chat row/message or sender-presence change. `teamChallengeBlocking.test.ts` passed 7/7. `npm run typecheck` passed.
+
+
+### PRIV-001 direct team admission block check - 2026-12-04
+
+The direct `teams.addMember` path allowed an authenticated player to join a captain's team without checking reciprocal blocks. It now rejects a blocked player/captain pair before changing the team roster or membership table. `socialBlockingInteractions.test.ts` covers both directions and confirms the team count, roster, and member row remain unchanged. The suite passed 13/13. `npm run typecheck` passed.

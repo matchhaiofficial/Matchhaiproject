@@ -414,6 +414,9 @@ export const addMember = mutation({
 
     const team = await ctx.db.get(args.teamId);
     assertActiveTeam(team);
+    if (await isEitherUserBlocked(ctx, args.userId, team.captainUid)) {
+      throw new Error("This team is not available.");
+    }
 
     // Check if already a member
     if (team.memberUids.includes(args.userId)) {

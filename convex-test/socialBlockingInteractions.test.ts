@@ -217,6 +217,45 @@ describe("PRIV-001 social interaction block boundaries", () => {
     expect(await t.run((ctx) => ctx.db.query("notifications").take(10))).toHaveLength(0);
   });
 
+  test.each([
+    ["joining player blocked by captain", "direct-join-player", "direct-join-captain"],
+    ["captain blocked joining player", "direct-join-captain", "direct-join-player"],
+  ])("direct team admission rejects either block direction (%s)", async (_label, blockerAuth, blockedAuth) => {
+    const t = convexTest(schema, modules);
+    const fixture = await t.run(async (ctx) => {
+      const playerId = await ctx.db.insert("users", player("direct-join-player", "direct-player"));
+      const captainId = await ctx.db.insert("users", player("direct-join-captain", "direct-captain"));
+      const teamId = await ctx.db.insert("teams", {
+        name: "Direct Join Team", nameLower: "direct join team", game: "cs2", captainUid: captainId,
+        captainUsername: "direct-captain", memberUids: [String(captainId)], memberCount: 1,
+        maxMembers: 5, status: "active", createdAt: 1, updatedAt: 1,
+      });
+      const ids = new Map([["direct-join-player", playerId], ["direct-join-captain", captainId]]);
+      await ctx.db.insert("userBlocks", {
+        userId: ids.get(blockerAuth)!,
+        blockedUserId: ids.get(blockedAuth)!,
+        createdAt: 2,
+        source: "user_action",
+      });
+      return { playerId, captainId, teamId };
+    });
+
+    await expect(t.withIdentity({ subject: "direct-join-player" }).mutation(api.teams.addMember, {
+      teamId: fixture.teamId,
+      userId: fixture.playerId,
+      username: "direct-player",
+    })).rejects.toThrow(/team is not available/i);
+    const after = await t.run(async (ctx) => ({
+      team: await ctx.db.get(fixture.teamId),
+      member: await ctx.db.query("teamMembers").withIndex("by_teamId_and_userId", (q) =>
+        q.eq("teamId", fixture.teamId).eq("odxerId", fixture.playerId)
+      ).unique(),
+    }));
+    expect(after.team?.memberUids).toEqual([String(fixture.captainId)]);
+    expect(after.team?.memberCount).toBe(1);
+    expect(after.member).toBeNull();
+  });
+
   test("captain approval rechecks a block added after a team join request", async () => {
     const t = convexTest(schema, modules);
     const fixture = await t.run(async (ctx) => {
