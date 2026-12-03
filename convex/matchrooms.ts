@@ -2178,27 +2178,28 @@ async function expireMatchroomForInvalidLifecycle(
 ) {
   const room = roomInput || await ctx.db.get(matchroomId);
   if (!room) return { changed: false, reason: "missing_room" };
-  if (room.status === "expired" || room.status === "cancelled") {
-    return { changed: false, reason: "already_terminal" };
-  }
+  if (room.status === "cancelled") return { changed: false, reason: "already_cancelled" };
+  const alreadyExpired = room.status === "expired";
 
   const now = Date.now();
-  await ctx.db.patch(matchroomId, {
-    status: "expired",
-    isLocked: true,
-    cancelReason: reason,
-    resultVerification:
-      room.resultVerification && room.resultVerification.status !== "resolved"
-        ? {
-            ...room.resultVerification,
-            status: "admin_review",
-            adminReviewReason: reason,
-            validationError: "Matchroom expired before a valid full roster could start.",
-          }
-        : room.resultVerification,
-    updatedAt: now,
-    lifecycleDueAt: undefined,
-  });
+  if (!alreadyExpired) {
+    await ctx.db.patch(matchroomId, {
+      status: "expired",
+      isLocked: true,
+      cancelReason: reason,
+      resultVerification:
+        room.resultVerification && room.resultVerification.status !== "resolved"
+          ? {
+              ...room.resultVerification,
+              status: "admin_review",
+              adminReviewReason: reason,
+              validationError: "Matchroom expired before a valid full roster could start.",
+            }
+          : room.resultVerification,
+      updatedAt: now,
+      lifecycleDueAt: undefined,
+    });
+  }
   await releaseAllocatedResourcesForMatchroom(ctx, matchroomId, room);
   await expireBookingIntentsForMatchroom(ctx, matchroomId, reason);
   await expirePendingMatchroomNotifications(ctx, matchroomId, reason);
@@ -2211,7 +2212,7 @@ async function expireMatchroomForInvalidLifecycle(
     reason,
   });
   await assertMatchroomCancellationFundsSettled(ctx, matchroomId);
-  return { changed: true, reason };
+  return { changed: !alreadyExpired, reason, retriedSettlement: alreadyExpired };
 }
 
 async function markInvalidResultVerificationForAdminReview(
@@ -7430,6 +7431,19 @@ export const checkExpiration = internalMutation({
   args: { matchroomId: v.id("matchrooms") },
   handler: async (ctx, args) => {
     const matchroom = await ctx.db.get(args.matchroomId);
+    if (matchroom?.status === "expired") {
+      try {
+        await assertMatchroomCancellationFundsSettled(ctx, args.matchroomId);
+        return { changed: false, reason: "already_expired_settled" };
+      } catch {
+        return await expireMatchroomForInvalidLifecycle(
+          ctx,
+          args.matchroomId,
+          matchroom,
+          String(matchroom.cancelReason || "matchroom_expired"),
+        );
+      }
+    }
     if (matchroom && shouldExpireForNotFull(matchroom, Date.now())) {
       return await expireMatchroomForInvalidLifecycle(ctx, args.matchroomId, matchroom, "matchroom_expired");
     }

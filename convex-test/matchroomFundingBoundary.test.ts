@@ -440,6 +440,30 @@ describe("matchroom funding authority", () => {
     expect(await t.run((ctx) => ctx.db.get(intentId))).toMatchObject({ status: "confirmed", heldStatus: "held" });
   });
 
+  test("scheduled expiry retries a legacy expired room and releases its valid held intent", async () => {
+    const { t, userId } = await fixture();
+    const matchroomId = await t.run((ctx) => ctx.db.insert("matchrooms", {
+      hostUid: String(userId), hostName: "Synthetic Host", game: "cs2", title: "Legacy Expired Room", status: "expired",
+      maxPlayers: 2, currentPlayers: 0, players: [], playerUids: [], pricing: { perPlayer: 15, currency: "PKR" },
+      slotsA: [], slotsB: [], createdAt: 1, updatedAt: 1,
+    }));
+    const intentId = await t.run((ctx) => ctx.db.insert("bookingIntents", {
+      matchroomId, createdByUid: userId, side: "A", selectedSlots: [0], status: "expired", paymentStatus: "paid",
+      heldStatus: "held", heldAmount: 15, heldReference: "legacy-expired-hold", createdAt: 1, updatedAt: 1,
+    }));
+    await t.mutation(internal.wallet.holdFunds, {
+      userId, amount: 15, reference: "legacy-expired-hold", metadata: { source: "test_fixture" },
+    });
+
+    const result = await t.mutation(internal.matchrooms.checkExpiration, { matchroomId });
+
+    expect(result).toMatchObject({ changed: false, retriedSettlement: true });
+    expect(await t.run((ctx) => ctx.db.get(matchroomId))).toMatchObject({ status: "expired" });
+    expect(await t.run((ctx) => ctx.db.get(intentId))).toMatchObject({ heldStatus: "released" });
+    const balances = await t.run((ctx) => ctx.db.get(userId));
+    expect(balances).toMatchObject({ walletBalance: 100, walletHeldBalance: 0 });
+  });
+
   test("same create key cannot change team mode", async () => {
     const { actor, args, state } = await fixture();
     await actor.mutation(api.matchrooms.create, args);
