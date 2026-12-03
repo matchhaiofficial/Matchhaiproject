@@ -391,3 +391,7 @@ The isolated scheduled-function regression proves that a full zone room and its 
 | Documentation updates | If approved, update Terms and Conditions, cancellation/refund disclosures, venue agreement, and the booking UI's approval/charge timing disclosure. |
 
 This recommendation is not approval to change financial or venue policy. Until a decision is recorded, scheduled capture behavior remains unchanged; the independent start guard remains in place. This section does not change any of the 212 canonical payment acceptance requirements.
+
+### Current runtime availability - 2026-12-04
+
+A fresh `adb devices -l` returned no attached devices. Current listener inspection found loopback Convex ports 3220/3221 and Expo Metro 8082 only; the Convex backend storage root and Metro CLI both belong to the dedicated `qa-stateful-disposable` checkout. Persistent ports 3210/3211 and Metro 8081 are stopped. The disposable deployment marker and fixture status were separately verified read-only earlier in this cycle; the current port/process check did not query the database. No account credentials, stateful flows, mutations or resets were used. Keep physical acceptance and the founder-paused stateful E2E work pending until an authorized device is available and the isolation verifier passes.
