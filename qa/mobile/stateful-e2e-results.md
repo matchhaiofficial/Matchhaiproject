@@ -413,4 +413,7 @@ The deployment query returned marker `matchhai-stateful-e2e-2026-12-02`,
 credit total PKR 240,000. These queries did not mutate the disposable database.
 Physical flows remain gated on an attached authorized device, required reverse
 routes, and a full successful verifier run. The persistent ports 3210/3211 and
-Metro 8081 were not listening; no persistent database or credential was read.
+Metro 8081 were not listening. Separately, only the persistent SQLite schema
+and internal table-summary metadata were inspected offline in read-only mode
+while assessing ENV-003; no profile, auth, wallet, booking, or other application
+records and no credentials were read.
