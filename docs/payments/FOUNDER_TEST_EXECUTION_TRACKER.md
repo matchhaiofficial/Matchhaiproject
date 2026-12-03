@@ -529,7 +529,7 @@ Added `convex-test/matchroomLeaveSettlement.test.ts` to exercise the actual `api
 
 ### QA-013 host deletion settlement verification — 2026-12-04
 
-Added `convex-test/matchroomHostDeletionSettlement.test.ts` against the public `api.matchrooms.remove` mutation. With a linked booked venue resource and exact-evidence room-create charge, host deletion cancels the room, restores the exact PKR 15 creation payment, releases the resource to `available`, and creates one `match.cancelled` notification. Existing `matchroomFundingBoundary.test.ts` coverage separately confirms host deletion refuses an unresolved booking hold without changing state. `npx vitest run convex-test/matchroomHostDeletionSettlement.test.ts --testTimeout=30000` passed 1/1. No source behavior or cancellation policy changed; existing eligibility gates remain in force.
+Added `convex-test/matchroomHostDeletionSettlement.test.ts` for both public cancellation paths. `api.matchrooms.remove` with a linked booked resource and exact-evidence room-create charge cancels the room, restores the exact PKR 15 creation payment, releases the resource, and creates one `match.cancelled` notification. `api.matchrooms.adminCancel` denies a normal player without state changes, while an authenticated Super Admin cancellation marks the room cancelled, releases its resource, and notifies the host. Existing `matchroomFundingBoundary.test.ts` coverage separately confirms host deletion refuses an unresolved booking hold without changing state. `npx vitest run convex-test/matchroomHostDeletionSettlement.test.ts --testTimeout=30000` passed 2/2. No source behavior or cancellation policy changed; existing eligibility and authorization gates remain in force.
 
 ### QA-013 venue rejection caller atomicity — 2026-12-04
 

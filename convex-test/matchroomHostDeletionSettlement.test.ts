@@ -99,3 +99,106 @@ test("host deletion refunds the exact room payment and releases its allocated ve
   expect(after.ledger.find((row) => row.type === "refund")?.reference).toBe(`matchroom_create_refund:${String(roomId)}`);
   expect(after.notifications.filter((row) => row.type === "match.cancelled")).toHaveLength(1);
 });
+
+test("Super Admin cancellation is role-gated and releases the room resource", async () => {
+  const t = convexTest(schema, modules);
+  const { hostId, adminId, roomId, resourceId } = await t.run(async (ctx) => {
+    const hostId = await ctx.db.insert("users", {
+      authId: "admin-cancel-host",
+      email: "admin-cancel-host@example.test",
+      fullName: "Synthetic Host",
+      username: "admin_cancel_host",
+      usernameLower: "admin_cancel_host",
+      accountType: "player",
+      isOnline: false,
+      walletBalance: 100,
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const adminId = await ctx.db.insert("users", {
+      authId: "admin-cancel-super-admin",
+      email: "admin-cancel-admin@example.test",
+      fullName: "Synthetic Super Admin",
+      username: "admin_cancel_admin",
+      usernameLower: "admin_cancel_admin",
+      accountType: "super_admin",
+      role: "super_admin",
+      isOnline: false,
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const zoneId = await ctx.db.insert("zones", {
+      ownerUid: hostId,
+      name: "Synthetic Admin Cancellation Venue",
+      status: "active",
+      games: ["cs2"],
+      branches: [{ id: "admin-cancel-branch", name: "Synthetic Branch" }],
+      pricing: { pc: { standard: { price: 25 } } },
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const roomId = await ctx.db.insert("matchrooms", {
+      hostUid: String(hostId),
+      hostName: "admin_cancel_host",
+      game: "cs2",
+      title: "Synthetic Admin Cancellation Room",
+      status: "open",
+      maxPlayers: 2,
+      currentPlayers: 1,
+      players: [{ uid: String(hostId), username: "admin_cancel_host", joinedAt: 1 }],
+      playerUids: [String(hostId)],
+      locationMode: "zone",
+      zoneId: String(zoneId),
+      branchId: "admin-cancel-branch",
+      resourceIds: [],
+      pricing: { perPlayer: 0, currency: "PKR" },
+      slotsA: [],
+      slotsB: [],
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const resourceId = await ctx.db.insert("zoneResources", {
+      zoneId,
+      branchId: "admin-cancel-branch",
+      kind: "pc",
+      name: "Synthetic Admin Reserved PC",
+      assetType: "pc",
+      tier: "standard",
+      lifecycleStatus: "booked",
+      matchroomId: roomId,
+      bookedAt: 1,
+      bookedByUid: String(hostId),
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    await ctx.db.patch(roomId, { resourceIds: [resourceId] });
+    return { hostId, adminId, roomId, resourceId };
+  });
+  const host = t.withIdentity({ subject: "admin-cancel-host" });
+  const admin = t.withIdentity({ subject: "admin-cancel-super-admin" });
+  const readState = () => t.run(async (ctx) => ({
+    room: await ctx.db.get(roomId),
+    resource: await ctx.db.get(resourceId),
+    notifications: await ctx.db.query("notifications")
+      .withIndex("by_matchroomId", (q) => q.eq("matchroomId", roomId)).take(10),
+  }));
+  const before = await readState();
+
+  await expect(host.mutation(api.matchrooms.adminCancel, {
+    matchroomId: roomId,
+    adminUid: String(hostId),
+    reason: "Synthetic administrative review",
+  })).rejects.toThrow(/super admin/i);
+  expect(await readState()).toEqual(before);
+
+  await expect(admin.mutation(api.matchrooms.adminCancel, {
+    matchroomId: roomId,
+    adminUid: String(adminId),
+    reason: "Synthetic administrative review",
+  })).resolves.toMatchObject({ ok: true });
+  const after = await readState();
+  expect(after.room).toMatchObject({ status: "cancelled", cancelledBy: String(adminId) });
+  expect(after.resource).toMatchObject({ lifecycleStatus: "available" });
+  expect(after.resource?.matchroomId).toBeUndefined();
+  expect(after.notifications.filter((row) => row.type === "match.cancelled")).toHaveLength(1);
+});
