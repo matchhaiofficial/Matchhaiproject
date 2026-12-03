@@ -198,7 +198,17 @@ describe("PRIV-001 authorized administrative visibility", () => {
       matchroomId: fixture.matchroomId,
     });
     expect(participantIntents.map((intent: any) => String(intent.intentId))).toContain(String(fixture.bookingIntentId));
+    const hostIntents = await t.withIdentity({ subject: "visibility-host" }).query(api.bookings.listIntentsForMatchroom, {
+      matchroomId: fixture.matchroomId,
+    });
+    expect(hostIntents.map((intent: any) => String(intent.intentId))).toContain(String(fixture.bookingIntentId));
     await expect(t.withIdentity({ subject: "visibility-other-zone" }).query(api.bookings.listIntentsForMatchroom, {
+      matchroomId: fixture.matchroomId,
+    })).rejects.toThrow(/not authorized/i);
+    await expect(t.withIdentity({ subject: "visibility-unrelated-player" }).query(api.bookings.listIntentsForMatchroom, {
+      matchroomId: fixture.matchroomId,
+    })).rejects.toThrow(/not authorized/i);
+    await expect(t.withIdentity({ subject: "visibility-super-admin" }).query(api.bookings.listIntentsForMatchroom, {
       matchroomId: fixture.matchroomId,
     })).rejects.toThrow(/not authorized/i);
 
