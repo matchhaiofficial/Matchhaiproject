@@ -259,6 +259,56 @@ describe("matchroom funding authority", () => {
     },
   );
 
+  test("a concurrent block and funded seat confirmation settle in one serializable order", async () => {
+    const { t, credit, confirmArgs, state, roomId, userId, intentId } = await fundedSeatFixture();
+    const participantId = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("users", {
+        authId: "synthetic-racing-seat-participant", email: "racing-participant@example.test", fullName: "Racing Participant",
+        username: "racing_participant", usernameLower: "racing_participant", accountType: "player", role: "player",
+        isOnline: false, isVerified: true, kycVerificationStatus: "verified", walletBalance: 100,
+        playsCs2: true, skillScores: { cs2: { rating: 50, tier: "Gold", matchesPlayed: 0, wins: 0, losses: 0, lastUpdated: 1 } },
+        createdAt: 1, updatedAt: 1,
+      });
+      await ctx.db.patch(roomId, {
+        players: [{ uid: String(id), username: "racing_participant", joinedAt: 2, role: "Player" }],
+        playerUids: [String(id)], currentPlayers: 1,
+      });
+      return id;
+    });
+    await credit();
+
+    const [blockResult, admissionResult] = await Promise.allSettled([
+      t.run((ctx) => ctx.db.insert("userBlocks", {
+        userId, blockedUserId: participantId, createdAt: Date.now(), source: "user_action",
+      })),
+      t.mutation(internal.matchrooms.confirmPaidMatchroomSeatIntentFromProvider, confirmArgs),
+    ]);
+
+    expect(blockResult.status).toBe("fulfilled");
+    const snapshot = await t.run(async (ctx) => ({
+      user: await ctx.db.get(userId),
+      intent: await ctx.db.get(intentId),
+      room: await ctx.db.get(roomId),
+      holds: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", userId)).take(20),
+    }));
+    expect(snapshot.room?.playerUids).toContain(String(participantId));
+    if (admissionResult.status === "fulfilled") {
+      // Funding serialized before the block, so the confirmed player is preserved.
+      expect(snapshot.intent).toMatchObject({ status: "confirmed", heldStatus: "held" });
+      expect(snapshot.user?.walletHeldBalance).toBe(15);
+      expect(snapshot.holds.filter((row) => row.type === "hold")).toHaveLength(1);
+      expect(snapshot.room?.playerUids).toContain(String(userId));
+    } else {
+      // The block serialized first; no payment or roster side effect may commit.
+      expect(admissionResult.reason).toMatchObject({ data: { code: "BLOCKED_MATCHROOM_PARTICIPANT" } });
+      expect(snapshot.intent).toMatchObject({ status: "approved_pending_payment", paymentStatus: "unpaid" });
+      expect(snapshot.user?.walletBalance).toBe(115);
+      expect(snapshot.user?.walletHeldBalance || 0).toBe(0);
+      expect(snapshot.holds.filter((row) => row.type === "hold")).toHaveLength(0);
+      expect(snapshot.room?.playerUids).not.toContain(String(userId));
+    }
+  });
+
   test("verified provider payment remains available as wallet credit when a new block prevents seat fulfillment", async () => {
     const { t, roomId, userId, intentId, paymentId, state } = await fundedSeatFixture();
     const participantId = await t.run(async (ctx) => {

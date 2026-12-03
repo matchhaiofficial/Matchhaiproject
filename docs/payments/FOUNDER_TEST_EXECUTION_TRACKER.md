@@ -753,3 +753,7 @@ Rechecked the protected handover and primary persistent database without printin
 ### PRIV-001 Blocked Players screen component coverage - 2026-12-04
 
 Added focused component coverage for the Blocked Players screen: exhausted empty state, populated and unavailable/deleted targets, cursor pagination, confirmation before unblock, successful list refresh, and failed-unblock retention with an error toast. Focused Jest suite passed 4/4. TypeScript and diff check passed. Device acceptance remains pending.
+
+### PRIV-001-A funded block/admission concurrency - 2026-12-04
+
+Added an isolated race between creating a reciprocal block and confirming an already funded paid seat. The test accepts either serializable order: if confirmation commits first, the previously confirmed participant and single wallet hold remain; if blocking commits first, confirmation rejects and the intent, balance, held funds and roster remain unchanged. `npx vitest run convex-test/matchroomFundingBoundary.test.ts --testTimeout=30000` passed 55/55, including existing provider credit-only settlement and replay coverage. TypeScript and `git diff --check` passed. This does not define a new cancellation/refund right for a block created after an existing hold or confirmed seat; QA-013 policy remains unresolved, and live-provider/physical acceptance remains pending.
