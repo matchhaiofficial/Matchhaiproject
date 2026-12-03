@@ -58,16 +58,30 @@ describe("PRIV-001 player blocking behavior", () => {
         createdAt: 1,
         updatedAt: 1,
       });
+      await ctx.db.insert("chatroomMembers", {
+        chatroomId,
+        userId: String(senderId),
+        joinedAt: 1,
+        lastReadAt: 1,
+        unreadCount: 2,
+        updatedAt: 1,
+      });
       const blockerId = blockerAuth === "dm-sender-auth" ? senderId : recipientId;
       const blockedId = blockedAuth === "dm-sender-auth" ? senderId : recipientId;
       await ctx.db.insert("userBlocks", { userId: blockerId, blockedUserId: blockedId, createdAt: 2, source: "user_action" });
-      return { senderId, chatroomId };
+      return { senderId, recipientId, chatroomId };
     });
 
     await expect(t.withIdentity({ subject: "dm-sender-auth" }).mutation(api.friendChat.sendMessage, {
       chatroomId: fixture.chatroomId,
       content: "Must not be delivered",
     })).rejects.toThrow("This conversation is no longer available.");
+    const sender = t.withIdentity({ subject: "dm-sender-auth" });
+    await expect(sender.query(api.friendChat.getDMAccess, { friendId: fixture.recipientId })).resolves.toMatchObject({ status: "blocked" });
+    await expect(sender.query(api.friendChat.getChatroom, { chatroomId: fixture.chatroomId })).resolves.toBeNull();
+    await expect(sender.query(api.friendChat.listMessages, { chatroomId: fixture.chatroomId })).resolves.toEqual([]);
+    await expect(sender.query(api.friendChat.listForUser, {})).resolves.toEqual([]);
+    await expect(sender.query(api.friendChat.getUnreadCounts, {})).resolves.toEqual({});
 
     const after = await t.run(async (ctx) => ({
       chatroom: await ctx.db.get(fixture.chatroomId),

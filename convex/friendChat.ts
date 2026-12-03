@@ -5,6 +5,7 @@ import { Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { getStrictAuthenticatedUserId } from "./chatAuth";
 import { markUserPresent } from "./presence";
+import { isEitherUserBlocked } from "./userBlockPolicy";
 import {
   CHAT_LIST_LIMIT,
   MAX_CHATROOM_MEMBER_ROWS,
@@ -55,27 +56,21 @@ async function ensureFriendship(ctx: any, userId: Id<"users">, friendId: Id<"use
 }
 
 async function assertDmPairNotBlocked(ctx: any, userId: Id<"users">, friendId: Id<"users">) {
-  const [blocked, blockedBy] = await Promise.all([
-    ctx.db
-      .query("userBlocks")
-      .withIndex("by_userId_and_blockedUserId", (q: any) =>
-        q.eq("userId", userId).eq("blockedUserId", friendId)
-      )
-      .unique(),
-    ctx.db
-      .query("userBlocks")
-      .withIndex("by_userId_and_blockedUserId", (q: any) =>
-        q.eq("userId", friendId).eq("blockedUserId", userId)
-      )
-      .unique(),
-  ]);
-  if (blocked || blockedBy) throw new Error("This conversation is no longer available.");
+  if (await isEitherUserBlocked(ctx, userId, friendId)) {
+    throw new Error("This conversation is no longer available.");
+  }
+}
+
+async function isDmChatroomBlocked(ctx: any, chatroom: any, userId: Id<"users">) {
+  const otherParticipantUid = chatroom.participantUids.find((uid: string) => String(uid) !== String(userId));
+  return otherParticipantUid
+    ? await isEitherUserBlocked(ctx, userId, otherParticipantUid as Id<"users">)
+    : false;
 }
 
 async function assertDmChatroomNotBlocked(ctx: any, chatroom: any, userId: Id<"users">) {
-  const otherParticipantUid = chatroom.participantUids.find((uid: string) => String(uid) !== String(userId));
-  if (otherParticipantUid) {
-    await assertDmPairNotBlocked(ctx, userId, otherParticipantUid as Id<"users">);
+  if (await isDmChatroomBlocked(ctx, chatroom, userId)) {
+    throw new Error("This conversation is no longer available.");
   }
 }
 
@@ -176,6 +171,10 @@ export const getDMAccess = query({
       return { status: "unauthenticated" as const };
     }
 
+    if (await isEitherUserBlocked(ctx, userId, args.friendId)) {
+      return { status: "blocked" as const };
+    }
+
     const pairKey = makeDmPairKey(String(userId), String(args.friendId));
     const chatroom = await ctx.db
       .query("chatrooms")
@@ -200,6 +199,7 @@ export const getChatroom = query({
     const chatroom = await ctx.db.get(args.chatroomId);
     if (!chatroom || chatroom.type !== "dm") return null;
     if (!chatroom.participantUids.includes(String(userId))) return null;
+    if (await isDmChatroomBlocked(ctx, chatroom, userId)) return null;
     return chatroom;
   },
 });
@@ -217,6 +217,7 @@ export const listMessages = query({
     const chatroom = await ctx.db.get(args.chatroomId);
     if (!chatroom || chatroom.type !== "dm") return [];
     if (!chatroom.participantUids.includes(String(userId))) return [];
+    if (await isDmChatroomBlocked(ctx, chatroom, userId)) return [];
 
     const messages = await ctx.db
       .query("chatMessages")
@@ -346,6 +347,7 @@ export const markRead = mutation({
     const chatroom = await ctx.db.get(args.chatroomId);
     if (!chatroom || chatroom.type !== "dm") return;
     if (!chatroom.participantUids.includes(String(userId))) return;
+    if (await isDmChatroomBlocked(ctx, chatroom, userId)) return;
 
     const now = Date.now();
     const lastReadBy = { ...((chatroom.lastReadBy as Record<string, number>) || {}), [String(userId)]: now };
@@ -390,6 +392,7 @@ export const listForUser = query({
       const otherUid = chatroom.participantUids.find(
         (uid: string) => String(uid) !== String(userId)
       );
+      if (otherUid && await isEitherUserBlocked(ctx, userId, otherUid as Id<"users">)) continue;
       const participantProfiles = await loadParticipantProfiles(otherUid ? [otherUid] : [], "Friend");
       const otherUser = participantProfiles[0];
       const friendName = otherUser?.label || "Friend";
@@ -441,6 +444,7 @@ export const getUnreadCounts = query({
         (uid: string) => String(uid) !== String(userId)
       );
       if (friendUid) {
+        if (await isEitherUserBlocked(ctx, userId, friendUid as Id<"users">)) continue;
         result[friendUid] = Number(membership.unreadCount);
       }
     }

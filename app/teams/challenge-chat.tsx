@@ -610,6 +610,26 @@ export default function TeamChallengeChatScreen() {
         );
     }
 
+    if (chatId && accessState?.status === "blocked") {
+        return (
+            <ChatThread
+                title="Captains chat"
+                subtitle="Unavailable"
+                currentUserId={user?._id}
+                messages={[]}
+                loading={false}
+                input=""
+                onInputChange={() => undefined}
+                onBack={() => router.back()}
+                onSendText={() => undefined}
+                onToggleRecording={() => undefined}
+                showComposer={false}
+                emptyTitle="Chat unavailable"
+                emptySubtitle="This conversation is no longer available."
+            />
+        );
+    }
+
     if (chatId && accessState?.status === "not_found") {
         return (
             <ChatThread

@@ -44,7 +44,8 @@ type ChallengeChatAccessState =
   | { status: "unauthenticated" }
   | { status: "not_found" }
   | { status: "forbidden" }
-  | { status: "locked" };
+  | { status: "locked" }
+  | { status: "blocked" };
 
 async function ensureChallengeChatMember(ctx: any, chatId: string, userId: Id<"users">, now: number) {
   const existing = await ctx.db
@@ -150,6 +151,13 @@ async function getChallengeChatAccessState(ctx: any, chatId: string): Promise<Ch
     return { status: "locked" };
   }
 
+  for (const participantId of participantIds) {
+    if (String(participantId) === String(userId)) continue;
+    if (await isEitherUserBlocked(ctx, userId, participantId)) {
+      return { status: "blocked" };
+    }
+  }
+
   return { status: "ok", userId, chat, challenge, participantIds };
 }
 
@@ -167,18 +175,14 @@ async function requireChatParticipant(ctx: any, chatId: string) {
   if (access.status === "locked") {
     throw new Error("Challenge chat is locked for this status");
   }
+  if (access.status === "blocked") {
+    throw new Error("This challenge chat is no longer available.");
+  }
   return access;
 }
 
 async function requireUnblockedChatParticipant(ctx: any, chatId: string) {
-  const access = await requireChatParticipant(ctx, chatId);
-  for (const participantId of access.participantIds) {
-    if (String(participantId) === String(access.userId)) continue;
-    if (await isEitherUserBlocked(ctx, access.userId, participantId)) {
-      throw new Error("This challenge chat is no longer available.");
-    }
-  }
-  return access;
+  return await requireChatParticipant(ctx, chatId);
 }
 
 export const getChat = query({
@@ -226,6 +230,11 @@ export const listForMe = query({
           .withIndex("by_chatId", (q: any) => q.eq("chatId", membership.chatId))
           .unique();
         if (!chat) return null;
+
+        for (const participantId of chat.participantUids || []) {
+          if (String(participantId) === String(userId)) continue;
+          if (await isEitherUserBlocked(ctx, userId, participantId as Id<"users">)) return null;
+        }
 
         const challenge = chat.challengeId ? await ctx.db.get(chat.challengeId) : null;
         const participantProfiles = await loadParticipantProfiles(chat.participantUids || [], "Captain");

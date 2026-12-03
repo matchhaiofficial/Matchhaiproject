@@ -82,6 +82,10 @@ export default function FriendChatScreen() {
             });
     }, [rawFriendId, user?._id, dmAccess?.status, dmAccess?.chatroomId, getOrCreateDM, showToast]);
 
+    useEffect(() => {
+        if (dmAccess?.status === "blocked") setChatroomId(null);
+    }, [dmAccess?.status]);
+
     // Load messages and chatroom (for seen status)
     const rawMessages = useQuery(
         api.friendChat.listMessages,
@@ -481,6 +485,26 @@ export default function FriendChatScreen() {
                 showComposer={false}
                 emptyTitle="Sign in required"
                 emptySubtitle="Refresh your session and reopen this chat."
+            />
+        );
+    }
+
+    if (dmAccess?.status === "blocked") {
+        return (
+            <ChatThread
+                title={friendName}
+                subtitle="Unavailable"
+                currentUserId={user?._id}
+                messages={[]}
+                loading={false}
+                input=""
+                onInputChange={() => undefined}
+                onBack={() => router.back()}
+                onSendText={() => undefined}
+                onToggleRecording={() => undefined}
+                showComposer={false}
+                emptyTitle="Chat unavailable"
+                emptySubtitle="This conversation is no longer available."
             />
         );
     }

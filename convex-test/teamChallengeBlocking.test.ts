@@ -325,6 +325,14 @@ describe("PRIV-001 team challenge admission", () => {
         updatedAt: 1,
         createdAt: 1,
       });
+      await ctx.db.insert("teamChallengeChatMembers", {
+        chatId,
+        userId: captainA,
+        joinedAt: 1,
+        lastReadAt: 1,
+        unreadCount: 1,
+        updatedAt: 1,
+      });
       const messageId = await ctx.db.insert("teamChallengeChatMessages", {
         chatId,
         senderUid: String(captainA),
@@ -352,6 +360,10 @@ describe("PRIV-001 team challenge admission", () => {
     await expect(captain.mutation(api.teamChallengeChat.editMessage, { messageId: fixture.messageId, newContent: "Changed after block" })).rejects.toThrow(/challenge chat is no longer available/i);
     await expect(captain.mutation(api.teamChallengeChat.pinMessage, { chatId, messageId: String(fixture.messageId) })).rejects.toThrow(/challenge chat is no longer available/i);
     await expect(captain.mutation(api.teamChallengeChat.unpinMessage, { chatId, messageId: String(fixture.messageId) })).rejects.toThrow(/challenge chat is no longer available/i);
+    await expect(captain.query(api.teamChallengeChat.getAccess, { chatId })).resolves.toMatchObject({ status: "blocked" });
+    await expect(captain.query(api.teamChallengeChat.getChat, { chatId })).rejects.toThrow(/chat is no longer available/i);
+    await expect(captain.query(api.teamChallengeChat.listMessages, { chatId })).rejects.toThrow(/chat is no longer available/i);
+    await expect(captain.query(api.teamChallengeChat.listForMe, {})).resolves.toEqual([]);
 
     const after = await t.run(async (ctx) => ({
       chat: await ctx.db.query("teamChallengeChats").withIndex("by_chatId", (q) => q.eq("chatId", String(fixture.challengeId))).unique(),

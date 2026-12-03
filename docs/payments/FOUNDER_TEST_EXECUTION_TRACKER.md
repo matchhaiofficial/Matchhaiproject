@@ -741,3 +741,7 @@ Expanded `localQaProviderGuards.test.ts` to verify the AnalyticsProvider short-c
 ### PRIV-001 Discover block-list completeness - 2026-12-04
 
 Source review found Discover player and host filtering loaded only the first 5,001 block rows per direction. An account with more relationships could therefore have a later blocked player or host omitted from the privacy filter. `convex/discover.ts` now checks reciprocal block state for each bounded player candidate and room host through the shared indexed policy helper. `npx vitest run convex-test/playerBlocking.test.ts convex-test/adminBlockingVisibility.test.ts --testTimeout=30000` passed 13/13; `npm run typecheck` and `git diff --check` passed. This does not change the candidate-fetch limit or reveal block direction.
+
+### PRIV-001 established chat read access after blocking - 2026-12-04
+
+Existing DM send/mutation guards did not cover message-history, conversation-preview, unread-count, or seen-state queries; team challenge chat blocked writes but its access and message queries still returned existing conversation data. Both chat families now apply reciprocal block checks to reads and lists, and their screens render a generic unavailable state. Existing stored messages and challenge records are preserved. `npx vitest run convex-test/playerBlocking.test.ts convex-test/teamChallengeBlocking.test.ts --testTimeout=30000` passed 18/18; `npm run typecheck` and `git diff --check` passed.
