@@ -53,6 +53,7 @@ import {
   getFutureLifecycleDueAt,
   getLifecycleScheduleAt,
   getLifecycleDueAt,
+  isAwaitingVenueApproval,
   withLifecycleDueAt,
 } from "./matchroomLifecycle";
 import {
@@ -282,6 +283,9 @@ function canStartMatchroom(room: any, now = Date.now()) {
   const scheduledStartAt = Number(room.scheduledStartAt || 0);
   if (!Number.isFinite(scheduledStartAt) || scheduledStartAt <= 0) {
     return { ok: false, reason: "missing_start_time" };
+  }
+  if (isAwaitingVenueApproval(room)) {
+    return { ok: false, reason: "venue_not_confirmed" };
   }
   if (scheduledStartAt > now) {
     return { ok: false, reason: "start_time_not_due" };
@@ -5976,13 +5980,7 @@ async function processMatchroomLifecycle(ctx: any, matchroomId: Id<"matchrooms">
     changed = true;
   }
 
-  const awaitingVenue =
-    room.locationMode === "broadcast"
-      ? !(room.venueConfirmedAt || room.confirmedZoneId)
-      : Boolean(room.zoneId) && !(room.venueConfirmedAt || room.confirmedZoneId || room.zoneAdminApproved === true);
-  const startValidation = awaitingVenue
-    ? { ok: false, reason: "venue_not_confirmed" }
-    : canStartMatchroom(room, now);
+  const startValidation = canStartMatchroom(room, now);
   if (startValidation.ok) {
     await ctx.db.patch(matchroomId, withLifecycleDueAt(room, {
       status: "in-progress",
@@ -7563,12 +7561,7 @@ export const runLifecycleSweep = internalMutation({
           // captain/admin result flow and is never auto-triggered here. Rooms
           // still awaiting a venue are skipped so we never start an
           // unconfirmed booking.
-          const awaitingVenue =
-            room.locationMode === "broadcast"
-              ? !(room.venueConfirmedAt || room.confirmedZoneId)
-              : Boolean(room.zoneId) &&
-                !(room.venueConfirmedAt || room.confirmedZoneId || room.zoneAdminApproved === true);
-          if (!awaitingVenue && canStartMatchroom(room, now).ok) {
+          if (canStartMatchroom(room, now).ok) {
             await ctx.db.patch(room._id, withLifecycleDueAt(room, {
               status: "in-progress",
               startTime: room.startTime || room.scheduledStartAt,

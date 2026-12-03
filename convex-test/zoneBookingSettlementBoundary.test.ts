@@ -173,7 +173,7 @@ async function rejectionFixture(includeMalformedHold: boolean) {
     ledger: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", ids.playerId)).take(10),
     notifications: await ctx.db.query("notifications").withIndex("by_matchroomId", (q) => q.eq("matchroomId", ids.matchroomId)).take(10),
   }));
-  return { t, actor, ids, readState };
+  return { t, actor, playerActor: t.withIdentity({ subject: "settlement-booking-player" }), ids, readState };
 }
 
 test("venue rejection rolls back partial settlement when any hold lacks release evidence", async () => {
@@ -281,4 +281,37 @@ test("scheduled seat capture can occur while a full zone room still awaits venue
   expect(after.validIntent?.heldStatus).toBe("captured");
   expect(after.player).toMatchObject({ walletBalance: 75, walletHeldBalance: 0 });
   expect(after.ledger.map((row) => row.type)).toEqual(["hold", "hold_capture"]);
+});
+
+test("public start paths reject an unapproved zone booking without capturing its hold", async () => {
+  const f = await rejectionFixture(false);
+  await f.t.run(async (ctx) => {
+    const room = await ctx.db.get(f.ids.matchroomId);
+    if (!room) throw new Error("Synthetic room missing");
+    await ctx.db.patch(f.ids.matchroomId, {
+      currentPlayers: 2,
+      players: [...room.players, { uid: "synthetic-second-player", username: "synthetic_second_player", joinedAt: Date.now() }],
+      playerUids: [...room.playerUids, "synthetic-second-player"],
+      scheduledStartAt: Date.now() - 1_000,
+      startTime: Date.now() - 1_000,
+      zoneAdminApproved: false,
+      venueConfirmedAt: undefined,
+    });
+  });
+
+  const before = await f.readState();
+  await expect(f.playerActor.mutation(api.matchrooms.startMatch, {
+    matchroomId: f.ids.matchroomId,
+    hostUid: String(f.ids.playerId),
+  })).rejects.toThrow(/venue_not_confirmed/i);
+  await expect(f.playerActor.mutation(api.matchrooms.updateStatus, {
+    matchroomId: f.ids.matchroomId,
+    status: "in-progress",
+  })).rejects.toThrow(/venue_not_confirmed/i);
+
+  expect(await f.readState()).toEqual(before);
+  expect(before.room).toMatchObject({ status: "open", currentPlayers: 2, zoneAdminApproved: false });
+  expect(before.room?.venueConfirmedAt).toBeUndefined();
+  expect(before.validIntent?.heldStatus).toBe("held");
+  expect(before.player).toMatchObject({ walletBalance: 75, walletHeldBalance: 25 });
 });

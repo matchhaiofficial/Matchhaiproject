@@ -49,6 +49,15 @@ function isWalkIn(room: LifecycleRoom): boolean {
   return String(room.bookingSource || "").toLowerCase() === "walkin";
 }
 
+export function isAwaitingVenueApproval(room: LifecycleRoom): boolean {
+  if (room.locationMode === "broadcast") {
+    return !(room.venueConfirmedAt || room.confirmedZoneId);
+  }
+  return room.locationMode === "zone"
+    && Boolean(room.zoneId)
+    && !(room.venueConfirmedAt || room.confirmedZoneId || room.zoneAdminApproved === true);
+}
+
 function getStartAt(room: LifecycleRoom): number | undefined {
   return asTimestamp(room.startTime) || asTimestamp(room.scheduledStartAt);
 }
