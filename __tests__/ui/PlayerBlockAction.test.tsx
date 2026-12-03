@@ -6,11 +6,12 @@ import { usePlayerBlockAction } from "../../src/hooks/usePlayerBlockAction";
 const mockBlockUser = jest.fn();
 const mockShowToast = jest.fn();
 const mockHideToast = jest.fn();
+const mockOnBlocked = jest.fn();
 jest.mock("convex/react", () => ({ useMutation: () => mockBlockUser }));
 jest.mock("../../src/hooks/useToast", () => ({ useToast: () => ({ showToast: mockShowToast, hideToast: mockHideToast }) }));
 
 function Harness() {
-  const { confirmBlock } = usePlayerBlockAction();
+  const { confirmBlock } = usePlayerBlockAction({ onBlocked: mockOnBlocked });
   return <Button title="Block player" onPress={() => confirmBlock("target-user", "Player Two")} />;
 }
 
@@ -22,6 +23,7 @@ describe("usePlayerBlockAction", () => {
     mockBlockUser.mockReset().mockResolvedValue(undefined);
     mockShowToast.mockReset();
     mockHideToast.mockReset();
+    mockOnBlocked.mockReset();
     buttons = undefined;
     alertSpy = jest.spyOn(Alert, "alert").mockImplementation((_title, _message, nextButtons) => {
       buttons = nextButtons;
@@ -52,6 +54,8 @@ describe("usePlayerBlockAction", () => {
       await duplicate;
     });
     expect(mockBlockUser).toHaveBeenCalledTimes(1);
+    expect(mockOnBlocked).toHaveBeenCalledTimes(1);
+    expect(mockOnBlocked).toHaveBeenCalledWith("target-user");
     expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining({ type: "success", title: "Player blocked" }));
     expect(mockHideToast).toHaveBeenCalledTimes(1);
   });
@@ -70,6 +74,7 @@ describe("usePlayerBlockAction", () => {
     expect(mockShowToast).toHaveBeenCalledWith(expect.objectContaining({ type: "error", title: "Could not block player" }));
     expect(mockHideToast).toHaveBeenCalledTimes(1);
     expect(mockShowToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: "Player blocked" }));
+    expect(mockOnBlocked).not.toHaveBeenCalled();
   });
 
   it("cancel leaves the relationship untouched", async () => {
@@ -78,5 +83,6 @@ describe("usePlayerBlockAction", () => {
     const cancel = buttons?.find((button) => button?.text === "Cancel");
     await act(async () => cancel?.onPress?.());
     expect(mockBlockUser).not.toHaveBeenCalled();
+    expect(mockOnBlocked).not.toHaveBeenCalled();
   });
 });

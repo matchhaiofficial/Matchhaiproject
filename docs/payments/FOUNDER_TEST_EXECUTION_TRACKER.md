@@ -754,6 +754,8 @@ Rechecked the protected handover and primary persistent database without printin
 
 Added focused component coverage for the Blocked Players screen: exhausted empty state, populated and unavailable/deleted targets, cursor pagination, header back navigation, confirmation before unblock, successful list refresh, failed-unblock retention, first-page loading, recoverable list-query failure/retry, cancellation without mutation, and duplicate-tap prevention during a pending unblock. Focused Jest suite passed 9/9. TypeScript and diff check passed. Device acceptance remains pending.
 
+Extended `PlayerBlockAction` UI coverage to verify a successful block invokes the profile invalidation callback once, while cancellation and mutation failure do not. The focused Jest suite passed 3/3; TypeScript and `git diff --check` passed. This confirms the profile stops showing a target after a committed block without refreshing on an unsuccessful attempt.
+
 ### PRIV-001 report/block action independence - 2026-12-04
 
 Extended the existing player-blocking mutation regression to assert that successful/idempotent blocks in both directions create no report records. The companion report regression already verifies that submitting a report preserves discovery/join eligibility and creates no block. `npx vitest run convex-test/playerBlocking.test.ts --testTimeout=30000` passed 11/11; `npm run typecheck` and `git diff --check` passed. This verifies action separation without changing report, moderation, or block behavior.
