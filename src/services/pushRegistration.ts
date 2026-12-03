@@ -6,6 +6,7 @@ import { convex } from "../lib/convex";
 import { api } from "../../convex/_generated/api";
 import { Id } from "../../convex/_generated/dataModel";
 import { loadFirebaseMessaging } from "./firebaseMessaging";
+import { isExpoGoRuntime, isLocalQaEnvironment } from "../lib/runtime/localQa";
 
 const INSTALLATION_ID_KEY = "push_registration.installation_id.v1";
 let pushRegistrationGeneration = 0;
@@ -24,7 +25,7 @@ const createInstallationId = () =>
   `inst_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
 async function loadExpoNotifications() {
-  if (Constants.appOwnership === "expo") {
+  if (isExpoGoRuntime()) {
     return null;
   }
   return await import("expo-notifications");
@@ -90,6 +91,9 @@ export async function syncPushRegistration(input: {
   userId: Id<"users">;
   enabled?: boolean;
 }): Promise<PushRegistrationSyncResult> {
+  if (isLocalQaEnvironment()) {
+    return { ok: true, skipped: "disabled", retryable: false };
+  }
   const generation = ++pushRegistrationGeneration;
   const isCurrentSync = () => generation === pushRegistrationGeneration;
   const installationId = await getOrCreateInstallationId();
@@ -104,7 +108,7 @@ export async function syncPushRegistration(input: {
     return { ok: true, skipped: "disabled", retryable: false };
   }
 
-  if (Constants.appOwnership === "expo") {
+  if (isExpoGoRuntime()) {
     if (!isCurrentSync()) {
       return { ok: true, skipped: "cancelled", retryable: false };
     }

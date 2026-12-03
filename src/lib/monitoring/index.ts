@@ -25,6 +25,7 @@ import Logger from "../../utils/logger";
 import { redact } from "./redact";
 import { createSentryAdapter, type MonitoringAdapter } from "./sentryAdapter";
 import type { MonitorContext, MonitorLevel, MonitorUser } from "./types";
+import { isLocalQaEnvironment } from "../runtime/localQa";
 
 export type { MonitorContext, MonitorLevel, MonitorUser } from "./types";
 
@@ -85,7 +86,7 @@ export function initMonitoring(): void {
 
   // Pick an adapter only when a DSN is configured. Without a DSN we stay in
   // Logger-only mode (the common dev/test path).
-  if (state.dsn) {
+  if (state.dsn && !isLocalQaEnvironment()) {
     try {
       state.adapter = createSentryAdapter({ dsn: state.dsn, environment: state.env });
     } catch {

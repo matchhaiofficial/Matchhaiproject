@@ -1,15 +1,16 @@
-import Constants from "expo-constants";
 import { Platform } from "react-native";
+import { isExpoGoRuntime, isLocalQaEnvironment } from "../lib/runtime/localQa";
 
 type FirebaseMessagingModule = typeof import("@react-native-firebase/messaging");
 
 let firebaseMessagingModulePromise: Promise<FirebaseMessagingModule | null> | null = null;
 
 export async function loadFirebaseMessaging() {
-  if (Platform.OS === "web") {
-    return null;
-  }
-  if (Constants.appOwnership === "expo") {
+  if (
+    Platform.OS === "web"
+    || isLocalQaEnvironment()
+    || isExpoGoRuntime()
+  ) {
     return null;
   }
 
