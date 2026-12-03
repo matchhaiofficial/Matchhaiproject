@@ -515,7 +515,7 @@ Discover previously loaded at most 5,001 outgoing and incoming block rows per re
 
 ### PRIV-001 established chat read access after blocking - 2026-12-04
 
-Direct-message write guards previously left query-side access open for an existing room. After a reciprocal block, a participant could still fetch DM message history, conversation previews, unread counts and seen-state data. Team challenge chat similarly guarded message mutations but not access, list, or message queries. The backend now rejects or empties those reads for the blocked pair and filters both chat lists; the DM and challenge-chat screens show a generic unavailable state. No messages, challenge records, memberships, or reports are deleted. The focused `playerBlocking` and `teamChallengeBlocking` suites passed 18/18; TypeScript and `git diff --check` passed. Physical UI acceptance remains pending.
+Direct-message write guards previously left query-side access open for an existing room. After a reciprocal block, a participant could still fetch DM message history, conversation previews, unread counts and seen-state data. Team challenge chat similarly guarded message mutations but not access, list, or message queries. The backend now rejects or empties those reads for the blocked pair and filters both chat lists; the DM and challenge-chat screens show a generic unavailable state. Focused checks confirm blocked mark-read attempts do not update read timestamps or unread counts. No messages, challenge records, memberships, or reports are deleted. The focused `playerBlocking` and `teamChallengeBlocking` suites passed 18/18; TypeScript and `git diff --check` passed. Physical UI acceptance remains pending.
 
 ### PRIV-001 team API authorization follow-up - 2026-12-04
 

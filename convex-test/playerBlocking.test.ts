@@ -55,6 +55,7 @@ describe("PRIV-001 player blocking behavior", () => {
         dmPairKey: [String(senderId), String(recipientId)].sort().join("_"),
         participantUids: [String(senderId), String(recipientId)],
         lastMessage: { text: "Before block", senderUid: String(recipientId), senderName: "dm-recipient", createdAt: 1 },
+        lastReadBy: { [String(senderId)]: 1 },
         createdAt: 1,
         updatedAt: 1,
       });
@@ -82,13 +83,19 @@ describe("PRIV-001 player blocking behavior", () => {
     await expect(sender.query(api.friendChat.listMessages, { chatroomId: fixture.chatroomId })).resolves.toEqual([]);
     await expect(sender.query(api.friendChat.listForUser, {})).resolves.toEqual([]);
     await expect(sender.query(api.friendChat.getUnreadCounts, {})).resolves.toEqual({});
+    await sender.mutation(api.friendChat.markRead, { chatroomId: fixture.chatroomId });
 
     const after = await t.run(async (ctx) => ({
       chatroom: await ctx.db.get(fixture.chatroomId),
+      membership: await ctx.db.query("chatroomMembers").withIndex("by_chatroomId_and_userId", (q) => q.eq("chatroomId", fixture.chatroomId).eq("userId", String(fixture.senderId))).unique(),
       messages: await ctx.db.query("chatMessages").withIndex("by_chatroomId", (q) => q.eq("chatroomId", fixture.chatroomId)).take(10),
       sender: await ctx.db.get(fixture.senderId),
     }));
     expect(after.chatroom?.lastMessage?.text).toBe("Before block");
+    expect(after.chatroom?.lastReadBy).toEqual({ [String(fixture.senderId)]: 1 });
+    expect(after.chatroom?.updatedAt).toBe(1);
+    expect(after.membership?.lastReadAt).toBe(1);
+    expect(after.membership?.unreadCount).toBe(2);
     expect(after.messages).toHaveLength(0);
     expect(after.sender?.isOnline).toBe(false);
     expect(after.sender?.lastActiveAt).toBeUndefined();

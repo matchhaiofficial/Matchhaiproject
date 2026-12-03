@@ -364,13 +364,17 @@ describe("PRIV-001 team challenge admission", () => {
     await expect(captain.query(api.teamChallengeChat.getChat, { chatId })).rejects.toThrow(/chat is no longer available/i);
     await expect(captain.query(api.teamChallengeChat.listMessages, { chatId })).rejects.toThrow(/chat is no longer available/i);
     await expect(captain.query(api.teamChallengeChat.listForMe, {})).resolves.toEqual([]);
+    await expect(captain.mutation(api.teamChallengeChat.markRead, { chatId })).rejects.toThrow(/chat is no longer available/i);
 
     const after = await t.run(async (ctx) => ({
       chat: await ctx.db.query("teamChallengeChats").withIndex("by_chatId", (q) => q.eq("chatId", String(fixture.challengeId))).unique(),
+      membership: await ctx.db.query("teamChallengeChatMembers").withIndex("by_chatId_and_userId", (q) => q.eq("chatId", String(fixture.challengeId)).eq("userId", fixture.captainA)).unique(),
       messages: await ctx.db.query("teamChallengeChatMessages").withIndex("by_chatId", (q) => q.eq("chatId", String(fixture.challengeId))).take(10),
       sender: await ctx.db.get(fixture.captainA),
     }));
     expect(after.chat?.lastMessage).toBeUndefined();
+    expect(after.membership?.lastReadAt).toBe(1);
+    expect(after.membership?.unreadCount).toBe(1);
     expect(after.chat?.pinnedMessageIds).toEqual([]);
     expect(after.messages).toHaveLength(1);
     expect(after.messages[0].text).toBe("Before block");
