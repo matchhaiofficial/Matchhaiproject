@@ -6,7 +6,7 @@ import { modules } from "../convex/test.setup";
 
 afterEach(() => vi.unstubAllEnvs());
 
-test("venue rejection rolls back partial settlement when any hold lacks release evidence", async () => {
+async function rejectionFixture(includeMalformedHold: boolean) {
   vi.stubEnv("MATCHHAI_ENV", "test");
   vi.stubEnv("SKIP_KYC_VERIFICATION", "0");
   const t = convexTest(schema, modules);
@@ -98,7 +98,7 @@ test("venue rejection rolls back partial settlement when any hold lacks release 
       createdAt: now,
       updatedAt: now,
     });
-    const intentId = await ctx.db.insert("bookingIntents", {
+    const malformedIntentId = includeMalformedHold ? await ctx.db.insert("bookingIntents", {
       matchroomId,
       createdByUid: playerId,
       createdByUsername: "settlement_booking_player",
@@ -114,8 +114,8 @@ test("venue rejection rolls back partial settlement when any hold lacks release 
       pricing: { totalCost: 25, perPlayerCost: 25, currency: "PKR" },
       createdAt: now,
       updatedAt: now,
-    });
-    return { zoneOwnerId, playerId, zoneId, matchroomId, requestId, validIntentId, intentId };
+    }) : null;
+    return { zoneOwnerId, playerId, zoneId, matchroomId, requestId, validIntentId, malformedIntentId };
   });
   const validHoldReference = `synthetic-rejection-hold:${String(ids.validIntentId)}`;
   await t.mutation(internal.wallet.holdFunds, {
@@ -132,26 +132,51 @@ test("venue rejection rolls back partial settlement when any hold lacks release 
     request: await ctx.db.get(ids.requestId),
     room: await ctx.db.get(ids.matchroomId),
     validIntent: await ctx.db.get(ids.validIntentId),
-    intent: await ctx.db.get(ids.intentId),
+    malformedIntent: ids.malformedIntentId ? await ctx.db.get(ids.malformedIntentId) : null,
     player: await ctx.db.get(ids.playerId),
     ledger: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", ids.playerId)).take(10),
     notifications: await ctx.db.query("notifications").withIndex("by_matchroomId", (q) => q.eq("matchroomId", ids.matchroomId)).take(10),
   }));
-  const before = await readState();
+  return { actor, ids, readState };
+}
 
-  await expect(actor.mutation(api.zoneAdminBooking.rejectBookingRequest, {
-    requestId: ids.requestId,
-    adminUid: String(ids.zoneOwnerId),
-    zoneId: String(ids.zoneId),
+test("venue rejection rolls back partial settlement when any hold lacks release evidence", async () => {
+  const f = await rejectionFixture(true);
+  const before = await f.readState();
+
+  await expect(f.actor.mutation(api.zoneAdminBooking.rejectBookingRequest, {
+    requestId: f.ids.requestId,
+    adminUid: String(f.ids.zoneOwnerId),
+    zoneId: String(f.ids.zoneId),
     reason: "Synthetic settlement boundary",
   })).rejects.toThrow(/settlement requires financial review/i);
 
-  expect(await readState()).toEqual(before);
+  expect(await f.readState()).toEqual(before);
   expect(before.request?.status).toBe("open");
   expect(before.room?.status).toBe("open");
   expect(before.validIntent?.heldStatus).toBe("held");
-  expect(before.intent?.heldStatus).toBe("held");
+  expect(before.malformedIntent?.heldStatus).toBe("held");
   expect(before.player).toMatchObject({ walletBalance: 75, walletHeldBalance: 25 });
   expect(before.ledger).toHaveLength(1);
   expect(before.notifications).toHaveLength(0);
+});
+
+test("successful venue rejection returns the hold and keeps the room available", async () => {
+  const f = await rejectionFixture(false);
+
+  await expect(f.actor.mutation(api.zoneAdminBooking.rejectBookingRequest, {
+    requestId: f.ids.requestId,
+    adminUid: String(f.ids.zoneOwnerId),
+    zoneId: String(f.ids.zoneId),
+    reason: "Synthetic venue unavailable",
+  })).resolves.toBe(true);
+
+  const after = await f.readState();
+  expect(after.request?.status).toBe("cancelled");
+  expect(after.room?.status).toBe("open");
+  expect(after.room?.playerUids).toEqual([String(f.ids.playerId)]);
+  expect(after.validIntent?.heldStatus).toBe("released");
+  expect(after.player).toMatchObject({ walletBalance: 100, walletHeldBalance: 0 });
+  expect(after.ledger.filter((row) => row.type === "hold_release")).toHaveLength(1);
+  expect(after.notifications.filter((row) => row.type === "wallet.booking_credit")).toHaveLength(1);
 });
