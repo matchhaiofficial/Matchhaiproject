@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "../convex/test.setup";
+import { getKarachiDateString, parseKarachiDateTimeMillis } from "../convex/karachiDateTime";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -11,6 +12,9 @@ async function rejectionFixture(includeMalformedHold: boolean) {
   vi.stubEnv("SKIP_KYC_VERIFICATION", "0");
   const t = convexTest(schema, modules);
   const now = Date.now();
+  const scheduledDate = getKarachiDateString(now + 7 * 24 * 60 * 60 * 1000)!;
+  const scheduledTime = "19:00";
+  const scheduledStartAt = parseKarachiDateTimeMillis(scheduledDate, scheduledTime)!;
   const ids = await t.run(async (ctx) => {
     const zoneOwnerId = await ctx.db.insert("users", {
       authId: "settlement-zone-owner",
@@ -61,6 +65,14 @@ async function rejectionFixture(includeMalformedHold: boolean) {
       playerUids: [String(playerId)],
       locationMode: "zone",
       zoneId: String(zoneId),
+      branchId: "settlement-branch",
+      scheduledDate,
+      scheduledTime,
+      scheduledStartAt,
+      durationMinutes: 60,
+      selectedZoneRateKey: "pc:standard",
+      requestedResourceAssetType: "pc",
+      requestedResourceTier: "standard",
       pricing: { perPlayer: 25, currency: "PKR" },
       slotsA: [{ slotId: "A1", uid: String(playerId), status: "confirmed" }],
       slotsB: [{ slotId: "B1", status: "open" }],
@@ -84,6 +96,25 @@ async function rejectionFixture(includeMalformedHold: boolean) {
       createdAt: now,
       updatedAt: now,
     });
+    const resourceIds = [];
+    for (let index = 0; index < 10; index += 1) {
+      resourceIds.push(await ctx.db.insert("zoneResources", {
+        zoneId,
+        branchId: "settlement-branch",
+        kind: "pc",
+        name: `Synthetic Reserved PC ${index + 1}`,
+        assetType: "pc",
+        tier: "standard",
+        lifecycleStatus: "booked",
+        bookingRequestId: requestId,
+        matchroomId,
+        bookedAt: now,
+        bookedByUid: String(playerId),
+        createdAt: now,
+        updatedAt: now,
+      }));
+    }
+    await ctx.db.patch(matchroomId, { resourceIds });
     const validIntentId = await ctx.db.insert("bookingIntents", {
       matchroomId,
       createdByUid: playerId,
@@ -115,7 +146,8 @@ async function rejectionFixture(includeMalformedHold: boolean) {
       createdAt: now,
       updatedAt: now,
     }) : null;
-    return { zoneOwnerId, playerId, zoneId, matchroomId, requestId, validIntentId, malformedIntentId };
+    return { zoneOwnerId, playerId, zoneId, matchroomId, requestId, resourceIds, validIntentId, malformedIntentId,
+      scheduledDate, scheduledTime };
   });
   const validHoldReference = `synthetic-rejection-hold:${String(ids.validIntentId)}`;
   await t.mutation(internal.wallet.holdFunds, {
@@ -131,6 +163,7 @@ async function rejectionFixture(includeMalformedHold: boolean) {
   const readState = () => t.run(async (ctx) => ({
     request: await ctx.db.get(ids.requestId),
     room: await ctx.db.get(ids.matchroomId),
+    resources: await Promise.all(ids.resourceIds.map((id) => ctx.db.get(id))),
     validIntent: await ctx.db.get(ids.validIntentId),
     malformedIntent: ids.malformedIntentId ? await ctx.db.get(ids.malformedIntentId) : null,
     player: await ctx.db.get(ids.playerId),
@@ -161,7 +194,7 @@ test("venue rejection rolls back partial settlement when any hold lacks release 
   expect(before.notifications).toHaveLength(0);
 });
 
-test("successful venue rejection returns the hold and keeps the room available", async () => {
+test("successful venue rejection returns the hold but keeps the open room's resource reserved", async () => {
   const f = await rejectionFixture(false);
 
   await expect(f.actor.mutation(api.zoneAdminBooking.rejectBookingRequest, {
@@ -175,6 +208,20 @@ test("successful venue rejection returns the hold and keeps the room available",
   expect(after.request?.status).toBe("cancelled");
   expect(after.room?.status).toBe("open");
   expect(after.room?.playerUids).toEqual([String(f.ids.playerId)]);
+  expect(after.resources).toHaveLength(10);
+  expect(after.resources.every((resource) => resource?.lifecycleStatus === "booked"
+    && resource.bookingRequestId === f.ids.requestId
+    && resource.matchroomId === f.ids.matchroomId)).toBe(true);
+  const laterAvailability = await f.actor.query(api.matchrooms.checkRateOptionsAvailability, {
+    zoneId: f.ids.zoneId,
+    branchId: "settlement-branch",
+    game: "cs2",
+    scheduledDate: f.ids.scheduledDate,
+    scheduledTime: f.ids.scheduledTime,
+    durationMinutes: 60,
+    options: [{ key: "pc:standard", assetType: "pc", tier: "standard" }],
+  });
+  expect(laterAvailability[0]).toMatchObject({ available: false, availableCount: 0, requiredCount: 10 });
   expect(after.validIntent?.heldStatus).toBe("released");
   expect(after.player).toMatchObject({ walletBalance: 100, walletHeldBalance: 0 });
   expect(after.ledger.filter((row) => row.type === "hold_release")).toHaveLength(1);
