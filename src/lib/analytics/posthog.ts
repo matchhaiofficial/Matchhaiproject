@@ -45,7 +45,7 @@ export function getPostHogClient(): PostHogClient | null {
   }
 }
 
-if (__DEV__ && !isPostHogConfigured) {
+if (__DEV__ && !isPostHogConfigured && !isLocalQaEnvironment()) {
   console.warn(
     "EXPO_PUBLIC_POSTHOG_PROJECT_TOKEN variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once EXPO_PUBLIC_POSTHOG_PROJECT_TOKEN is configured",
   );

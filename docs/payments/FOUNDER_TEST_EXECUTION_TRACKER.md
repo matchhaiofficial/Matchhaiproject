@@ -733,3 +733,7 @@ Fresh `adb devices -l` found no devices. Listener inspection found only loopback
 ### Expo notification public API imports - 2026-12-04
 
 The local notification service and runtime bridge were importing from `expo-notifications/build/*` implementation paths. They now import the same values from the package's public entry point, which exports each named API used here. The installed package export list was inspected, `npx expo install --check` reported dependencies up to date, and TypeScript passed. The related existing `reactiveUsageContracts.test.ts` suite passed 2/2; it verifies the bridge's bounded reactive query contract and does not itself assert the import path. Package/lockfile edits were not included because the lockfile also contains unrelated metadata churn.
+
+### ENV-003 local provider guard regression coverage - 2026-12-04
+
+Expanded `localQaProviderGuards.test.ts` to verify the AnalyticsProvider short-circuits even when PostHog is reported configured, Sentry initialization is skipped with a DSN present, local push registration returns before AsyncStorage/Convex use, and Firebase messaging remains unloaded. Also suppressed the development-only missing-PostHog-token warning for explicit local QA, where analytics are intentionally disabled. The focused suite passed 6/6, TypeScript passed, and `git diff --check` passed.
