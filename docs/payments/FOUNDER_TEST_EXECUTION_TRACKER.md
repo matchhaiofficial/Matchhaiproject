@@ -1,5 +1,18 @@
 # Founder test execution tracker
 
+## QA-AUTO-001 continuation status — 2026-12-03
+
+The disposable Android continuation completed strict physical login/role/logout
+for verified Players 01/02, unverified Player 01, Zone Admins 01/02, and Super
+Admins 01/02. Super Admin 02's explicitly authorized password change was
+completed through the normal UI and a fresh login verified. Wallet
+Overview/Transactions loaded with opening-credit history; Refund/Failed empty
+filters and Reset were exercised. Disposable isolation, typecheck, 20 YAML
+parses, and 14 focused receipt/Wallet tests passed. No matchroom, moderation,
+booking/payment, actual booking receipt, or native save/share scenario has yet
+passed. Full details are in `qa/mobile/stateful-e2e-results.md`; QA-AUTO-001
+remains open.
+
 Run state below is a founder execution log, separate from the canonical status in [`07_TEST_INVENTORY.md`](07_TEST_INVENTORY.md). Do not change canonical acceptance status from this tracker. Every run-state field starts pending; this is not a pass claim. Exploratory founder screenshots show app usage, but no canonical founder acceptance case has been recorded. Use the guide for prerequisites, steps, expected behavior, and category boundaries.
 
 Environment: isolated anonymous Convex local deployment at `192.168.1.5:3210` with auth/site `:3211`; local fixtures and mock wallet credits prepared. Seven linked accounts are available. Player 01/02 and Zone Admin 01/02 have synthetic markers with no Didit identity rows; Super Admin 01/02 have no KYC state; Player 03 is a separate unverified, zero-balance player with no Didit row. Player balances remain PKR 19,398/9,398. Expo Go URL is `exp://192.168.1.5:8081`. Screenshots show device app usage; Metro previously reported SDK 58 against app SDK 54, so confirm compatibility on reload. All canonical cases below remain Pending.

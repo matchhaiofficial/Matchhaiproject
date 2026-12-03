@@ -1,6 +1,7 @@
 appId: host.exp.exponent
 ---
-- tapOn: "Profile"
+- tapOn:
+    point: "84%,90%"
 - scrollUntilVisible:
     element: "Sign Out"
     direction: DOWN

@@ -1002,33 +1002,33 @@ export default function WalletScreen() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
-            walletTransactions.length > 0 ? (
-              <View style={styles.transactionFilterBar}>
-                <View style={styles.transactionFilterCopy}>
-                  <Text style={styles.transactionFilterSummary}>
-                    {filteredWalletHistory.length} of {walletTransactions.length} transaction
-                    {walletTransactions.length === 1 ? "" : "s"}
-                    {walletHistoryDone ? " loaded" : " loaded; older records may remain"}
-                  </Text>
-                </View>
-                <Pressable
-                  onPress={() => setFilterDrawerOpen(true)}
-                  style={({ pressed }) => [
-                    styles.transactionFilterButton,
-                    pressed && styles.transactionFilterButtonPressed,
-                  ]}
-                >
-                  <AppIcon name="filters" size={20} color={COLORS.text} />
-                  {activeTransactionFilterCount > 0 ? (
-                    <View style={styles.filterBadge}>
-                      <Text style={styles.filterBadgeText}>
-                        {activeTransactionFilterCount}
-                      </Text>
-                    </View>
-                  ) : null}
-                </Pressable>
+            <View style={styles.transactionFilterBar}>
+              <View style={styles.transactionFilterCopy}>
+                <Text style={styles.transactionFilterSummary}>
+                  {walletTransactions.length === 0 && activeTransactionFilterCount > 0
+                    ? "No transactions match the active filters."
+                    : `${filteredWalletHistory.length} of ${walletTransactions.length} transaction${walletTransactions.length === 1 ? "" : "s"}${walletHistoryDone ? " loaded" : " loaded; older records may remain"}`}
+                </Text>
               </View>
-            ) : null
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Filter transactions"
+                onPress={() => setFilterDrawerOpen(true)}
+                style={({ pressed }) => [
+                  styles.transactionFilterButton,
+                  pressed && styles.transactionFilterButtonPressed,
+                ]}
+              >
+                <AppIcon name="filters" size={20} color={COLORS.text} />
+                {activeTransactionFilterCount > 0 ? (
+                  <View style={styles.filterBadge}>
+                    <Text style={styles.filterBadgeText}>
+                      {activeTransactionFilterCount}
+                    </Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            </View>
           }
           ListEmptyComponent={
             walletTransactions.length > 0 ? (

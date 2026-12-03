@@ -1,5 +1,62 @@
 # Stateful Matchhai QA results
 
+## Authoritative continuation update — 2026-12-03
+
+This section supersedes contradictory account, device, verifier, and Wallet
+statements in the historical sections below. Work resumed from the existing
+disposable database without reseeding. The bounded isolation verifier completed
+all stages and exited 0 immediately before device work: loopback Convex listeners
+3220/3221 were owned by `convex-local-backend.exe` with the disposable root and
+SQLite path; Metro 8082 belonged to the disposable source root; the authorized
+Galaxy A32 had only reverse routes 3220/3221/8082; HTTP health checks returned
+200; server identity and fixture manifest matched
+`matchhai-stateful-e2e-2026-12-02`. Persistent ports 3210/3211 had no device
+routes. No persistent database write was made.
+
+### Physical authentication coverage
+
+The strict runner now requires a named Maestro flow, a terminal `COMPLETED`
+summary, and no `FAILED` summary; Maestro's process exit code alone is not
+accepted. All listed flows below passed this criterion, asserted the disposable
+banner, expected account display name and role-specific route, then completed
+normal UI logout. Unverified Player 01 additionally showed the existing
+verification restriction and available Start Verification action; no KYC action
+was selected. Super Admin 02 completed the explicitly authorized mandatory
+password change through the normal app flow, then authenticated with the
+protected updated disposable credential, verified Super Admin navigation, and
+logged out. No credential is recorded here.
+
+| Account | Result | Evidence |
+|---|---|---|
+| Verified Player 01 | Passed | `verify-player-role.yaml`; Home and profile identity; UI logout |
+| Verified Player 02 | Passed | `verify-player-role.yaml`; Home and profile identity; UI logout |
+| Unverified Player 01 | Passed | `verify-unverified-player-role.yaml`; KYC restriction, identity, UI logout |
+| Zone Admin 01 | Passed | `verify-zone-admin-role.yaml`; Dashboard/Branches, identity, UI logout |
+| Zone Admin 02 | Passed | `verify-zone-admin-role.yaml`; Dashboard/Branches, identity, UI logout |
+| Super Admin 01 | Passed | `verify-super-admin-role.yaml`; Super Admin screen, identity, UI logout |
+| Super Admin 02 | Passed | Authorized password change, fresh login, Super Admin screen, UI logout |
+
+### Wallet and verification
+
+On the disposable device, Wallet Overview and Transactions rendered without a
+spinner. Overview displayed PKR 20,000 and no simulation history. Transactions
+showed one completed synthetic opening-credit row of PKR 20,000. Refund and
+Failed filters each produced an empty state; the filter bar remained available
+and Reset restored the opening-credit row. Reopening Wallet reproduced the same
+loaded state. The refund-repair focus effect had no eligible rejected-refund
+fixture, so it caused no repair mutation, toast, balance change, or transaction
+change; this does not establish the root cause of the historical spinner.
+Filtered Android logs contained no Wallet/auth/request errors, no matching
+primitive-child exception, and the reopened screens had no progress indicator.
+
+`npm run typecheck` passed in the disposable tree (exit 0). Focused receipt and
+Wallet UI tests passed 14/14 across three suites. The five focused Convex wallet
+suites previously passed 72/72. All 20 Maestro YAML files parsed without YAML
+errors. The actual booking-generated receipt, native save/share, matchroom
+lifecycle, moderation actions, and booking/payment workflow remain outstanding;
+the historical desktop/PDF sample review is not a substitute for an actual
+booking receipt. The goal is not complete.
+
 Run date: 2026-12-02
 Workspace: `D:\matchhai_payfast`
 Branch: `feature/payfast-gateway-migration`

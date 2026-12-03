@@ -1,5 +1,17 @@
 # Matchhai local Android QA
 
+## Stateful continuation update (2026-12-03)
+
+Current strict-run results supersede earlier account/password-gate status: all
+seven representative synthetic roles passed identity, role-route, and normal
+UI logout checks; the authorized disposable Super Admin 02 password change is
+complete. The loopback deployment verifier passes. Physical Wallet
+Overview/history/filter states load in the disposable environment, and focused
+receipt/Wallet tests plus typecheck pass. See
+[`stateful-e2e-results.md`](stateful-e2e-results.md). Matchroom/booking
+scenarios and an actual booking-generated receipt with native save/share remain
+open.
+
 This is the reusable, local-network setup for running Matchhai in Expo Go on
 the founder's Android phone. Maestro CLI is the runner, ADB is the device and
 diagnostics bridge, and scrcpy is optional local screen mirroring. All tools are

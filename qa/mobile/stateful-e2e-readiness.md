@@ -1,5 +1,18 @@
 # Stateful E2E readiness handover
 
+## Authoritative status — 2026-12-03 continuation
+
+Use [`stateful-e2e-results.md`](stateful-e2e-results.md) as the current record.
+The disposable verifier now completes bounded backend/deployment/fixture checks.
+All seven requested representative physical account flows passed, including
+the authorized Super Admin 02 password change and subsequent login. Disposable
+Wallet screens loaded, empty/populated history and filters were exercised, and
+typecheck plus focused receipt/Wallet tests passed. Historical sections below
+contain checkpoint statuses that are superseded where the results file records
+later execution. Matchroom lifecycle, moderation actions, wallet-funded booking,
+actual booking receipt, and native save/share remain unexecuted; the goal remains
+open.
+
 Date: 2026-12-02
 Workspace: `D:\matchhai_payfast`
 Branch: `feature/payfast-gateway-migration`

@@ -161,6 +161,7 @@ export default function ForcedChangePassword() {
                         secureTextEntry={!opts.visible}
                         autoCapitalize="none"
                         autoCorrect={false}
+                        accessibilityLabel={`${opts.label} field`}
                         value={opts.value}
                         onChangeText={opts.onChange}
                         onFocus={() => setFocused(opts.field)}

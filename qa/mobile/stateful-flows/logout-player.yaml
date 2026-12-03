@@ -1,6 +1,8 @@
 appId: host.exp.exponent
 ---
 - assertVisible: "Stateful QA deployment matchhai-stateful-e2e-2026-12-02"
+- tapOn:
+    point: "84%,90%"
 - scrollUntilVisible:
     element: "Logout"
     direction: DOWN

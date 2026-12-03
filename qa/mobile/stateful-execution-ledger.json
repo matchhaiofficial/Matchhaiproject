@@ -1,103 +1,244 @@
-{
-  "runDate": "2026-12-03",
-  "objective": "QA-AUTO-001 disposable stateful Android E2E readiness",
-  "workspace": "D:\\matchhai_payfast",
-  "branch": "feature/payfast-gateway-migration",
-  "baseHead": "a57ff45b1810e0461ee68241e8b1505a90529919",
-  "deployment": {
-    "class": "disposable-local",
-    "deploymentId": "matchhai-stateful-e2e-2026-12-02",
-    "convexDeployment": "anonymous:anonymous-qa-stateful-disposable",
-    "cloudPort": 3220,
-    "sitePort": 3221,
-    "identityVerifier": "qa/mobile/verify-stateful-environment.ps1",
-    "databasePath": "%LOCALAPPDATA%\\Matchhai\\qa-stateful-e2e\\qa-stateful-disposable\\.convex\\local\\default\\convex_local_backend.sqlite3",
-    "appEnvironmentMarker": "matchhai-stateful-e2e-2026-12-02",
-    "bypassFlags": {
-      "phoneOtp": false,
-      "kyc": false
-    },
-    "persistentCheckoutDatabaseUsedForWrites": false
-  },
-  "fixtures": {
-    "seeded": true,
-    "singleUseProvisioning": true,
-    "accounts": {
-      "verifiedPlayers": 12,
-      "unverifiedPlayers": 2,
-      "zoneAdmins": 2,
-      "superAdmins": 2
-    },
-    "zones": 2,
-    "branches": 4,
-    "resources": 48,
-    "teams": 2,
-    "openingWalletCreditsPkr": 240000,
-    "mustChangePasswordPreserved": "super-admin-02"
-  },
-  "device": {
-    "model": "SM_A325F",
-    "androidVersion": 13,
-    "connection": "authenticated-wireless-adb",
-    "endpointStored": false,
-    "lastVerified": "2026-12-03",
-    "currentStatusAtLedgerUpdate": "authorized; disposable Expo Go project visible at Super Admin 02 mandatory password-change gate; deployment marker verified by accessibility hierarchy"
-  },
-  "flows": [
-    { "alias": "player-01", "flow": "login-player.yaml", "status": "passed", "asserted": "disposable banner and Home" },
-    { "alias": "player-01", "flow": "logout-player.yaml", "status": "passed", "asserted": "native sign-out confirmation and return to login" },
-    { "alias": "zone-admin-01", "flow": "login-zone-admin.yaml", "status": "partial", "assertionInitiallyExpectedWrongTitle": true, "observed": "disposable banner, Dashboard, Branches, Profile" },
-    { "alias": "zone-admin-01", "flow": "logout-zone-admin.yaml", "status": "passed" },
-    { "alias": "super-admin-01", "flow": "login-super-admin.yaml", "status": "passed", "asserted": "Super Admin dashboard" },
-    { "alias": "super-admin-01", "flow": "logout-admin.yaml", "status": "passed" },
-    { "alias": "super-admin-02", "flow": "login-super-admin-forced-change.yaml", "status": "passed", "asserted": "mandatory change-password screen", "passwordChanged": false }
-  ],
-  "walletInvestigation": {
-    "disposablePhysicalWalletFlow": "not-run",
-    "refundRepairEffect": "not-observed",
-    "persistentHistoricalSpinnerFinding": "not-repeated-in-disposable-environment"
-  },
-  "verification": {
-    "typescript": { "status": "passed", "command": "npm run typecheck", "exitCode": 0 },
-    "maestroSyntax": { "status": "passed", "yamlFileCount": 9 },
-    "focusedConvexTests": {
-      "status": "passed",
-      "testFiles": 5,
-      "testsPassed": 72,
-      "testsFailed": 0,
-      "perTestTimeoutMs": 60000,
-      "priorFailures": "4 timeout/cursor failures did not recur at the 60000ms per-test timeout; no wallet source behavior changed"
-    }
-  },
-  "continuedExecution": {
-    "date": "2026-12-03",
-    "deviceReconnect": "passed; existing authenticated Wireless ADB pairing",
-    "phoneAppState": "Super Admin 02 mandatory password-change screen; password unchanged",
-    "deploymentMarkerAccessibilityCheck": "passed",
-    "identityVerifierRetry": "inconclusive; interrupted after approximately two minutes without a result",
-    "freshMaestroRetry": "inconclusive; exit code zero with Java-version warning and no recognizable flow summary",
-    "physicalWalletFlow": "not-run; current synthetic account gate prohibits safe account switching",
-    "persistentCheckoutDatabaseWritten": false
-  },
-  "notRun": [
-    "unverified-player sign-in and KYC presentation",
-    "remaining 15 account sign-ins",
-    "matchroom creation, join, approval, and result lifecycle",
-    "block/unblock and report submission",
-    "Wallet Overview and Transactions on disposable data",
-    "wallet-funded booking, venue approval/counter-offer, receipt PDF",
-    "native save/share",
-    "two-device concurrency",
-    "disposable fixture cleanup"
-  ],
-  "privacy": {
-    "credentialsCommitted": false,
-    "pairingDetailsCommitted": false,
-    "rawScreenshotsCommitted": false,
-    "retainedHistoricalPersonalScreenshot": "documented locally; not inspected, moved, or deleted"
-  },
-  "git": {
-    "localCommitCreated": true,
-    "pushPerformed": false
-  }
+﻿{
+    "runDate":  "2026-12-03",
+    "objective":  "QA-AUTO-001 disposable stateful Android E2E readiness",
+    "workspace":  "D:\\matchhai_payfast",
+    "branch":  "feature/payfast-gateway-migration",
+    "baseHead":  "a57ff45b1810e0461ee68241e8b1505a90529919",
+    "deployment":  {
+                       "class":  "disposable-local",
+                       "deploymentId":  "matchhai-stateful-e2e-2026-12-02",
+                       "convexDeployment":  "anonymous:anonymous-qa-stateful-disposable",
+                       "cloudPort":  3220,
+                       "sitePort":  3221,
+                       "identityVerifier":  "qa/mobile/verify-stateful-environment.ps1",
+                       "databasePath":  "%LOCALAPPDATA%\\Matchhai\\qa-stateful-e2e\\qa-stateful-disposable\\.convex\\local\\default\\convex_local_backend.sqlite3",
+                       "appEnvironmentMarker":  "matchhai-stateful-e2e-2026-12-02",
+                       "bypassFlags":  {
+                                           "phoneOtp":  false,
+                                           "kyc":  false
+                                       },
+                       "persistentCheckoutDatabaseUsedForWrites":  false
+                   },
+    "fixtures":  {
+                     "seeded":  true,
+                     "singleUseProvisioning":  true,
+                     "accounts":  {
+                                      "verifiedPlayers":  12,
+                                      "unverifiedPlayers":  2,
+                                      "zoneAdmins":  2,
+                                      "superAdmins":  2
+                                  },
+                     "zones":  2,
+                     "branches":  4,
+                     "resources":  48,
+                     "teams":  2,
+                     "openingWalletCreditsPkr":  240000,
+                     "mustChangePasswordPreserved":  "super-admin-02"
+                 },
+    "device":  {
+                   "model":  "SM_A325F",
+                   "androidVersion":  13,
+                   "connection":  "authenticated-wireless-adb",
+                   "endpointStored":  false,
+                   "lastVerified":  "2026-12-03",
+                   "currentStatusAtLedgerUpdate":  "authorized; signed out after strict physical role flows; connected to disposable Expo Go marker verified"
+               },
+    "flows":  [
+                  {
+                      "alias":  "player-01",
+                      "flow":  "login-player.yaml",
+                      "status":  "passed",
+                      "asserted":  "disposable banner and Home"
+                  },
+                  {
+                      "alias":  "player-01",
+                      "flow":  "logout-player.yaml",
+                      "status":  "passed",
+                      "asserted":  "native sign-out confirmation and return to login"
+                  },
+                  {
+                      "alias":  "zone-admin-01",
+                      "flow":  "login-zone-admin.yaml",
+                      "status":  "partial",
+                      "assertionInitiallyExpectedWrongTitle":  true,
+                      "observed":  "disposable banner, Dashboard, Branches, Profile"
+                  },
+                  {
+                      "alias":  "zone-admin-01",
+                      "flow":  "logout-zone-admin.yaml",
+                      "status":  "passed"
+                  },
+                  {
+                      "alias":  "super-admin-01",
+                      "flow":  "login-super-admin.yaml",
+                      "status":  "passed",
+                      "asserted":  "Super Admin dashboard"
+                  },
+                  {
+                      "alias":  "super-admin-01",
+                      "flow":  "logout-admin.yaml",
+                      "status":  "passed"
+                  },
+                  {
+                      "alias":  "super-admin-02",
+                      "flow":  "login-super-admin-forced-change.yaml",
+                      "status":  "passed",
+                      "asserted":  "mandatory change-password screen",
+                      "passwordChanged":  false
+                  },
+                  {
+                      "alias":  "player-01",
+                      "flow":  "verify-player-role.yaml",
+                      "status":  "passed",
+                      "asserted":  "Home, Synthetic Player 01 profile, normal UI logout"
+                  },
+                  {
+                      "alias":  "player-02",
+                      "flow":  "verify-player-role.yaml",
+                      "status":  "passed",
+                      "asserted":  "Home, Synthetic Player 02 profile, normal UI logout"
+                  },
+                  {
+                      "alias":  "unverified-player-01",
+                      "flow":  "verify-unverified-player-role.yaml",
+                      "status":  "passed",
+                      "asserted":  "KYC restriction and Start Verification screen, profile identity, normal UI logout; no verification action"
+                  },
+                  {
+                      "alias":  "zone-admin-01",
+                      "flow":  "verify-zone-admin-role.yaml",
+                      "status":  "passed",
+                      "asserted":  "Dashboard/Branches, Synthetic Zone Admin 01 identity, normal UI logout"
+                  },
+                  {
+                      "alias":  "zone-admin-02",
+                      "flow":  "verify-zone-admin-role.yaml",
+                      "status":  "passed",
+                      "asserted":  "Dashboard/Branches, Synthetic Zone Admin 02 identity, normal UI logout"
+                  },
+                  {
+                      "alias":  "super-admin-01",
+                      "flow":  "verify-super-admin-role.yaml",
+                      "status":  "passed",
+                      "asserted":  "Super Admin screen, Synthetic Super Admin 01 identity, normal UI logout"
+                  },
+                  {
+                      "alias":  "super-admin-02",
+                      "flow":  "verify-super-admin-role.yaml",
+                      "status":  "passed",
+                      "asserted":  "Post-authorized-password-change fresh login; Super Admin screen; normal UI logout"
+                  },
+                  {
+                      "alias":  "player-01",
+                      "flow":  "verify-player-role.yaml",
+                      "status":  "passed",
+                      "asserted":  "Home, Synthetic Player 01 profile, normal UI logout"
+                  },
+                  {
+                      "alias":  "player-02",
+                      "flow":  "verify-player-role.yaml",
+                      "status":  "passed",
+                      "asserted":  "Home, Synthetic Player 02 profile, normal UI logout"
+                  },
+                  {
+                      "alias":  "unverified-player-01",
+                      "flow":  "verify-unverified-player-role.yaml",
+                      "status":  "passed",
+                      "asserted":  "KYC restriction, profile identity, normal UI logout; no verification action"
+                  },
+                  {
+                      "alias":  "zone-admin-01",
+                      "flow":  "verify-zone-admin-role.yaml",
+                      "status":  "passed",
+                      "asserted":  "Dashboard/Branches, identity, normal UI logout"
+                  },
+                  {
+                      "alias":  "zone-admin-02",
+                      "flow":  "verify-zone-admin-role.yaml",
+                      "status":  "passed",
+                      "asserted":  "Dashboard/Branches, identity, normal UI logout"
+                  },
+                  {
+                      "alias":  "super-admin-01",
+                      "flow":  "verify-super-admin-role.yaml",
+                      "status":  "passed",
+                      "asserted":  "Super Admin screen, identity, normal UI logout"
+                  },
+                  {
+                      "alias":  "super-admin-02",
+                      "flow":  "verify-super-admin-role.yaml",
+                      "status":  "passed",
+                      "asserted":  "Post-password-change fresh login, Super Admin screen, normal UI logout"
+                  }
+              ],
+    "walletInvestigation":  {
+                                "disposablePhysicalWalletFlow":  "passed",
+                                "overview":  "PKR 20000; no simulation history; no spinner",
+                                "transactions":  "one completed synthetic opening-credit transaction PKR 20000",
+                                "filters":  "Refund and Failed empty states; Reset restored opening credit",
+                                "refundRepairEffect":  "no eligible rejected-refund fixture; no mutation observed",
+                                "historicalSpinner":  "not reproduced; root cause not established",
+                                "androidLogs":  "no matching Wallet/auth/request errors or primitive-child exception in scoped capture",
+                                "reopen":  "overview and transactions reloaded successfully"
+                            },
+    "verification":  {
+                         "typescript":  {
+                                            "status":  "passed",
+                                            "command":  "npm run typecheck",
+                                            "exitCode":  0,
+                                            "environment":  "disposable"
+                                        },
+                         "maestroSyntax":  {
+                                               "status":  "passed",
+                                               "yamlFileCount":  20,
+                                               "parser":  "yaml parseAllDocuments",
+                                               "exitCode":  0
+                                           },
+                         "focusedConvexTests":  {
+                                                    "status":  "passed",
+                                                    "testFiles":  5,
+                                                    "testsPassed":  72,
+                                                    "testsFailed":  0,
+                                                    "perTestTimeoutMs":  60000,
+                                                    "priorFailures":  "4 timeout/cursor failures did not recur at the 60000ms per-test timeout; no wallet source behavior changed"
+                                                },
+                         "focusedJest":  {
+                                             "status":  "passed",
+                                             "testFiles":  3,
+                                             "testsPassed":  14,
+                                             "testsFailed":  0,
+                                             "command":  "npm test -- --runInBand __tests__/unit/bookingReceipt.test.ts __tests__/ui/WalletCompleteHistory.test.tsx __tests__/ui/WalletRefundContinuation.test.tsx",
+                                             "exitCode":  0
+                                         }
+                     },
+    "continuedExecution":  {
+                               "date":  "2026-12-03",
+                               "isolationVerifier":  "passed exit 0; process/database roots, loopback, deployment marker and fixtures verified",
+                               "accountMatrix":  "7 representative accounts passed strict role and logout",
+                               "wallet":  "physical disposable overview/history/filter/reopen passed",
+                               "matchroomLifecycle":  "not run",
+                               "moderationMutations":  "not run",
+                               "bookingAndReceipt":  "not run",
+                               "persistentDatabaseWritten":  false
+                           },
+    "notRun":  [
+                   "matchroom create/join/approval/result lifecycle",
+                   "block/unblock and report submission",
+                   "matchroom code/QR physical scan",
+                   "wallet-funded booking and venue review/counteroffer",
+                   "actual booking-generated PDF receipt",
+                   "native receipt save/share",
+                   "two-device concurrency",
+                   "disposable fixture cleanup"
+               ],
+    "privacy":  {
+                    "credentialsCommitted":  false,
+                    "pairingDetailsCommitted":  false,
+                    "rawScreenshotsCommitted":  false,
+                    "retainedHistoricalPersonalScreenshot":  "documented locally; not inspected, moved, or deleted"
+                },
+    "git":  {
+                "localCommitCreated":  false,
+                "pushPerformed":  false
+            }
 }

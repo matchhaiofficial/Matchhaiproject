@@ -1,5 +1,14 @@
 # Mobile end-to-end coverage inventory
 
+## Stateful continuation status — 2026-12-03
+
+The latest verified execution is documented in
+[`stateful-e2e-results.md`](stateful-e2e-results.md) and supersedes stale
+“Not run” entries below for representative account authentication, disposable
+Wallet loading/history/filter behavior, typecheck, and focused receipt/Wallet
+tests. Matchroom lifecycle, moderation state changes, booking payment, an actual
+booking-generated receipt, and native save/share still have no physical pass.
+
 This inventory maps implemented app routes to proposed physical-device
 scenarios. `Not run` means no execution evidence exists. A route or flow
 definition alone is not coverage. The 2026-12-02 physical smoke session used an

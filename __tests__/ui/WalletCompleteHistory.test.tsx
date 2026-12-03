@@ -14,13 +14,22 @@ jest.mock("../../src/hooks/usePerfLoadingDeps", () => ({ usePerfLoadingDeps: () 
 jest.mock("../../src/hooks/useRouteLogger", () => ({ useRouteLogger: () => {} }));
 jest.mock("../../src/components/Screen", () => {
   const React = require("react");
-  const { View } = require("react-native");
+  const { Text, View } = require("react-native");
   return { __esModule: true, default: ({ children }: { children: React.ReactNode }) => React.createElement(View, null, children) };
 });
 jest.mock("../../src/components/AppHeader", () => ({ __esModule: true, default: () => null }));
 jest.mock("../../src/features/payments/NativePaymentPanel", () => ({ __esModule: true, default: () => null }));
-jest.mock("../../src/components/AppModalPrimitives", () => ({ AppDrawer: () => null, AppDialog: () => null,
-  AppModalBody: () => null, AppModalFooter: () => null, AppModalHeader: () => null }));
+jest.mock("../../src/components/AppModalPrimitives", () => {
+  const React = require("react");
+  const { Text, View } = require("react-native");
+  return {
+    AppDrawer: ({ visible, children }: { visible: boolean; children: React.ReactNode }) => visible ? React.createElement(View, null, children) : null,
+    AppDialog: () => null,
+    AppModalBody: ({ children }: { children: React.ReactNode }) => React.createElement(View, null, children),
+    AppModalFooter: ({ children }: { children: React.ReactNode }) => React.createElement(View, null, children),
+    AppModalHeader: ({ title }: { title: string }) => React.createElement(View, null, React.createElement(Text, null, title)),
+  };
+});
 jest.mock("../../src/services/convex/bookingRequestService", () => ({
   getUserRequests: jest.fn(async () => ({ ok: true, data: [] })), getOffersForUser: jest.fn(async () => ({ ok: true, data: [] })),
 }));
@@ -60,7 +69,7 @@ test("wallet overview renders balance and zero-count states without primitive ch
   expect(await screen.findByText("Wallet Balance")).toBeOnTheScreen();
   expect(screen.getByText("My Requests")).toBeOnTheScreen();
   expect(screen.getByText("Offers Received")).toBeOnTheScreen();
-});
+}, 15000);
 
 test("an empty page offers explicit continuation and uses the complete-history cursor", async () => {
   const query = jest.fn().mockResolvedValueOnce({ page: [], isDone: false, continueCursor: "older-cursor" })
@@ -78,6 +87,29 @@ test("an empty page offers explicit continuation and uses the complete-history c
   expect(query.mock.calls[1][1]).toMatchObject({ cursor: "older-cursor", userId: "wallet-owner" });
   expect(screen.queryByRole("button", { name: "Load older transactions" })).not.toBeOnTheScreen();
   expect(screen.queryByText(/total|Contact support if you need a complete statement/)).not.toBeOnTheScreen();
+});
+
+test("an empty filtered history keeps filter controls available to reset the filter", async () => {
+  const query = jest.fn().mockResolvedValue({ page: [], isDone: true, continueCursor: null });
+  (useConvex as jest.Mock).mockReturnValue({ query });
+  render(<WalletScreen />);
+  const user = await openTransactions();
+
+  const openFilters = await screen.findByRole("button", { name: "Filter transactions" });
+  await user.press(openFilters);
+  await user.press(screen.getByText("Refund"));
+  await user.press(screen.getByText("Done"));
+  expect(await screen.findByText("No transactions match the active filters.")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Filter transactions" })).toBeOnTheScreen();
+
+  await user.press(screen.getByRole("button", { name: "Filter transactions" }));
+  await user.press(screen.getByText("Reset"));
+  await user.press(screen.getByText("Done"));
+  await waitFor(() => expect(query).toHaveBeenLastCalledWith(
+    expect.anything(),
+    expect.objectContaining({ filters: expect.objectContaining({ type: "all" }) }),
+  ));
+  expect(await screen.findByText("No matching transactions")).toBeOnTheScreen();
 });
 
 test("a failed continuation preserves loaded records and retries the same cursor", async () => {

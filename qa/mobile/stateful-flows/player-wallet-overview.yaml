@@ -1,0 +1,12 @@
+appId: host.exp.exponent
+---
+- assertVisible: "Stateful QA deployment matchhai-stateful-e2e-2026-12-02"
+- scrollUntilVisible:
+    element: "Open Wallet"
+    direction: DOWN
+- tapOn: "Open Wallet"
+- extendedWaitUntil:
+    visible: "Wallet Balance"
+    timeout: 60000
+- assertVisible: "Rs 20000"
+- assertVisible: "Transactions"
