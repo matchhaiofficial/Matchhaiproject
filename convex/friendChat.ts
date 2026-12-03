@@ -51,7 +51,10 @@ async function ensureFriendship(ctx: any, userId: Id<"users">, friendId: Id<"use
     throw new Error("You can only chat with friends. Add this player as a friend first.");
   }
 
-  // Check blocks
+  await assertDmPairNotBlocked(ctx, userId, friendId);
+}
+
+async function assertDmPairNotBlocked(ctx: any, userId: Id<"users">, friendId: Id<"users">) {
   const blocked = await ctx.db
     .query("userBlocks")
     .withIndex("by_userId_and_blockedUserId", (q: any) =>
@@ -250,6 +253,13 @@ export const sendMessage = mutation({
     if (!chatroom || chatroom.type !== "dm") throw new Error("DM chatroom not found");
     if (!chatroom.participantUids.includes(String(userId))) {
       throw new Error("You are not a participant of this chat");
+    }
+
+    // Existing DM rooms can outlive a later block, so recheck both directions
+    // at the authoritative message-send boundary as well as when creating a DM.
+    const otherParticipantUid = chatroom.participantUids.find((uid: string) => String(uid) !== String(userId));
+    if (otherParticipantUid) {
+      await assertDmPairNotBlocked(ctx, userId, otherParticipantUid as Id<"users">);
     }
 
     const sender = await ctx.db.get(userId);

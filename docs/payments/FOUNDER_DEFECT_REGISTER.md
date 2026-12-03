@@ -429,3 +429,7 @@ Added `src/hooks/usePlayerBlockAction.ts` and reused it from player profile, mat
 ### Cycle 04 verification status update (2026-12-01)
 
 Shared target checks now pass: `npm run typecheck` (exit 0) and the focused booking receipt, zone booking accept-state, booking request expiry and resource-capacity Jest run (4 suites, 12 tests). `git diff --check` passes. The PDF HTML was rendered as a synthetic one-page reservation sample, explicitly marked TEST DOCUMENT. These checks do not establish Expo Go/native file sharing, visual/keyboard device acceptance, report-specific action authorization, or founder acceptance. QA-001 remains open; QA-013 policy remains unapproved.
+
+### PRIV-001 direct-message block recheck - 2026-12-04
+
+Source review found that `getOrCreateDM` checked reciprocal blocks, but `sendMessage` accepted messages in an already-existing DM without rechecking. A block added after chat creation therefore did not stop messages in that room. `sendMessage` now checks both participants' block rows before marking presence, creating a message, changing the chatroom, or scheduling a push. `convex-test/playerBlocking.test.ts` covers both block directions and confirms the message list, prior last-message preview, and sender presence remain unchanged. `npx vitest run convex-test/playerBlocking.test.ts` passed 9/9; `npm run typecheck` passed. Friend-request send/accept and team invitations already have reciprocal block guards in source; dedicated boundary verification of those invitation paths remains a follow-up.

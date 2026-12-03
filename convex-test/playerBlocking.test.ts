@@ -42,6 +42,44 @@ function discoverPlayersArgs(viewerUserId: string, searchQuery = "") {
 }
 
 describe("PRIV-001 player blocking behavior", () => {
+  test.each([
+    ["sender blocked recipient", "dm-sender-auth", "dm-recipient-auth"],
+    ["recipient blocked sender", "dm-recipient-auth", "dm-sender-auth"],
+  ])("a later block prevents sending in an existing DM (%s)", async (_label, blockerAuth, blockedAuth) => {
+    const t = convexTest(schema, modules);
+    const fixture = await t.run(async (ctx) => {
+      const senderId = await ctx.db.insert("users", player("dm-sender-auth", "dm-sender"));
+      const recipientId = await ctx.db.insert("users", player("dm-recipient-auth", "dm-recipient"));
+      const chatroomId = await ctx.db.insert("chatrooms", {
+        type: "dm",
+        dmPairKey: [String(senderId), String(recipientId)].sort().join("_"),
+        participantUids: [String(senderId), String(recipientId)],
+        lastMessage: { text: "Before block", senderUid: String(recipientId), senderName: "dm-recipient", createdAt: 1 },
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      const blockerId = blockerAuth === "dm-sender-auth" ? senderId : recipientId;
+      const blockedId = blockedAuth === "dm-sender-auth" ? senderId : recipientId;
+      await ctx.db.insert("userBlocks", { userId: blockerId, blockedUserId: blockedId, createdAt: 2, source: "user_action" });
+      return { senderId, chatroomId };
+    });
+
+    await expect(t.withIdentity({ subject: "dm-sender-auth" }).mutation(api.friendChat.sendMessage, {
+      chatroomId: fixture.chatroomId,
+      content: "Must not be delivered",
+    })).rejects.toThrow(/Cannot chat with/);
+
+    const after = await t.run(async (ctx) => ({
+      chatroom: await ctx.db.get(fixture.chatroomId),
+      messages: await ctx.db.query("chatMessages").withIndex("by_chatroomId", (q) => q.eq("chatroomId", fixture.chatroomId)).take(10),
+      sender: await ctx.db.get(fixture.senderId),
+    }));
+    expect(after.chatroom?.lastMessage?.text).toBe("Before block");
+    expect(after.messages).toHaveLength(0);
+    expect(after.sender?.isOnline).toBe(false);
+    expect(after.sender?.lastActiveAt).toBeUndefined();
+  }, 30000);
+
   test("a report persists its description and does not create a block or prevent eligible joining", async () => {
     const t = convexTest(schema, modules);
     const { reporterId, hostId, roomId } = await t.run(async (ctx) => {
