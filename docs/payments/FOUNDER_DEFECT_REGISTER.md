@@ -145,7 +145,7 @@ Shared approval requirements for every proposed policy change: identify exact tr
 | Task | Current status | Evidence / remaining gate |
 |---|---|---|
 | PRIV-001-A | Implemented; focused verified | Funded incompatibility resolves through existing wallet-credit fallback; `matchroomFundingBoundary` passed 43/43 including late-block provider replay. Device/founder acceptance remains pending. |
-| PRIV-001-B | Implementation-reviewed; behavior verified | Team-challenge guard uses shared reciprocal-block policy; isolated blocked lineup/captain-hold regression passed. Post-hold founder decision on challenge termination/release remains open. |
+| PRIV-001-B | Implementation corrected; focused behavior verified | Challenge creation, acceptance, new wallet/provider holds, and final room admission now check known participants against reciprocal blocks. Focused team-challenge suite passed 5/5. Physical acceptance and post-hold termination/release policy remain open. |
 | PRIV-001-C | Implemented; focused verified | Walk-in admission covers guest-pay, venue-pay, free and provider-funded late-block cases; isolated suite passed 7/7. Venue-created participant assignment remains unverified. |
 | PRIV-001-D | Authorization preserved; focused verified | Zone-owner and Super Admin visibility, cross-zone denial, and report-note sanitization tests passed. Broader route/pagination and physical acceptance remain pending. |
 | PRIV-001-E | Implemented; focused verified | Shared confirmation/progress/success/failure action and duplicate guard tested; blocked-player list source reviewed. Device refresh/navigation acceptance remains pending. |
@@ -395,6 +395,14 @@ This section supersedes earlier PRIV-001 notes that describe a 200-row hard cap 
 Extended the existing isolated team-challenge admission test to cover three reciprocal block pairs after both captain wallet holds exist: non-captain opposing lineup members, opposing captains (with the block created by Team B's captain), and Team A's captain versus a Team B lineup member. All three attempts reject with `BLOCKED_MATCHROOM_PARTICIPANT` and preserve the held balances and ledger, challenge, rooms, and notifications. `npx vitest run convex-test/teamChallengeBlocking.test.ts --testTimeout=30000` passed 3/3. No product source or financial behavior changed.
 
 A captain absent from their own final lineup is not a valid admission case: `createTeamChallengeMatchroom` returns `invalid_lineup` unless each captain is included, and the challenge lineup validator enforces the same requirement. The remaining post-hold challenge disposition decision, concurrent block/room-creation timing, and physical acceptance remain open.
+
+### PRIV-001-B challenge lifecycle funding guard (2026-12-04)
+
+**Confirmed defect and correction:** full scheduled challenge creation validated Team A's lineup but did not compare it with the mandatory opposing captain. Acceptance did recheck the selected lineups, but a block created after acceptance could still allow another captain to place a new wallet hold; provider-funded holds also lacked a reciprocal participant check. Added one shared participant-pair check to full challenge creation, acceptance, the pre-hold wallet path, and the pre-hold provider path. It checks the persisted lineups plus both captains (captains must be in valid final lineups). Final matchroom admission retains its own last check. A provider payment that cannot be held remains wallet credit through the existing provider reconciliation outcome.
+
+`convex-test/teamChallengeBlocking.test.ts` now verifies an actual pending challenge cannot be accepted after a captain block is created, and an accepted challenge cannot take a new captain wallet hold after a block; both rejection cases preserve challenge/notification or wallet/ledger state. Combined with the three post-hold final-admission permutations, `npx vitest run convex-test/teamChallengeBlocking.test.ts --testTimeout=30000` passed 5/5. `npm run typecheck` passed. No new cancellation or refund entitlement was added.
+
+If a block appears after the first captain's hold already exists, this guard prevents the next new hold but does not automatically release the existing hold. The existing explicit rejection/cancellation and scheduled expiry paths remain responsible for release; whether the challenge should terminate immediately is still a founder policy decision. Concurrent block/hold interleavings and provider-specific block scenarios remain unverified by this focused suite; handset acceptance remains pending.
 
 ### PRIV-001-B team challenge lineup admission check (2026-12-03)
 

@@ -18,7 +18,7 @@ import { requireCurrentUser } from "./authz";
 import { assertNewGameEntityCreationAllowed } from "./gameAvailabilityPolicy";
 import { assertBranchOperatingHoursAvailable } from "./branchOperatingHours";
 import { assertZoneResourceCapacityAvailable } from "./bookingConflicts";
-import { assertUsersCanShareMatchroom } from "./userBlockPolicy";
+import { assertUsersCanShareMatchroom, BLOCKED_MATCHROOM_PARTICIPANT_CODE } from "./userBlockPolicy";
 import { getSafeScheduleAt } from "./schedulingSafety";
 
 const venueChoiceValidator = v.object({
@@ -295,6 +295,29 @@ async function assertTeamParticipantsCanShareMatchroom(ctx: any, ...teams: any[]
     }
   }
   const participantIds = Array.from(new Set(rosters.flat().map(String))).map((id) => id as Id<"users">);
+  for (let index = 0; index < participantIds.length; index += 1) {
+    await assertUsersCanShareMatchroom(ctx, participantIds[index], participantIds.slice(index + 1));
+  }
+}
+
+async function assertChallengeParticipantsCanShareMatchroom(
+  ctx: MutationCtx,
+  challenge: {
+    captainAUid?: Id<"users">;
+    captainBUid?: Id<"users">;
+    lineupA?: unknown;
+    lineupB?: unknown;
+  },
+  lineupA: unknown = challenge.lineupA,
+  lineupB: unknown = challenge.lineupB,
+) {
+  const participantIds = Array.from(new Set([
+    ...(Array.isArray(lineupA) ? lineupA.map(String) : []),
+    ...(Array.isArray(lineupB) ? lineupB.map(String) : []),
+    challenge.captainAUid ? String(challenge.captainAUid) : "",
+    challenge.captainBUid ? String(challenge.captainBUid) : "",
+  ].filter(Boolean))).map((uid) => uid as Id<"users">);
+
   for (let index = 0; index < participantIds.length; index += 1) {
     await assertUsersCanShareMatchroom(ctx, participantIds[index], participantIds.slice(index + 1));
   }
@@ -699,10 +722,7 @@ export const respond = mutation({
           expectedSize,
           "Team B lineup",
         );
-        const fullLineup = [...(challenge.lineupA || []), ...acceptedLineupB].map((uid) => uid as Id<"users">);
-        for (let index = 0; index < fullLineup.length; index += 1) {
-          await assertUsersCanShareMatchroom(ctx, fullLineup[index], fullLineup.slice(index + 1));
-        }
+        await assertChallengeParticipantsCanShareMatchroom(ctx, challenge, challenge.lineupA, acceptedLineupB);
       }
     }
 
@@ -1184,6 +1204,11 @@ export const createFull = mutation({
     }
     const authoritativeMaxPlayers = teamASize + teamBSize;
     const lineupA = await validateTeamLineup(ctx, challenger, args.lineupA, teamASize, "Team A lineup");
+
+    await assertChallengeParticipantsCanShareMatchroom(ctx, {
+      captainAUid: args.captainAUid,
+      captainBUid: args.captainBUid,
+    }, lineupA, undefined);
 
     if (!args.proposedVenueByCaptainA?.zoneId) {
       throw new Error("Select a venue before creating the challenge");
@@ -1903,6 +1928,8 @@ export const payTeamChallengeSideFromWallet = mutation({
       return { ok: true, side, state: current, amount: sideAmountDue(challenge, side), alreadyApplied: true };
     }
 
+    await assertChallengeParticipantsCanShareMatchroom(ctx, challenge);
+
     const amount = challengeSideAmount(challenge);
     if (amount <= 0) {
       await ctx.db.patch(challenge._id, {
@@ -2080,6 +2107,17 @@ export const holdSideFromProvider = internalMutation({
       await assertChallengeLineupReady(ctx, challenge, args.side);
     } catch {
       return { held: false as const, reason: "lineup_invalid" };
+    }
+
+    try {
+      await assertChallengeParticipantsCanShareMatchroom(ctx, challenge);
+    } catch (error: any) {
+      return {
+        held: false as const,
+        reason: error?.data?.code === BLOCKED_MATCHROOM_PARTICIPANT_CODE
+          ? "participants_blocked"
+          : "participant_check_failed",
+      };
     }
 
     const amount = challengeSideAmount(challenge);

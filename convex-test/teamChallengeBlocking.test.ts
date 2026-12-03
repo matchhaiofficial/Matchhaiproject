@@ -1,6 +1,6 @@
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { internal } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "../convex/test.setup";
 
@@ -130,6 +130,109 @@ describe("PRIV-001 team challenge admission", () => {
       notifications: await ctx.db.query("notifications").take(20),
       users: await Promise.all([fixture.captainA, fixture.playerA, fixture.captainB, fixture.playerB].map((id) => ctx.db.get(id))),
       ledger: await ctx.db.query("walletTransactions").take(20),
+    }))).toEqual(before);
+  });
+
+  test("a block created after challenge acceptance prevents a new captain hold", async () => {
+    const t = convexTest(schema, modules);
+    const fixture = await t.run(async (ctx) => {
+      const captainA = await ctx.db.insert("users", player("funded-challenge-captain-a", "funded_captain_a"));
+      const captainB = await ctx.db.insert("users", player("funded-challenge-captain-b", "funded_captain_b"));
+      const teamAId = await ctx.db.insert("teams", {
+        name: "Funding Team A", nameLower: "funding team a", game: "cs2", captainUid: captainA,
+        captainUsername: "funded_captain_a", memberUids: [String(captainA)], memberCount: 1,
+        maxMembers: 1, mainRosterSize: 1, status: "active", createdAt: 1, updatedAt: 1,
+      });
+      const teamBId = await ctx.db.insert("teams", {
+        name: "Funding Team B", nameLower: "funding team b", game: "cs2", captainUid: captainB,
+        captainUsername: "funded_captain_b", memberUids: [String(captainB)], memberCount: 1,
+        maxMembers: 1, mainRosterSize: 1, status: "active", createdAt: 1, updatedAt: 1,
+      });
+      for (const [teamId, uid, username] of [
+        [teamAId, captainA, "funded_captain_a"],
+        [teamBId, captainB, "funded_captain_b"],
+      ] as const) {
+        await ctx.db.insert("teamMembers", {
+          teamId, odxerId: uid, username, role: "captain", rosterRole: "main", rosterOrder: 0, joinedAt: 1,
+        });
+      }
+      const challengeId = await ctx.db.insert("teamChallenges", {
+        challengerTeamId: teamAId, challengerTeamName: "Funding Team A",
+        opponentTeamId: teamBId, opponentTeamName: "Funding Team B",
+        game: "cs2", gameKey: "cs2", status: "accepted",
+        captainAUid: captainA, captainAName: "funded_captain_a",
+        captainBUid: captainB, captainBName: "funded_captain_b",
+        lineupA: [String(captainA)], lineupB: [String(captainB)], maxPlayers: 2,
+        pricePerPlayer: 500, paymentMode: "paid", teamAPaymentState: "unpaid", teamBPaymentState: "unpaid",
+        teamAAmountDue: 500, teamBAmountDue: 500, createdAt: 1, updatedAt: 1,
+      });
+      await ctx.db.insert("userBlocks", {
+        userId: captainB, blockedUserId: captainA, source: "user_action", createdAt: 2,
+      });
+      return { challengeId, captainA, captainB };
+    });
+
+    const before = await t.run(async (ctx) => ({
+      challenge: await ctx.db.get(fixture.challengeId),
+      users: await Promise.all([fixture.captainA, fixture.captainB].map((id) => ctx.db.get(id))),
+      ledger: await ctx.db.query("walletTransactions").take(20),
+    }));
+
+    await expect(t.withIdentity({ subject: "funded-challenge-captain-a" }).mutation(
+      api.teamChallenges.payTeamChallengeSideFromWallet,
+      { challengeId: fixture.challengeId, actorUid: fixture.captainA },
+    )).rejects.toMatchObject({ data: { code: "BLOCKED_MATCHROOM_PARTICIPANT" } });
+
+    expect(await t.run(async (ctx) => ({
+      challenge: await ctx.db.get(fixture.challengeId),
+      users: await Promise.all([fixture.captainA, fixture.captainB].map((id) => ctx.db.get(id))),
+      ledger: await ctx.db.query("walletTransactions").take(20),
+    }))).toEqual(before);
+  });
+
+  test("a block created after a legacy challenge is sent prevents acceptance", async () => {
+    const t = convexTest(schema, modules);
+    const fixture = await t.run(async (ctx) => {
+      const captainA = await ctx.db.insert("users", player("pending-challenge-captain-a", "pending_captain_a"));
+      const captainB = await ctx.db.insert("users", player("pending-challenge-captain-b", "pending_captain_b"));
+      const teamAId = await ctx.db.insert("teams", {
+        name: "Pending Team A", nameLower: "pending team a", game: "cs2", captainUid: captainA,
+        captainUsername: "pending_captain_a", memberUids: [String(captainA)], memberCount: 1,
+        maxMembers: 1, mainRosterSize: 1, status: "active", createdAt: 1, updatedAt: 1,
+      });
+      const teamBId = await ctx.db.insert("teams", {
+        name: "Pending Team B", nameLower: "pending team b", game: "cs2", captainUid: captainB,
+        captainUsername: "pending_captain_b", memberUids: [String(captainB)], memberCount: 1,
+        maxMembers: 1, mainRosterSize: 1, status: "active", createdAt: 1, updatedAt: 1,
+      });
+      return { captainA, captainB, teamAId, teamBId };
+    });
+
+    const challengeId = await t.withIdentity({ subject: "pending-challenge-captain-a" }).mutation(api.teamChallenges.create, {
+      challengerTeamId: fixture.teamAId,
+      opponentTeamId: fixture.teamBId,
+      game: "cs2",
+    });
+    await t.run((ctx) => ctx.db.insert("userBlocks", {
+      userId: fixture.captainB,
+      blockedUserId: fixture.captainA,
+      source: "user_action",
+      createdAt: 2,
+    }));
+    const before = await t.run(async (ctx) => ({
+      challenge: await ctx.db.get(challengeId),
+      notifications: await ctx.db.query("notifications").take(20),
+    }));
+
+    await expect(t.withIdentity({ subject: "pending-challenge-captain-b" }).mutation(api.teamChallenges.respond, {
+      challengeId,
+      accept: true,
+      actorUid: fixture.captainB,
+    })).rejects.toMatchObject({ data: { code: "BLOCKED_MATCHROOM_PARTICIPANT" } });
+
+    expect(await t.run(async (ctx) => ({
+      challenge: await ctx.db.get(challengeId),
+      notifications: await ctx.db.query("notifications").take(20),
     }))).toEqual(before);
   });
 });
