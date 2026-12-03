@@ -193,7 +193,7 @@ export async function leaveTeam(teamId: string, uid: string): Promise<Result> {
       return { ok: false, message: "User not found" };
     }
 
-    await convex.mutation(api.teams.removeMember, {
+    await convex.mutation(api.teams.leaveTeam, {
       teamId: teamId as Id<"teams">,
       userId: convexUser._id,
     });
