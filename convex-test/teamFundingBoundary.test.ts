@@ -15,15 +15,22 @@ async function fixture() {
     const userId = await ctx.db.insert("users", { authId: "team-funding-owner", email: "team@example.test", fullName: "Synthetic Captain",
       username: "team_captain", usernameLower: "team_captain", accountType: "player", isOnline: false, kycVerificationStatus: "verified",
       walletBalance: 100, walletHeldBalance: 0, createdAt: 1, updatedAt: 1 });
+    const opponentId = await ctx.db.insert("users", { authId: "team-funding-opponent", email: "opponent@example.test", fullName: "Synthetic Opponent",
+      username: "team_opponent", usernameLower: "team_opponent", accountType: "player", isOnline: false, kycVerificationStatus: "verified",
+      walletBalance: 100, walletHeldBalance: 0, createdAt: 1, updatedAt: 1 });
     const teamId = await ctx.db.insert("teams", { name: "Synthetic Team", nameLower: "synthetic team", game: "cs2", captainUid: userId,
       captainUsername: "team_captain", memberUids: [String(userId)], memberCount: 1, maxMembers: 1, mainRosterSize: 1, status: "active", createdAt: 1, updatedAt: 1 });
+    const opponentTeamId = await ctx.db.insert("teams", { name: "Synthetic Opponent", nameLower: "synthetic opponent", game: "cs2", captainUid: opponentId,
+      captainUsername: "team_opponent", memberUids: [String(opponentId)], memberCount: 1, maxMembers: 1, mainRosterSize: 1, status: "active", createdAt: 1, updatedAt: 1 });
     await ctx.db.insert("teamMembers", { teamId, odxerId: userId, username: "team_captain", role: "captain", rosterRole: "main", rosterOrder: 0, joinedAt: 1 });
-    const challengeId = await ctx.db.insert("teamChallenges", { challengerTeamId: teamId, challengerTeamName: "Synthetic Team", opponentTeamId: teamId,
+    await ctx.db.insert("teamMembers", { teamId: opponentTeamId, odxerId: opponentId, username: "team_opponent", role: "captain", rosterRole: "main", rosterOrder: 0, joinedAt: 1 });
+    const challengeId = await ctx.db.insert("teamChallenges", { challengerTeamId: teamId, challengerTeamName: "Synthetic Team", opponentTeamId,
       opponentTeamName: "Synthetic Opponent", game: "cs2", gameKey: "cs2", status: "accepted", captainAUid: userId, captainAName: "team_captain",
-      maxPlayers: 2, pricePerPlayer: 15, paymentMode: "paid", teamAPaymentState: "unpaid", teamBPaymentState: "unpaid", lineupA: [String(userId)], createdAt: 1, updatedAt: 1 });
-    return { userId, challengeId };
+      captainBUid: opponentId, captainBName: "team_opponent", maxPlayers: 2, pricePerPlayer: 15, paymentMode: "paid", teamAPaymentState: "unpaid",
+      teamBPaymentState: "unpaid", lineupA: [String(userId)], lineupB: [String(opponentId)], createdAt: 1, updatedAt: 1 });
+    return { userId, opponentId, challengeId };
   });
-  const args = { ...seeded, side: "teamA" as const, amount: 15, orderRefNum: "synthetic-team-order" };
+  const args = { userId: seeded.userId, challengeId: seeded.challengeId, side: "teamA" as const, amount: 15, orderRefNum: "synthetic-team-order" };
   const seedFunding = async (applyCredit = true) => {
     const paymentId = await t.run((ctx) => ctx.db.insert("paymentTransactions", { provider: "easypaisa", kind: "wallet_topup", status: "pending",
       userId: seeded.userId, amount: 15, currency: "PKR", orderRefNum: args.orderRefNum, checkoutToken: "synthetic-team-token", appReturnUrl: "matchhai://wallet",
@@ -54,6 +61,35 @@ describe("team provider funding authority", () => {
     expect(first.ledger.filter((row) => row.type === "hold")).toHaveLength(1);
     expect(await t.mutation(internal.teamChallenges.holdSideFromProvider, args)).toMatchObject({ held: true, alreadyApplied: true });
     expect(await state()).toEqual(first);
+  });
+
+  test("a block before provider hold keeps the verified top-up as wallet credit", async () => {
+    const { t, args, userId, opponentId, seedFunding, state } = await fixture();
+    await seedFunding();
+    await t.run((ctx) => ctx.db.insert("userBlocks", {
+      userId: opponentId,
+      blockedUserId: userId,
+      source: "user_action",
+      createdAt: 2,
+    }));
+    const before = await state();
+
+    const update = { orderRefNum: args.orderRefNum, source: "inquiry" as const, snapshot: { transactionStatus: "SUCCESS", responseCode: "0000",
+      rawPayload: syntheticLegacyInquiryEvidence(args.orderRefNum, 15, "synthetic-blocked-team-receipt") } };
+    expect(await t.mutation(internal.easypaisa.applyProviderUpdate, update)).toMatchObject({ status: "paid" });
+
+    const after = await state();
+    expect(after.user).toMatchObject({ walletBalance: 115, walletHeldBalance: 0 });
+    expect(after.challenge).toMatchObject({ teamAPaymentState: "unpaid" });
+    expect(after.ledger.filter((row) => row.type === "deposit")).toHaveLength(1);
+    expect(after.ledger.filter((row) => row.type === "hold")).toHaveLength(0);
+    const payment = await t.run((ctx) => ctx.db.query("paymentTransactions")
+      .withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", args.orderRefNum)).unique());
+    expect(payment).toMatchObject({ status: "paid", providerPayload: { teamChallengeHold: { status: "wallet_credit_only" } } });
+
+    await t.mutation(internal.easypaisa.applyProviderUpdate, update);
+    expect(await state()).toEqual(after);
+    expect(before.user).toMatchObject({ walletBalance: 115, walletHeldBalance: 0 });
   });
 
   test("stored payment without a completed deposit cannot reserve", async () => {

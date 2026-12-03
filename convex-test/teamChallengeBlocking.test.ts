@@ -235,4 +235,55 @@ describe("PRIV-001 team challenge admission", () => {
       notifications: await ctx.db.query("notifications").take(20),
     }))).toEqual(before);
   });
+
+  test("a full challenge cannot be created when its selected lineup conflicts with the opposing captain", async () => {
+    const t = convexTest(schema, modules);
+    const fixture = await t.run(async (ctx) => {
+      const captainA = await ctx.db.insert("users", player("full-challenge-captain-a", "full_captain_a"));
+      const captainB = await ctx.db.insert("users", player("full-challenge-captain-b", "full_captain_b"));
+      const teamAId = await ctx.db.insert("teams", {
+        name: "Full Team A", nameLower: "full team a", game: "cs2", captainUid: captainA,
+        captainUsername: "full_captain_a", memberUids: [String(captainA)], memberCount: 1,
+        maxMembers: 1, mainRosterSize: 1, status: "active", createdAt: 1, updatedAt: 1,
+      });
+      const teamBId = await ctx.db.insert("teams", {
+        name: "Full Team B", nameLower: "full team b", game: "cs2", captainUid: captainB,
+        captainUsername: "full_captain_b", memberUids: [String(captainB)], memberCount: 1,
+        maxMembers: 1, mainRosterSize: 1, status: "active", createdAt: 1, updatedAt: 1,
+      });
+      await ctx.db.insert("teamMembers", {
+        teamId: teamAId, odxerId: captainA, username: "full_captain_a", role: "captain",
+        rosterRole: "main", rosterOrder: 0, joinedAt: 1,
+      });
+      await ctx.db.insert("userBlocks", {
+        userId: captainB, blockedUserId: captainA, source: "user_action", createdAt: 2,
+      });
+      return { captainA, captainB, teamAId, teamBId };
+    });
+    const before = await t.run(async (ctx) => ({
+      challenges: await ctx.db.query("teamChallenges").take(10),
+      notifications: await ctx.db.query("notifications").take(10),
+    }));
+
+    await expect(t.withIdentity({ subject: "full-challenge-captain-a" }).mutation(api.teamChallenges.createFull, {
+      challengerTeamId: fixture.teamAId,
+      challengerTeamName: "Full Team A",
+      opponentTeamId: fixture.teamBId,
+      opponentTeamName: "Full Team B",
+      game: "cs2",
+      status: "pending",
+      captainAUid: fixture.captainA,
+      captainAName: "full_captain_a",
+      captainBUid: fixture.captainB,
+      captainBName: "full_captain_b",
+      gameKey: "cs2",
+      maxPlayers: 2,
+      lineupA: [String(fixture.captainA)],
+    })).rejects.toMatchObject({ data: { code: "BLOCKED_MATCHROOM_PARTICIPANT" } });
+
+    expect(await t.run(async (ctx) => ({
+      challenges: await ctx.db.query("teamChallenges").take(10),
+      notifications: await ctx.db.query("notifications").take(10),
+    }))).toEqual(before);
+  });
 });
