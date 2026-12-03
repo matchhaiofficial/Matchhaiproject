@@ -1,0 +1,107 @@
+import React from "react";
+import { Alert } from "react-native";
+import { act, render, screen, userEvent } from "@testing-library/react-native";
+import { useMutation, usePaginatedQuery } from "convex/react";
+import BlockedPlayersScreen from "../../app/(player)/blocked-players";
+
+const mockUnblock = jest.fn();
+const mockLoadMore = jest.fn();
+let mockPage: { results: any[]; status: string; loadMore: typeof mockLoadMore };
+const mockToast = jest.fn();
+const mockBack = jest.fn();
+
+jest.mock("convex/react", () => ({
+  useMutation: () => mockUnblock,
+  usePaginatedQuery: () => mockPage,
+}));
+jest.mock("expo-router", () => ({ useRouter: () => ({ back: mockBack }) }));
+jest.mock("../../src/hooks/useToast", () => ({ useToast: () => ({ showToast: mockToast }) }));
+jest.mock("../../src/components/AppHeader", () => ({ __esModule: true, default: () => null }));
+
+describe("Blocked Players screen", () => {
+  let alertSpy: jest.SpyInstance;
+  let alertButtons: Parameters<typeof Alert.alert>[2];
+
+  beforeEach(() => {
+    mockPage = { results: [], status: "Exhausted", loadMore: mockLoadMore };
+    mockLoadMore.mockReset();
+    mockUnblock.mockReset().mockResolvedValue(undefined);
+    mockToast.mockReset();
+    mockBack.mockReset();
+    alertButtons = undefined;
+    alertSpy = jest.spyOn(Alert, "alert").mockImplementation((_title, _message, buttons) => {
+      alertButtons = buttons;
+    });
+  });
+
+  afterEach(() => alertSpy.mockRestore());
+
+  it("renders the empty state when the list is exhausted", () => {
+    render(<BlockedPlayersScreen />);
+    expect(screen.getByText("No blocked players")).toBeOnTheScreen();
+    expect(screen.getByText("Players you block will appear here.")).toBeOnTheScreen();
+  });
+
+  it("paginates populated entries and keeps deleted targets available to unblock", async () => {
+    mockPage = {
+      results: [
+        { blockId: "block-1", userId: "player-1", username: "player_one", fullName: "Player One", createdAt: 1 },
+        { blockId: "block-2", userId: "deleted-player", username: undefined, fullName: undefined, createdAt: 2 },
+      ],
+      status: "CanLoadMore",
+      loadMore: mockLoadMore,
+    };
+    render(<BlockedPlayersScreen />);
+    expect(screen.getByText("Player One")).toBeOnTheScreen();
+    expect(screen.getByText("Unavailable player")).toBeOnTheScreen();
+
+    const user = userEvent.setup();
+    await user.press(screen.getByText("Load more"));
+    expect(mockLoadMore).toHaveBeenCalledWith(25);
+  });
+
+  it("requires confirmation and refreshes the list after a successful unblock", async () => {
+    mockPage = {
+      results: [{ blockId: "block-1", userId: "player-1", username: "player_one", fullName: "Player One", createdAt: 1 }],
+      status: "Exhausted",
+      loadMore: mockLoadMore,
+    };
+    mockUnblock.mockImplementation(async () => {
+      mockPage = { results: [], status: "Exhausted", loadMore: mockLoadMore };
+    });
+    const view = render(<BlockedPlayersScreen />);
+    const user = userEvent.setup();
+    await user.press(screen.getByLabelText("Unblock player_one"));
+    expect(alertSpy).toHaveBeenCalledWith(
+      "Unblock this player?",
+      expect.stringContaining("Old requests, invitations, and conversations will not be recreated."),
+      expect.any(Array),
+    );
+    expect(mockUnblock).not.toHaveBeenCalled();
+
+    const confirm = alertButtons?.find((button) => button?.text === "Unblock player");
+    await act(async () => { await confirm?.onPress?.(); });
+    view.rerender(<BlockedPlayersScreen />);
+    expect(mockUnblock).toHaveBeenCalledWith({ blockedUserId: "player-1" });
+    expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ type: "success", title: "Player unblocked" }));
+    expect(screen.getByText("No blocked players")).toBeOnTheScreen();
+  });
+
+  it("preserves a failed unblock entry and offers a retry message", async () => {
+    mockPage = {
+      results: [{ blockId: "block-1", userId: "player-1", username: "player_one", fullName: "Player One", createdAt: 1 }],
+      status: "Exhausted",
+      loadMore: mockLoadMore,
+    };
+    mockUnblock.mockRejectedValue(new Error("network unavailable"));
+    render(<BlockedPlayersScreen />);
+    const user = userEvent.setup();
+    await user.press(screen.getByLabelText("Unblock player_one"));
+    const confirm = alertButtons?.find((button) => button?.text === "Unblock player");
+    await act(async () => { await confirm?.onPress?.(); });
+
+    expect(mockUnblock).toHaveBeenCalledWith({ blockedUserId: "player-1" });
+    expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ type: "error", title: "Could not unblock player" }));
+    expect(screen.getByText("Player One")).toBeOnTheScreen();
+  });
+});
