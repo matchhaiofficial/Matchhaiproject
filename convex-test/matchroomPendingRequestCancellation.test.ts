@@ -63,9 +63,10 @@ async function fixture() {
       updatedAt: 2,
     });
     const ownRequestId = await insertRequestNotification(playerId, "match.join_request");
+    const ownLegacyRequestId = await insertRequestNotification(playerId, "match_join_request");
     const otherRequestId = await insertRequestNotification(otherPlayerId, "match_join_request");
     const unrelatedId = await insertRequestNotification(playerId, "team.join_request");
-    return { playerId, otherPlayerId, roomId, ownRequestId, otherRequestId, unrelatedId };
+    return { playerId, otherPlayerId, roomId, ownRequestId, ownLegacyRequestId, otherRequestId, unrelatedId };
   });
   return { t, ids, actor: t.withIdentity({ subject: "pending-request-player" }) };
 }
@@ -76,7 +77,7 @@ test("self-cancellation expires only the caller's matchroom join requests withou
     userUid: f.ids.playerId,
   });
 
-  await expect(cancel()).resolves.toMatchObject({ ok: true, count: 1 });
+  await expect(cancel()).resolves.toMatchObject({ ok: true, count: 2 });
   await expect(cancel()).resolves.toMatchObject({ ok: true, count: 0 });
 
   const after = await f.t.run(async (ctx) => ({
@@ -85,6 +86,7 @@ test("self-cancellation expires only the caller's matchroom join requests withou
     room: await ctx.db.get(f.ids.roomId),
     notifications: await Promise.all([
       ctx.db.get(f.ids.ownRequestId),
+      ctx.db.get(f.ids.ownLegacyRequestId),
       ctx.db.get(f.ids.otherRequestId),
       ctx.db.get(f.ids.unrelatedId),
     ]),
@@ -95,7 +97,7 @@ test("self-cancellation expires only the caller's matchroom join requests withou
   expect(after.player).toMatchObject({ walletBalance: 75, walletHeldBalance: 10 });
   expect(after.otherPlayer).toMatchObject({ walletBalance: 40, walletHeldBalance: 0 });
   expect(after.room).toMatchObject({ status: "open", currentPlayers: 1, playerUids: [String(f.ids.otherPlayerId)] });
-  expect(after.notifications.map((notification) => notification?.status)).toEqual(["expired", "pending", "pending"]);
+  expect(after.notifications.map((notification) => notification?.status)).toEqual(["expired", "expired", "pending", "pending"]);
   expect(after.bookingIntents).toHaveLength(0);
   expect(after.walletTransactions).toHaveLength(0);
 });
