@@ -26,7 +26,11 @@ function player(authId: string, username: string) {
 }
 
 describe("PRIV-001 team challenge admission", () => {
-  test("opposing lineup block prevents linked room creation without challenge or wallet changes", async () => {
+  test.each([
+    ["opposing lineup members", "lineup"],
+    ["opposing captains", "captains"],
+    ["captain and opposing lineup member", "captain_to_lineup"],
+  ] as const)("%s block prevents linked room creation without challenge or wallet changes", async (_label, blockCase) => {
     const t = convexTest(schema, modules);
     const fixture = await t.run(async (ctx) => {
       const captainA = await ctx.db.insert("users", player("challenge-captain-a", "captain_a"));
@@ -86,9 +90,14 @@ describe("PRIV-001 team challenge admission", () => {
         teamAHoldReference: `team_challenge_hold:${String(challengeId)}:teamA`,
         teamBHoldReference: `team_challenge_hold:${String(challengeId)}:teamB`,
       });
+      const [userId, blockedUserId] = blockCase === "lineup"
+        ? [playerA, playerB]
+        : blockCase === "captains"
+          ? [captainB, captainA]
+          : [captainA, playerB];
       await ctx.db.insert("userBlocks", {
-        userId: playerA,
-        blockedUserId: playerB,
+        userId,
+        blockedUserId,
         source: "user_action",
         createdAt: 2,
       });

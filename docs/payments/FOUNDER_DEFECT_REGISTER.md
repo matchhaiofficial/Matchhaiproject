@@ -390,6 +390,12 @@ This section supersedes earlier PRIV-001 notes that describe a 200-row hard cap 
 
 **Status and limits:** the funded provider booking failure path now resolves idempotently into the established wallet-credit fallback, and final admission remains guarded. This does not establish every lifecycle timing, concurrent block/admission interleaving, or live provider behavior. Pending-intent UX and any separate cancellation/refund entitlement remain subject to existing lifecycle behavior and founder decision; QA-013 remains unapproved. This evidence does not constitute founder acceptance of PRIV-001.
 
+### PRIV-001-B captain and lineup permutation follow-up (2026-12-04)
+
+Extended the existing isolated team-challenge admission test to cover three reciprocal block pairs after both captain wallet holds exist: non-captain opposing lineup members, opposing captains (with the block created by Team B's captain), and Team A's captain versus a Team B lineup member. All three attempts reject with `BLOCKED_MATCHROOM_PARTICIPANT` and preserve the held balances and ledger, challenge, rooms, and notifications. `npx vitest run convex-test/teamChallengeBlocking.test.ts --testTimeout=30000` passed 3/3. No product source or financial behavior changed.
+
+A captain absent from their own final lineup is not a valid admission case: `createTeamChallengeMatchroom` returns `invalid_lineup` unless each captain is included, and the challenge lineup validator enforces the same requirement. The remaining post-hold challenge disposition decision, concurrent block/room-creation timing, and physical acceptance remain open.
+
 ### PRIV-001-B team challenge lineup admission check (2026-12-03)
 
 `createTeamChallengeMatchroom` constructs the complete opposing lineups and calls the shared pairwise block policy before resource checks, matchroom insertion, member synchronization, lifecycle scheduling, or challenge linking. Added `convex-test/teamChallengeBlocking.test.ts`, which sets up held captain funds and a block between two non-captain lineup members; the server rejects with `BLOCKED_MATCHROOM_PARTICIPANT` and preserves the challenge, held balances/ledger, roster, rooms, and notifications. `npx vitest run convex-test/teamChallengeBlocking.test.ts --testTimeout=30000` passed 1/1.
