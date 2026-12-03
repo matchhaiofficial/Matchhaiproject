@@ -6,6 +6,8 @@ import { MATCHROOM_LOCK_BEFORE_START_MS } from "./timing";
 import { isPhysicalGameDisabled } from "../constants/gameAvailability";
 import { getKarachiDayStartMillis, parseKarachiDateTimeMillis } from "./karachiDateTime";
 import { getSkillScoreForGame, isAutoJoinEligible, isGameEnabledForUser } from "./matchmakingEligibility";
+import { isEitherUserBlocked } from "./userBlockPolicy";
+import type { Id } from "./_generated/dataModel";
 
 const ACTIVE_FRIEND_REQUEST_TYPES = new Set(["friend_request", "social.friend_request"]);
 const ACTIVE_TEAM_JOIN_REQUEST_TYPES = new Set(["team_join_request", "team.join_request"]);
@@ -445,14 +447,15 @@ export const listDiscoverPlayers = query({
         .order("desc")
         .collect(),
     ]);
-    const [outgoingBlocks, incomingBlocks] = await Promise.all([
-      ctx.db.query("userBlocks").withIndex("by_userId", (q) => q.eq("userId", viewerUserId)).take(5001),
-      ctx.db.query("userBlocks").withIndex("by_blockedUserId", (q) => q.eq("blockedUserId", viewerUserId)).take(5001),
-    ]);
-    const blockedPlayerIds = new Set([
-      ...outgoingBlocks.map((block) => String(block.blockedUserId)),
-      ...incomingBlocks.map((block) => String(block.userId)),
-    ]);
+    // Check only the bounded candidate set. Loading a capped list of every
+    // block edge can silently miss relationships after the cap and expose a
+    // blocked player in Discover.
+    const blockedCandidates = await Promise.all(
+      players.map(async (player: any) =>
+        (await isEitherUserBlocked(ctx, viewerUserId, player._id)) ? String(player._id) : null,
+      ),
+    );
+    const blockedPlayerIds = new Set(blockedCandidates.filter((id): id is string => id !== null));
 
     const friendIds = new Set(friendships.map((row) => String(row.friendId)));
     const pendingIds = new Set(
@@ -591,14 +594,13 @@ export const listDiscoverMatchrooms = query({
 
     // Matchroom cards remain visible when only a third-party participant is
     // blocked. Hide only a room hosted by either side of the relationship.
-    const [outgoingHostBlocks, incomingHostBlocks] = await Promise.all([
-      ctx.db.query("userBlocks").withIndex("by_userId", (q) => q.eq("userId", actor.user._id)).take(5001),
-      ctx.db.query("userBlocks").withIndex("by_blockedUserId", (q) => q.eq("blockedUserId", actor.user._id)).take(5001),
-    ]);
-    const hiddenHostIds = new Set([
-      ...outgoingHostBlocks.map((block) => String(block.blockedUserId)),
-      ...incomingHostBlocks.map((block) => String(block.userId)),
-    ]);
+    const hiddenHostIds = new Set<string>();
+    await Promise.all(baseRooms.map(async (room: any) => {
+      const hostId = String(room.hostUid || "");
+      if (hostId && await isEitherUserBlocked(ctx, actor.user._id, hostId as Id<"users">)) {
+        hiddenHostIds.add(hostId);
+      }
+    }));
 
     return baseRooms
       .filter((room: any) => !hiddenHostIds.has(String(room.hostUid || "")))

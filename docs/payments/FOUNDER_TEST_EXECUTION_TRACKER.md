@@ -737,3 +737,7 @@ The local notification service and runtime bridge were importing from `expo-noti
 ### ENV-003 local provider guard regression coverage - 2026-12-04
 
 Expanded `localQaProviderGuards.test.ts` to verify the AnalyticsProvider short-circuits even when PostHog is reported configured, Sentry initialization is skipped with a DSN present, local push registration returns before AsyncStorage/Convex use, and Firebase messaging remains unloaded. Also suppressed the development-only missing-PostHog-token warning for explicit local QA, where analytics are intentionally disabled. The focused suite passed 6/6, TypeScript passed, and `git diff --check` passed.
+
+### PRIV-001 Discover block-list completeness - 2026-12-04
+
+Source review found Discover player and host filtering loaded only the first 5,001 block rows per direction. An account with more relationships could therefore have a later blocked player or host omitted from the privacy filter. `convex/discover.ts` now checks reciprocal block state for each bounded player candidate and room host through the shared indexed policy helper. `npx vitest run convex-test/playerBlocking.test.ts convex-test/adminBlockingVisibility.test.ts --testTimeout=30000` passed 13/13; `npm run typecheck` and `git diff --check` passed. This does not change the candidate-fetch limit or reveal block direction.
