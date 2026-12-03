@@ -618,3 +618,8 @@ Self-scoped the friend-list, game-specific invite-list, and friendship-status qu
 ### PRIV-001 roster-wide team admission guard - 2026-12-04
 
 Expanded existing reciprocal-block checks from captain-only to all current team members across direct add, join request/approval, and invite creation/acceptance. This prevents a new member from joining alongside any blocked teammate while preserving existing memberships. Malformed over-capacity rosters fail closed. The non-captain late-block invite test plus social and challenge suites passed 22/22. `npm run typecheck` passed.
+
+
+### QA-013 broadcast counter-offer rejection settlement - 2026-12-04
+
+Added public `api.zoneAdminBooking.respondToCounterOffer` coverage for the final captain rejecting a broadcast counter-offer. For both held and already-captured seat funds, the linked matchroom becomes cancelled/expired, the request closes as `counter_offer_rejected`, the offer is rejected, held funds release or captured funds refund, and the exact-evidence room-create payment is refunded. Repeating the same response leaves the wallet and ledger unchanged. `npx vitest run convex-test/broadcastFailureSettlement.test.ts` passed 4/4. Provider behavior was simulated only in isolated Convex tests; no live provider or production data was used. No policy or source behavior changed.

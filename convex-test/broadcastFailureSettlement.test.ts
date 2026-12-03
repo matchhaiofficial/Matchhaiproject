@@ -1,12 +1,12 @@
 import { convexTest } from "convex-test";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { internal } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "../convex/test.setup";
 
 afterEach(() => vi.unstubAllEnvs());
 
-async function fixture(captureSeatBeforeFailure = false) {
+async function fixture(captureSeatBeforeFailure = false, withRejectedCounterOffer = false) {
   vi.stubEnv("MATCHHAI_ENV", "test");
   vi.stubEnv("SKIP_KYC_VERIFICATION", "0");
   const t = convexTest(schema, modules);
@@ -73,7 +73,46 @@ async function fixture(captureSeatBeforeFailure = false) {
       createdAt: now,
       updatedAt: now,
     });
-    return { hostId, payerId, roomId, intentId };
+    let requestId: any;
+    let offerId: any;
+    if (withRejectedCounterOffer) {
+      const zoneId = await ctx.db.insert("zones", {
+        ownerUid: hostId,
+        name: "Synthetic Broadcast Zone",
+        status: "active",
+        games: ["cs2"],
+        branches: [{ id: "branch-1", name: "Branch 1" }],
+        createdAt: now,
+        updatedAt: now,
+      });
+      requestId = await ctx.db.insert("bookingRequests", {
+        userId: hostId,
+        gameKey: "cs2",
+        requestKind: "broadcast_fanout",
+        status: "open",
+        locationMode: "broadcast",
+        playerCount: 2,
+        matchroomId: roomId,
+        lifecycleStatus: "counter_offer_pending_captains",
+        responseExpiresAt: now + 120_000,
+        createdAt: now,
+        updatedAt: now,
+      });
+      offerId = await ctx.db.insert("zoneOffers", {
+        requestId,
+        zoneId,
+        status: "pending",
+        offerType: "counter_offer",
+        requestKind: "broadcast_fanout",
+        proposedPrice: 30,
+        recipientUids: [String(hostId)],
+        expiresAt: now + 120_000,
+        responseExpiresAt: now + 120_000,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    return { hostId, payerId, roomId, intentId, requestId, offerId };
   });
   const holdReference = `matchroom_slot_${String(ids.roomId)}_A1_${String(ids.payerId)}`;
   await t.mutation(internal.wallet.holdFunds, {
@@ -127,5 +166,38 @@ describe("broadcast failure settlement", () => {
       reason: "no_zone_response",
     });
     expect(await f.state()).toEqual(first);
+  });
+
+  test.each([false, true])("last broadcast captain rejection settles %s captured-seat state exactly once", async (captured) => {
+    const f = await fixture(captured, true);
+    const first = await f.t.withIdentity({ subject: "broadcast_host" }).mutation(api.zoneAdminBooking.respondToCounterOffer, {
+      offerId: f.ids.offerId,
+      responderUid: String(f.ids.hostId),
+      decision: "rejected",
+    });
+    expect(first).toMatchObject({ status: "rejected", locked: false });
+
+    const settled = await f.state();
+    const request = await f.t.run((ctx) => ctx.db.get(f.ids.requestId)) as any;
+    const offer = await f.t.run((ctx) => ctx.db.get(f.ids.offerId)) as any;
+    expect(settled.room?.status).toBe("cancelled");
+    expect(settled.room?.broadcastRequestStatus).toBe("expired");
+    expect(request?.status).toBe("cancelled");
+    expect(request?.closedReason).toBe("counter_offer_rejected");
+    expect(offer?.status).toBe("rejected");
+    expect(settled.intent?.heldStatus).toBe(captured ? "refunded" : "released");
+    expect(settled.payer?.walletBalance).toBe(100);
+    expect(settled.payer?.walletHeldBalance).toBe(0);
+    expect(settled.host?.walletBalance).toBe(100);
+    expect(settled.ledger.filter((row) => row.type === "hold_release")).toHaveLength(captured ? 0 : 1);
+    expect(settled.ledger.filter((row) => row.type === "refund")).toHaveLength(captured ? 2 : 1);
+
+    const retry = await f.t.withIdentity({ subject: "broadcast_host" }).mutation(api.zoneAdminBooking.respondToCounterOffer, {
+      offerId: f.ids.offerId,
+      responderUid: String(f.ids.hostId),
+      decision: "rejected",
+    });
+    expect(retry).toMatchObject({ alreadyClosed: true });
+    expect(await f.state()).toEqual(settled);
   });
 });
