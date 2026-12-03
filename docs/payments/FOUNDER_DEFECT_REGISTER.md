@@ -351,6 +351,12 @@ This section supersedes earlier PRIV-001 notes that describe a 200-row hard cap 
 
 **Status and limits:** the funded provider booking failure path now resolves idempotently into the established wallet-credit fallback, and final admission remains guarded. This does not establish every lifecycle timing, concurrent block/admission interleaving, or live provider behavior. Pending-intent UX and any separate cancellation/refund entitlement remain subject to existing lifecycle behavior and founder decision; QA-013 remains unapproved. This evidence does not constitute founder acceptance of PRIV-001.
 
+### PRIV-001-B team challenge lineup admission check (2026-12-03)
+
+`createTeamChallengeMatchroom` constructs the complete opposing lineups and calls the shared pairwise block policy before resource checks, matchroom insertion, member synchronization, lifecycle scheduling, or challenge linking. Added `convex-test/teamChallengeBlocking.test.ts`, which sets up held captain funds and a block between two non-captain lineup members; the server rejects with `BLOCKED_MATCHROOM_PARTICIPANT` and preserves the challenge, held balances/ledger, roster, rooms, and notifications. `npx vitest run convex-test/teamChallengeBlocking.test.ts --testTimeout=30000` passed 1/1.
+
+No block-direction-specific guard or financial behavior was duplicated or changed. A block created after both captains' holds but before challenge-room creation leaves those existing holds attached to the still-unlinked challenge; the existing stale-challenge lifecycle releases holds when that challenge expires. Founder decision remains open on whether this scenario should make the challenge immediately terminal and release the holds, or remain retryable through lineup correction/normal expiry. No immediate release or cancellation entitlement was inferred. Captain-to-captain, captain-to-lineup-member permutations, concurrent lineup/block updates, and physical acceptance remain unverified.
+
 ### Cycle 04 verification status update (2026-12-01)
 
 Shared target checks now pass: `npm run typecheck` (exit 0) and the focused booking receipt, zone booking accept-state, booking request expiry and resource-capacity Jest run (4 suites, 12 tests). `git diff --check` passes. The PDF HTML was rendered as a synthetic one-page reservation sample, explicitly marked TEST DOCUMENT. These checks do not establish Expo Go/native file sharing, visual/keyboard device acceptance, report-specific action authorization, or founder acceptance. QA-001 remains open; QA-013 policy remains unapproved.

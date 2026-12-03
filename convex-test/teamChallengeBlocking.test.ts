@@ -1,0 +1,126 @@
+import { convexTest } from "convex-test";
+import { describe, expect, test } from "vitest";
+import { internal } from "../convex/_generated/api";
+import schema from "../convex/schema";
+import { modules } from "../convex/test.setup";
+
+function player(authId: string, username: string) {
+  return {
+    authId,
+    email: `${username}@example.test`,
+    fullName: username,
+    username,
+    usernameLower: username.toLowerCase(),
+    accountType: "player" as const,
+    role: "player",
+    isOnline: false,
+    isVerified: true,
+    kycVerificationStatus: "verified" as const,
+    walletBalance: 1000,
+    playsCs2: true,
+    skillScores: { cs2: { rating: 50, tier: "Gold", matchesPlayed: 0, wins: 0, losses: 0, lastUpdated: 1 } },
+    accountStatus: "active" as const,
+    createdAt: 1,
+    updatedAt: 1,
+  };
+}
+
+describe("PRIV-001 team challenge admission", () => {
+  test("opposing lineup block prevents linked room creation without challenge or wallet changes", async () => {
+    const t = convexTest(schema, modules);
+    const fixture = await t.run(async (ctx) => {
+      const captainA = await ctx.db.insert("users", player("challenge-captain-a", "captain_a"));
+      const playerA = await ctx.db.insert("users", player("challenge-player-a", "player_a"));
+      const captainB = await ctx.db.insert("users", player("challenge-captain-b", "captain_b"));
+      const playerB = await ctx.db.insert("users", player("challenge-player-b", "player_b"));
+      const zoneId = await ctx.db.insert("zones", {
+        ownerUid: captainA,
+        name: "Synthetic Challenge Venue",
+        status: "active",
+        games: ["cs2"],
+        branches: [{ id: "branch-1", name: "Synthetic Branch" }],
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      const teamAId = await ctx.db.insert("teams", {
+        name: "Team A", nameLower: "team a", game: "cs2", captainUid: captainA, captainUsername: "captain_a",
+        memberUids: [String(captainA), String(playerA)], memberCount: 2, maxMembers: 2, mainRosterSize: 2,
+        status: "active", createdAt: 1, updatedAt: 1,
+      });
+      const teamBId = await ctx.db.insert("teams", {
+        name: "Team B", nameLower: "team b", game: "cs2", captainUid: captainB, captainUsername: "captain_b",
+        memberUids: [String(captainB), String(playerB)], memberCount: 2, maxMembers: 2, mainRosterSize: 2,
+        status: "active", createdAt: 1, updatedAt: 1,
+      });
+      const challengeId = await ctx.db.insert("teamChallenges", {
+        challengerTeamId: teamAId,
+        opponentTeamId: teamBId,
+        challengerTeamName: "Team A",
+        opponentTeamName: "Team B",
+        game: "cs2",
+        gameKey: "cs2",
+        status: "venue_confirmed",
+        captainAUid: captainA,
+        captainAName: "captain_a",
+        captainBUid: captainB,
+        captainBName: "captain_b",
+        lineupA: [String(captainA), String(playerA)],
+        lineupB: [String(captainB), String(playerB)],
+        maxPlayers: 4,
+        pricePerPlayer: 500,
+        teamAPaymentState: "held",
+        teamBPaymentState: "held",
+        teamAPayerUid: captainA,
+        teamBPayerUid: captainB,
+        teamAAmountDue: 1000,
+        teamBAmountDue: 1000,
+        confirmedVenue: { zoneId, branchId: "branch-1", venueName: "Synthetic Challenge Venue" },
+        captainVenueChoices: {
+          [String(captainA)]: { zoneId, branchId: "branch-1" },
+          [String(captainB)]: { zoneId, branchId: "branch-1" },
+        },
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      await ctx.db.patch(challengeId, {
+        teamAHoldReference: `team_challenge_hold:${String(challengeId)}:teamA`,
+        teamBHoldReference: `team_challenge_hold:${String(challengeId)}:teamB`,
+      });
+      await ctx.db.insert("userBlocks", {
+        userId: playerA,
+        blockedUserId: playerB,
+        source: "user_action",
+        createdAt: 2,
+      });
+      return { challengeId, captainA, playerA, captainB, playerB };
+    });
+
+    for (const [userId, side] of [[fixture.captainA, "teamA"], [fixture.captainB, "teamB"]] as const) {
+      await t.mutation(internal.wallet.holdFunds, {
+        userId,
+        amount: 1000,
+        reference: `team_challenge_hold:${String(fixture.challengeId)}:${side}`,
+        metadata: { source: "team_challenge_hold", challengeId: String(fixture.challengeId), side },
+      });
+    }
+
+    const before = await t.run(async (ctx) => ({
+      challenge: await ctx.db.get(fixture.challengeId),
+      rooms: await ctx.db.query("matchrooms").take(10),
+      notifications: await ctx.db.query("notifications").take(20),
+      users: await Promise.all([fixture.captainA, fixture.playerA, fixture.captainB, fixture.playerB].map((id) => ctx.db.get(id))),
+      ledger: await ctx.db.query("walletTransactions").take(20),
+    }));
+
+    await expect(t.mutation(internal.matchrooms.createTeamChallengeMatchroom, { challengeId: fixture.challengeId }))
+      .rejects.toMatchObject({ data: { code: "BLOCKED_MATCHROOM_PARTICIPANT" } });
+
+    expect(await t.run(async (ctx) => ({
+      challenge: await ctx.db.get(fixture.challengeId),
+      rooms: await ctx.db.query("matchrooms").take(10),
+      notifications: await ctx.db.query("notifications").take(20),
+      users: await Promise.all([fixture.captainA, fixture.playerA, fixture.captainB, fixture.playerB].map((id) => ctx.db.get(id))),
+      ledger: await ctx.db.query("walletTransactions").take(20),
+    }))).toEqual(before);
+  });
+});
