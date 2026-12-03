@@ -447,3 +447,8 @@ The public `inviteToTeam` and `respondToTeamInvite` mutations trusted caller-sup
 ### PRIV-001 established-DM interaction boundary follow-up - 2026-12-04
 
 Review of the other public DM mutations found that an existing block prevented `sendMessage` but still allowed generating an attachment upload URL, reacting to an old message, and editing a sent message. These operations now apply the same reciprocal block check. Per-user message deletion remains available as a personal history control, and historical reads remain available. The focused DM tests verify upload/reaction/edit rejection and unchanged historical message content, plus both directions of send rejection; `playerBlocking.test.ts` passed 10/10. The paired player-blocking and social-invitation suites passed 17/17. `npm run typecheck` passed.
+
+
+### PRIV-001 team join request compatibility and authorization - 2026-12-04
+
+Team join requests were not checked against a reciprocal block with the captain, and captain approval did not recheck a block added after the request. `respondToJoinRequest` also trusted the caller-supplied captain ID. The request path now rejects an incompatible requester/captain pair; the approval path authenticates the captain and rechecks the pair before any roster or notification change. Focused tests cover both request block directions, late blocking before approval, and attempted captain impersonation, with team/request/member state unchanged on rejection. `socialBlockingInteractions.test.ts` passed 11/11. `npm run typecheck` passed.

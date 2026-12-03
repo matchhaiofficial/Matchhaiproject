@@ -185,4 +185,113 @@ describe("PRIV-001 social interaction block boundaries", () => {
     expect(after.invite?.status).toBe("pending");
     expect(after.members).toHaveLength(0);
   });
+
+  test.each([
+    ["requester blocked captain", "join-request-a", "join-request-b"],
+    ["captain blocked requester", "join-request-b", "join-request-a"],
+  ])("team join request rejects either block direction (%s)", async (_label, blockerAuth, blockedAuth) => {
+    const t = convexTest(schema, modules);
+    const fixture = await t.run(async (ctx) => {
+      const requesterId = await ctx.db.insert("users", player("join-request-a", "requester"));
+      const captainId = await ctx.db.insert("users", player("join-request-b", "captain"));
+      const teamId = await ctx.db.insert("teams", {
+        name: "Request Team", nameLower: "request team", game: "cs2", captainUid: captainId,
+        captainUsername: "captain", memberUids: [String(captainId)], memberCount: 1,
+        maxMembers: 5, status: "active", createdAt: 1, updatedAt: 1,
+      });
+      const ids = new Map([["join-request-a", requesterId], ["join-request-b", captainId]]);
+      await ctx.db.insert("userBlocks", {
+        userId: ids.get(blockerAuth)!,
+        blockedUserId: ids.get(blockedAuth)!,
+        createdAt: 2,
+        source: "user_action",
+      });
+      return { requesterId, teamId };
+    });
+
+    await expect(t.withIdentity({ subject: "join-request-a" }).mutation(api.teams.requestToJoinTeam, {
+      teamId: fixture.teamId,
+      fromUid: fixture.requesterId,
+      fromUsername: "requester",
+    })).rejects.toThrow(/team is not available/i);
+    expect(await t.run((ctx) => ctx.db.query("notifications").take(10))).toHaveLength(0);
+  });
+
+  test("captain approval rechecks a block added after a team join request", async () => {
+    const t = convexTest(schema, modules);
+    const fixture = await t.run(async (ctx) => {
+      const requesterId = await ctx.db.insert("users", player("join-accept-requester", "join-requester"));
+      const captainId = await ctx.db.insert("users", player("join-accept-captain", "join-captain"));
+      const teamId = await ctx.db.insert("teams", {
+        name: "Approval Team", nameLower: "approval team", game: "cs2", captainUid: captainId,
+        captainUsername: "join-captain", memberUids: [String(captainId)], memberCount: 1,
+        maxMembers: 5, status: "active", createdAt: 1, updatedAt: 1,
+      });
+      const notificationId = await ctx.db.insert("notifications", {
+        toUid: captainId,
+        fromUid: requesterId,
+        fromUsername: "join-requester",
+        type: "team.join_request",
+        status: "pending",
+        teamId,
+        teamName: "Approval Team",
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      await ctx.db.insert("userBlocks", { userId: requesterId, blockedUserId: captainId, createdAt: 2, source: "user_action" });
+      return { requesterId, captainId, teamId, notificationId };
+    });
+
+    await expect(t.withIdentity({ subject: "join-accept-captain" }).mutation(api.teams.respondToJoinRequest, {
+      notificationId: fixture.notificationId,
+      captainUid: fixture.captainId,
+      accept: true,
+    })).rejects.toThrow(/no longer available/i);
+    const after = await t.run(async (ctx) => ({
+      team: await ctx.db.get(fixture.teamId),
+      request: await ctx.db.get(fixture.notificationId),
+      members: await ctx.db.query("teamMembers").withIndex("by_teamId", (q) => q.eq("teamId", fixture.teamId)).take(10),
+    }));
+    expect(after.team?.memberUids).toEqual([String(fixture.captainId)]);
+    expect(after.team?.memberCount).toBe(1);
+    expect(after.request?.status).toBe("pending");
+    expect(after.members).toHaveLength(0);
+  });
+
+  test("team join request response cannot impersonate the captain", async () => {
+    const t = convexTest(schema, modules);
+    const fixture = await t.run(async (ctx) => {
+      const requesterId = await ctx.db.insert("users", player("join-spoof-requester", "spoof-requester"));
+      const captainId = await ctx.db.insert("users", player("join-spoof-captain", "spoof-captain"));
+      const teamId = await ctx.db.insert("teams", {
+        name: "Spoof Team", nameLower: "spoof team", game: "cs2", captainUid: captainId,
+        captainUsername: "spoof-captain", memberUids: [String(captainId)], memberCount: 1,
+        maxMembers: 5, status: "active", createdAt: 1, updatedAt: 1,
+      });
+      const notificationId = await ctx.db.insert("notifications", {
+        toUid: captainId,
+        fromUid: requesterId,
+        fromUsername: "spoof-requester",
+        type: "team.join_request",
+        status: "pending",
+        teamId,
+        teamName: "Spoof Team",
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      return { requesterId, captainId, teamId, notificationId };
+    });
+
+    await expect(t.withIdentity({ subject: "join-spoof-requester" }).mutation(api.teams.respondToJoinRequest, {
+      notificationId: fixture.notificationId,
+      captainUid: fixture.captainId,
+      accept: true,
+    })).rejects.toThrow(/only perform this action for your own account/i);
+    const after = await t.run(async (ctx) => ({
+      team: await ctx.db.get(fixture.teamId),
+      request: await ctx.db.get(fixture.notificationId),
+    }));
+    expect(after.team?.memberUids).toEqual([String(fixture.captainId)]);
+    expect(after.request?.status).toBe("pending");
+  });
 });

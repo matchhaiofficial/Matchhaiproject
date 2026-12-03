@@ -1051,6 +1051,7 @@ export const respondToJoinRequest = mutation({
     accept: v.boolean(),
   },
   handler: async (ctx, args) => {
+    await getAuthenticatedConvexUser(ctx, args.captainUid);
     const notif = await ctx.db.get(args.notificationId);
     if (!notif) throw new Error("Request not found");
     if (notif.status !== "pending") throw new Error("Already handled");
@@ -1091,6 +1092,9 @@ export const respondToJoinRequest = mutation({
     // Accept flow
     const requesterUid = notif.fromUid;
     if (!requesterUid) throw new Error("Requester not found");
+    if (await isEitherUserBlocked(ctx, args.captainUid, requesterUid)) {
+      throw new Error("This join request is no longer available.");
+    }
 
     // Check capacity
     if (team.memberCount >= getTeamRosterCapacity(team)) {
@@ -1218,6 +1222,9 @@ export const requestToJoinTeam = mutation({
 
     const team = await ctx.db.get(args.teamId);
     assertActiveTeam(team);
+    if (await isEitherUserBlocked(ctx, args.fromUid, team.captainUid)) {
+      throw new Error("This team is not available.");
+    }
 
     if (team.memberCount >= getTeamRosterCapacity(team)) throw new Error("Team is full");
 
