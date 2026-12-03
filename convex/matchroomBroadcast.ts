@@ -15,7 +15,6 @@ import { withBookingRequestLifecycleDueAt } from "./maintenanceDue";
 import { requireCurrentUser } from "./authz";
 import { getKarachiDayStartMillis } from "./karachiDateTime";
 import { reconcileResourceLegacyAssignment } from "./bookingConflicts";
-import { interruptAccountDeletionForIncomingFunds } from "./wallet";
 
 export const BROADCAST_COUNTER_RESPONSE_WINDOW_MS = BROADCAST_COUNTER_RESPONSE_WINDOW_MS_FROM_TIMING;
 const PC_SETUP_GAME_KEYS = ["cs2", "cs16", "valorant"] as const;
@@ -409,90 +408,6 @@ export async function closeBroadcastOfferRequest(
   await releaseHeldResourcesForBroadcastRequest(ctx, input.request, now);
 }
 
-function belongsToMatchroomPayment(transaction: any, matchroomId: Id<"matchrooms">) {
-  const matchroomIdString = String(matchroomId);
-  const metadataMatchroomId = String(transaction?.metadata?.matchroomId || "").trim();
-  const reference = String(transaction?.reference || "");
-  if (metadataMatchroomId === matchroomIdString) return true;
-  return reference.startsWith(`matchroom_slot_${matchroomIdString}_`) ||
-    reference === `matchroom_create:${matchroomIdString}`;
-}
-
-async function refundBroadcastPayments(ctx: any, room: any, reason: string) {
-  const participantIds = normalizeStringList([
-    ...(room?.playerUids || []),
-    room?.hostUid,
-  ]);
-
-  for (const participantId of participantIds) {
-    let userRecord: any = null;
-    try {
-      userRecord = await ctx.db.get(participantId as Id<"users">);
-    } catch {
-      userRecord = null;
-    }
-    if (!userRecord) continue;
-
-    const walletTransactions = await ctx.db
-      .query("walletTransactions")
-      .withIndex("by_userId", (q: any) => q.eq("userId", userRecord._id))
-      .collect();
-
-    const refundable = walletTransactions.filter((transaction: any) => {
-      if (transaction.type === "refund") return false;
-      if (transaction.type === "hold" || transaction.type === "hold_release" || transaction.type === "hold_capture") return false;
-      if (transaction.status !== "completed") return false;
-      return belongsToMatchroomPayment(transaction, room._id);
-    });
-
-    if (!refundable.length) continue;
-
-    let walletBalance = Number(userRecord.walletBalance || 0);
-    let refundedAmount = 0;
-
-    for (const transaction of refundable) {
-      const refundReference = `broadcast_refund:${String(room._id)}:${String(transaction._id)}`;
-      const existingRefund = await ctx.db
-        .query("walletTransactions")
-        .withIndex("by_reference", (q: any) => q.eq("reference", refundReference))
-        .unique();
-      if (existingRefund) continue;
-
-      const amount = Number(transaction.amount || 0);
-      if (!Number.isFinite(amount) || amount <= 0) continue;
-
-      walletBalance += amount;
-      refundedAmount += amount;
-      await ctx.db.insert("walletTransactions", {
-        userId: userRecord._id,
-        type: "refund",
-        amount,
-        status: "completed",
-        reference: refundReference,
-        metadata: {
-          matchroomId: String(room._id),
-          originalTransactionId: String(transaction._id),
-          originalReference: transaction.reference || null,
-          reason,
-        },
-        createdAt: Date.now(),
-      });
-    }
-
-    if (refundedAmount <= 0) continue;
-    const deletionPatch = await interruptAccountDeletionForIncomingFunds(
-      ctx,
-      userRecord,
-      "a broadcast cancellation refund arrived",
-    );
-    await ctx.db.patch(userRecord._id, {
-      walletBalance,
-      ...deletionPatch,
-      updatedAt: Date.now(),
-    });
-  }
-}
-
 async function notifyMatchroomParticipants(ctx: any, room: any, input: {
   body: string;
   title: string;
@@ -529,40 +444,6 @@ async function notifyMatchroomParticipants(ctx: any, room: any, input: {
         zoneId: room.confirmedZoneId || room.zoneId || null,
         branchId: room.confirmedBranchId || room.branchId || null,
         broadcastAreas: room.broadcastAreas || [],
-        href: `/matchrooms/${String(room._id)}`,
-      },
-    });
-  }
-}
-
-async function notifyRefundCompletion(ctx: any, room: any) {
-  const participantIds = normalizeStringList([
-    ...(room?.playerUids || []),
-    room?.hostUid,
-  ]);
-
-  for (const participantId of participantIds) {
-    let userRecord: any = null;
-    try {
-      userRecord = await ctx.db.get(participantId as Id<"users">);
-    } catch {
-      userRecord = null;
-    }
-    if (!userRecord) continue;
-
-    await ctx.runMutation(internal.notifications.createCanonicalFromServer, {
-      type: "operations.general",
-      toUid: userRecord._id,
-      status: "pending",
-      dedupeKey: `broadcast.refund_completed:${String(room._id)}:${String(userRecord._id)}`,
-      dedupePolicy: "replace_active",
-      matchroomId: room._id,
-      entity: { kind: "matchroom", id: String(room._id) },
-      route: `/matchrooms/${String(room._id)}`,
-      title: "Refund completed",
-      body: "Your payment for this broadcast matchroom was refunded to your MatchHai wallet.",
-      data: {
-        matchroomId: String(room._id),
         href: `/matchrooms/${String(room._id)}`,
       },
     });
