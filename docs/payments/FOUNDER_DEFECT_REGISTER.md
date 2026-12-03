@@ -452,3 +452,8 @@ Review of the other public DM mutations found that an existing block prevented `
 ### PRIV-001 team join request compatibility and authorization - 2026-12-04
 
 Team join requests were not checked against a reciprocal block with the captain, and captain approval did not recheck a block added after the request. `respondToJoinRequest` also trusted the caller-supplied captain ID. The request path now rejects an incompatible requester/captain pair; the approval path authenticates the captain and rechecks the pair before any roster or notification change. Focused tests cover both request block directions, late blocking before approval, and attempted captain impersonation, with team/request/member state unchanged on rejection. `socialBlockingInteractions.test.ts` passed 11/11. `npm run typecheck` passed.
+
+
+### PRIV-001 team challenge chat block recheck - 2026-12-04
+
+An accepted challenge's captain chat still allowed messages and attachment URLs after one captain blocked the other. Challenge chat write operations now recheck reciprocal blocks across the chat's authorized participants before presence, message, upload, reaction, edit, or pin state changes. Historical message reads and read receipts remain available. The public send path regression creates an accepted isolated challenge, adds a late block, and confirms no chat row/message or sender-presence change. `teamChallengeBlocking.test.ts` passed 7/7. `npm run typecheck` passed.

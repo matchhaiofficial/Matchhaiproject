@@ -286,4 +286,58 @@ describe("PRIV-001 team challenge admission", () => {
       notifications: await ctx.db.query("notifications").take(10),
     }))).toEqual(before);
   });
+
+  test("a later captain block prevents new messages in the existing challenge chat", async () => {
+    const t = convexTest(schema, modules);
+    const fixture = await t.run(async (ctx) => {
+      const captainA = await ctx.db.insert("users", player("chat-block-captain-a", "chat_captain_a"));
+      const captainB = await ctx.db.insert("users", player("chat-block-captain-b", "chat_captain_b"));
+      const teamAId = await ctx.db.insert("teams", {
+        name: "Chat Team A", nameLower: "chat team a", game: "cs2", captainUid: captainA,
+        captainUsername: "chat_captain_a", memberUids: [String(captainA)], memberCount: 1,
+        maxMembers: 1, status: "active", createdAt: 1, updatedAt: 1,
+      });
+      const teamBId = await ctx.db.insert("teams", {
+        name: "Chat Team B", nameLower: "chat team b", game: "cs2", captainUid: captainB,
+        captainUsername: "chat_captain_b", memberUids: [String(captainB)], memberCount: 1,
+        maxMembers: 1, status: "active", createdAt: 1, updatedAt: 1,
+      });
+      const challengeId = await ctx.db.insert("teamChallenges", {
+        challengerTeamId: teamAId,
+        opponentTeamId: teamBId,
+        challengerTeamName: "Chat Team A",
+        opponentTeamName: "Chat Team B",
+        game: "cs2",
+        status: "accepted",
+        captainAUid: captainA,
+        captainAName: "chat_captain_a",
+        captainBUid: captainB,
+        captainBName: "chat_captain_b",
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      await ctx.db.insert("userBlocks", {
+        userId: captainB,
+        blockedUserId: captainA,
+        source: "user_action",
+        createdAt: 2,
+      });
+      return { captainA, challengeId };
+    });
+
+    await expect(t.withIdentity({ subject: "chat-block-captain-a" }).mutation(api.teamChallengeChat.sendMessage, {
+      chatId: String(fixture.challengeId),
+      text: "Must not reach the blocked captain",
+    })).rejects.toThrow(/challenge chat is no longer available/i);
+
+    const after = await t.run(async (ctx) => ({
+      chat: await ctx.db.query("teamChallengeChats").withIndex("by_chatId", (q) => q.eq("chatId", String(fixture.challengeId))).unique(),
+      messages: await ctx.db.query("teamChallengeChatMessages").withIndex("by_chatId", (q) => q.eq("chatId", String(fixture.challengeId))).take(10),
+      sender: await ctx.db.get(fixture.captainA),
+    }));
+    expect(after.chat).toBeNull();
+    expect(after.messages).toHaveLength(0);
+    expect(after.sender?.isOnline).toBe(false);
+    expect(after.sender?.lastActiveAt).toBeUndefined();
+  }, 30000);
 });

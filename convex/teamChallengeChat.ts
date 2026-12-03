@@ -13,6 +13,7 @@ import {
   createParticipantProfileCache,
 } from "./chatListHelpers";
 import { markUserPresent } from "./presence";
+import { isEitherUserBlocked } from "./userBlockPolicy";
 
 const chatMessageTypeValidator = v.union(
   v.literal("text"),
@@ -169,6 +170,17 @@ async function requireChatParticipant(ctx: any, chatId: string) {
   return access;
 }
 
+async function requireUnblockedChatParticipant(ctx: any, chatId: string) {
+  const access = await requireChatParticipant(ctx, chatId);
+  for (const participantId of access.participantIds) {
+    if (String(participantId) === String(access.userId)) continue;
+    if (await isEitherUserBlocked(ctx, access.userId, participantId)) {
+      throw new Error("This challenge chat is no longer available.");
+    }
+  }
+  return access;
+}
+
 export const getChat = query({
   args: { chatId: v.string() },
   handler: async (ctx, args) => {
@@ -264,7 +276,7 @@ export const listMessages = query({
 export const generateChatUploadUrl = mutation({
   args: { chatId: v.string() },
   handler: async (ctx, args) => {
-    await requireChatParticipant(ctx, args.chatId);
+    await requireUnblockedChatParticipant(ctx, args.chatId);
     return await ctx.storage.generateUploadUrl();
   },
 });
@@ -287,7 +299,7 @@ export const sendMessage = mutation({
     ),
   },
   handler: async (ctx, args) => {
-    const { userId, chat, challenge, participantIds } = await requireChatParticipant(ctx, args.chatId);
+    const { userId, chat, challenge, participantIds } = await requireUnblockedChatParticipant(ctx, args.chatId);
     if (!challenge) {
       throw new Error("Challenge chat not found");
     }
@@ -435,7 +447,7 @@ export const toggleReaction = mutation({
   handler: async (ctx, args) => {
     const message = await ctx.db.get(args.messageId);
     if (!message) throw new Error("Message not found");
-    const { userId } = await requireChatParticipant(ctx, message.chatId);
+    const { userId } = await requireUnblockedChatParticipant(ctx, message.chatId);
 
     const reactions: Array<{ emoji: string; userId: Id<"users">; createdAt: number }> =
       (message.reactions as any[]) || [];
@@ -462,7 +474,7 @@ export const editMessage = mutation({
   handler: async (ctx, args) => {
     const message = await ctx.db.get(args.messageId);
     if (!message) throw new Error("Message not found");
-    const { userId, challenge } = await requireChatParticipant(ctx, message.chatId);
+    const { userId, challenge } = await requireUnblockedChatParticipant(ctx, message.chatId);
 
     if (String(message.senderUid) !== String(userId)) {
       throw new Error("You can only edit your own messages");
@@ -496,7 +508,7 @@ export const pinMessage = mutation({
     messageId: v.string(),
   },
   handler: async (ctx, args) => {
-    const { userId, challenge } = await requireChatParticipant(ctx, args.chatId);
+    const { userId, challenge } = await requireUnblockedChatParticipant(ctx, args.chatId);
     // Captain-only for challenge chats
     const isCaptain =
       String(challenge.captainAUid) === String(userId) ||
@@ -530,7 +542,7 @@ export const unpinMessage = mutation({
     messageId: v.string(),
   },
   handler: async (ctx, args) => {
-    const { userId, challenge } = await requireChatParticipant(ctx, args.chatId);
+    const { userId, challenge } = await requireUnblockedChatParticipant(ctx, args.chatId);
     const isCaptain =
       String(challenge.captainAUid) === String(userId) ||
       String(challenge.captainBUid) === String(userId);

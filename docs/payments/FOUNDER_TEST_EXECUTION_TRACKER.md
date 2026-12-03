@@ -583,3 +583,8 @@ Applied reciprocal block checks to DM attachment URL generation, reactions, and 
 ### PRIV-001 team join request boundary follow-up - 2026-12-04
 
 Added reciprocal block rejection to team join request creation and final captain approval, plus authenticated-captain enforcement for the response mutation. `socialBlockingInteractions.test.ts` covers either block direction at request time, a block added before approval, and captain ID spoofing; all state remains unchanged on rejected actions. The suite passed 11/11. `npm run typecheck` passed.
+
+
+### PRIV-001 team challenge chat interaction boundary - 2026-12-04
+
+Added a reciprocal block recheck to team challenge chat write actions: send, upload URL, reaction, edit, pin, and unpin. A later captain block now prevents new cross-captain chat activity without deleting the challenge or historical chat. `npx vitest run convex-test/teamChallengeBlocking.test.ts` passed 7/7, including an accepted-challenge late-block message send with no message/chat/presence effects. `npm run typecheck` passed.
