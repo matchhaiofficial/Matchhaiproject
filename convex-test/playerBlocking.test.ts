@@ -151,6 +151,47 @@ describe("PRIV-001 player blocking behavior", () => {
     expect(updatedRoom?.playerUids).toContain(String(reporterId));
   }, 30000);
 
+  test("friend lists and friendship status hide legacy friendships across reciprocal blocks", async () => {
+    const t = convexTest(schema, modules);
+    const fixture = await t.run(async (ctx) => {
+      const aId = await ctx.db.insert("users", player("legacy-friend-a", "legacy-a"));
+      const bId = await ctx.db.insert("users", player("legacy-friend-b", "legacy-b"));
+      await ctx.db.insert("friendships", { userId: aId, friendId: bId, friendUsername: "legacy-b", createdAt: 1 });
+      await ctx.db.insert("friendships", { userId: bId, friendId: aId, friendUsername: "legacy-a", createdAt: 1 });
+      await ctx.db.insert("userBlocks", { userId: aId, blockedUserId: bId, createdAt: 2 });
+      return { aId, bId };
+    });
+
+    await expect(t.withIdentity({ subject: "legacy-friend-a" }).query(api.social.listFriends, {
+      userId: fixture.aId,
+    })).resolves.toEqual([]);
+    await expect(t.withIdentity({ subject: "legacy-friend-b" }).query(api.social.listFriends, {
+      userId: fixture.bId,
+    })).resolves.toEqual([]);
+    await expect(t.withIdentity({ subject: "legacy-friend-a" }).query(api.social.listFriendsForGame, {
+      userId: fixture.aId,
+      game: "cs2",
+    })).resolves.toEqual([]);
+    await expect(t.withIdentity({ subject: "legacy-friend-b" }).query(api.social.listFriendsForGame, {
+      userId: fixture.bId,
+      game: "cs2",
+    })).resolves.toEqual([]);
+    await expect(t.withIdentity({ subject: "legacy-friend-a" }).query(api.social.areFriends, {
+      userId: fixture.aId,
+      friendId: fixture.bId,
+    })).resolves.toBe(false);
+    await expect(t.withIdentity({ subject: "legacy-friend-b" }).query(api.social.areFriends, {
+      userId: fixture.bId,
+      friendId: fixture.aId,
+    })).resolves.toBe(false);
+    await expect(t.withIdentity({ subject: "outsider-auth" }).query(api.social.listFriends, {
+      userId: fixture.aId,
+    })).rejects.toThrow();
+
+    expect(await t.run((ctx) => ctx.db.query("userBlocks").take(10))).toHaveLength(1);
+    expect(await t.run((ctx) => ctx.db.query("friendships").take(10))).toHaveLength(2);
+  });
+
   test("block direction is independent, idempotent, private, and safe to remove", async () => {
     const t = convexTest(schema, modules);
     const { aId, bId } = await t.run(async (ctx) => ({

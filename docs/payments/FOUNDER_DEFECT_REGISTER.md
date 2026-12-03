@@ -477,3 +477,8 @@ The invitation identity checks derive the actor from authentication but do not a
 ### Team invitation authorized success-path regression - 2026-12-04
 
 Added a positive-path case alongside the spoof and block failures: an authenticated captain can invite an existing friend and the intended authenticated recipient can accept; the invitation status, team roster, member count, and `teamMembers` row all settle as expected. `socialBlockingInteractions.test.ts` passed 14/14. `npm run typecheck` passed.
+
+
+### PRIV-001 legacy friendship visibility and query ownership - 2026-12-04
+
+`social.listFriends`, `listFriendsForGame`, and `areFriends` trusted the supplied user ID; friend lists also trusted legacy friendship rows even when a block row coexisted. Each query now requires the authenticated caller to own the requested user ID, and filters reciprocal block pairs. A focused fixture verifies both players see no friend/invite-list entry and `areFriends` returns false, while both legacy friendship rows and the block row remain unchanged. `playerBlocking.test.ts` passed 11/11. `npm run typecheck` passed.

@@ -41,6 +41,7 @@ function doesUserPlayGame(friend: any, game: string) {
 export const listFriends = query({
   args: { userId: v.id("users") },
   handler: async (ctx, args) => {
+    await requireSelf(ctx, args.userId);
     const friendships = await ctx.db
       .query("friendships")
       .withIndex("by_userId", (q) => q.eq("userId", args.userId))
@@ -51,6 +52,7 @@ export const listFriends = query({
     const friends = await Promise.all(
       friendships.map(async (f) => {
         const friend = await ctx.db.get(f.friendId);
+        if (await isEitherUserBlocked(ctx, args.userId, f.friendId)) return null;
         // Hide soft-deleted / admin-hidden accounts from friend lists so they
         // can never be surfaced as invite/search targets.
         if (friend && isUserHiddenFromPublic(friend)) return null;
@@ -89,6 +91,7 @@ export const listFriendsForGame = query({
     game: v.string(),
   },
   handler: async (ctx, args) => {
+    await requireSelf(ctx, args.userId);
     const friendships = await ctx.db
       .query("friendships")
       .withIndex("by_userId", (q) => q.eq("userId", args.userId))
@@ -98,6 +101,7 @@ export const listFriendsForGame = query({
     const friends = await Promise.all(
       friendships.map(async (f) => {
         const friend = await ctx.db.get(f.friendId);
+        if (await isEitherUserBlocked(ctx, args.userId, f.friendId)) return null;
         if (!friend || !doesUserPlayGame(friend, args.game)) return null;
         // Hide soft-deleted / admin-hidden accounts from invite lists.
         if (isUserHiddenFromPublic(friend)) return null;
@@ -158,6 +162,8 @@ export const areFriends = query({
     friendId: v.id("users"),
   },
   handler: async (ctx, args) => {
+    await requireSelf(ctx, args.userId);
+    if (await isEitherUserBlocked(ctx, args.userId, args.friendId)) return false;
     const friendship = await ctx.db
       .query("friendships")
       .withIndex("by_userId_and_friendId", (q) =>

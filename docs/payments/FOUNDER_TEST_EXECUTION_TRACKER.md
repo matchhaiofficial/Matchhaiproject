@@ -608,3 +608,8 @@ Adjusted identity enforcement to compare against `requireCurrentUser` without in
 ### Team invitation success-path verification - 2026-12-04
 
 The focused social boundary suite now verifies the normal authenticated captain invite and intended recipient acceptance path as well as reciprocal-block and spoofing rejections. It passed 14/14. `npm run typecheck` passed.
+
+
+### PRIV-001 legacy friend-list privacy boundary - 2026-12-04
+
+Self-scoped the friend-list, game-specific invite-list, and friendship-status queries, then filtered either block direction so legacy friendship rows cannot bypass current blocking. `playerBlocking.test.ts` verifies both users see no relationship while stored friendship/block history remains intact; suite passed 11/11. `npm run typecheck` passed.
