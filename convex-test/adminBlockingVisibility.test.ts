@@ -1,0 +1,133 @@
+import { convexTest } from "convex-test";
+import { describe, expect, test } from "vitest";
+import { api } from "../convex/_generated/api";
+import schema from "../convex/schema";
+import { modules } from "../convex/test.setup";
+
+function profile(authId: string, username: string, accountType: "player" | "zone" | "super_admin", role: string) {
+  return {
+    authId,
+    email: `${username}@example.test`,
+    fullName: username,
+    username,
+    usernameLower: username.toLowerCase(),
+    accountType,
+    role,
+    isOnline: false,
+    isVerified: true,
+    kycVerificationStatus: "verified" as const,
+    walletBalance: 0,
+    createdAt: 1,
+    updatedAt: 1,
+  };
+}
+
+describe("PRIV-001 authorized administrative visibility", () => {
+  test("zone owner and Super Admin retain matchroom access while cross-zone access is denied", async () => {
+    const t = convexTest(schema, modules);
+    const fixture = await t.run(async (ctx) => {
+      const host = await ctx.db.insert("users", profile("visibility-host", "blocked_host", "player", "player"));
+      const blockedViewer = await ctx.db.insert("users", profile("visibility-blocked-viewer", "blocked_viewer", "player", "player"));
+      const zoneOwner = await ctx.db.insert("users", profile("visibility-zone-owner", "zone_admin", "zone", "zone_admin"));
+      const otherZoneOwner = await ctx.db.insert("users", profile("visibility-other-zone", "other_zone_admin", "zone", "zone_admin"));
+      await ctx.db.insert("users", profile("visibility-super-admin", "super_admin", "super_admin", "super_admin"));
+      const zoneId = await ctx.db.insert("zones", {
+        ownerUid: zoneOwner,
+        name: "Authorized Synthetic Venue",
+        status: "active",
+        games: ["cs2"],
+        branches: [{ id: "branch-1", name: "Synthetic Branch" }],
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      const matchroomId = await ctx.db.insert("matchrooms", {
+        hostUid: String(host), hostName: "blocked_host", game: "cs2", title: "Authorized Walk-in Booking",
+        status: "open", bookingSource: "walkin", zoneId: String(zoneId), branchId: "branch-1",
+        maxPlayers: 4, currentPlayers: 1,
+        pricing: { perPlayer: 500, currency: "PKR" },
+        players: [{ uid: String(host), username: "blocked_host", joinedAt: 1, role: "Player" }],
+        playerUids: [String(host)],
+        slotsA: [{ slotId: "A1", uid: String(host), status: "confirmed" }, { slotId: "A2", status: "open" }],
+        slotsB: [{ slotId: "B1", status: "open" }, { slotId: "B2", status: "open" }],
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      await ctx.db.insert("userBlocks", {
+        userId: host,
+        blockedUserId: blockedViewer,
+        source: "user_action",
+        createdAt: 2,
+      });
+      return { matchroomId, zoneId };
+    });
+
+    await expect(t.withIdentity({ subject: "visibility-blocked-viewer" }).query(api.matchrooms.getById, {
+      matchroomId: String(fixture.matchroomId),
+    })).resolves.toBeNull();
+
+    const zoneRoom = await t.withIdentity({ subject: "visibility-zone-owner" }).query(api.matchrooms.getById, {
+      matchroomId: String(fixture.matchroomId),
+    });
+    expect(zoneRoom).toMatchObject({ _id: fixture.matchroomId, accessLevel: "full" });
+
+    const listed = await t.withIdentity({ subject: "visibility-zone-owner" }).query(api.zoneAdminBooking.listMatchroomsForZone, {
+      zoneId: String(fixture.zoneId),
+    });
+    expect(listed.map((row: any) => row._id)).toContain(fixture.matchroomId);
+    await expect(t.withIdentity({ subject: "visibility-other-zone" }).query(api.zoneAdminBooking.listMatchroomsForZone, {
+      zoneId: String(fixture.zoneId),
+    })).rejects.toThrow(/not authorized/i);
+
+    const adminRoom = await t.withIdentity({ subject: "visibility-super-admin" }).query(api.matchrooms.getById, {
+      matchroomId: String(fixture.matchroomId),
+    });
+    expect(adminRoom).toMatchObject({ _id: fixture.matchroomId, accessLevel: "full" });
+  });
+
+  test("zone report view hides reporter and moderation context while Super Admin can review it", async () => {
+    const t = convexTest(schema, modules);
+    const fixture = await t.run(async (ctx) => {
+      const zoneOwner = await ctx.db.insert("users", profile("report-zone-owner", "report_zone", "zone", "zone_admin"));
+      const reporter = await ctx.db.insert("users", profile("reporter-private", "private_reporter", "player", "player"));
+      const reported = await ctx.db.insert("users", profile("reported-private", "private_reported", "player", "player"));
+      await ctx.db.insert("users", profile("report-super-admin", "report_super_admin", "super_admin", "super_admin"));
+      const zoneId = await ctx.db.insert("zones", {
+        ownerUid: zoneOwner, name: "Report Venue", status: "active", games: ["cs2"], branches: [], createdAt: 1, updatedAt: 1,
+      });
+      const matchroomId = await ctx.db.insert("matchrooms", {
+        hostUid: String(reported), hostName: "private_reported", game: "cs2", title: "Reported Room", status: "open",
+        zoneId: String(zoneId), bookingSource: "walkin", maxPlayers: 4, currentPlayers: 1,
+        pricing: { perPlayer: 500, currency: "PKR" },
+        players: [{ uid: String(reported), username: "private_reported", joinedAt: 1, role: "Player" }],
+        playerUids: [String(reported)], createdAt: 1, updatedAt: 1,
+        slotsA: [], slotsB: [],
+      });
+      const reportId = await ctx.db.insert("reports", {
+        reporterUid: reporter,
+        reportedUserId: reported,
+        zoneId,
+        matchroomId,
+        type: "user_report",
+        status: "pending",
+        reason: "harassment",
+        description: "Synthetic report details.",
+        moderationNotes: [{ id: "note-1", note: "Private admin review", action: "note", authorName: "Synthetic Moderator", createdAt: 2 }],
+        reviewerNote: "Internal reviewer context",
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      return { reportId };
+    });
+
+    const zoneView = await t.withIdentity({ subject: "report-zone-owner" }).query(api.reports.getForMyZoneById, { reportId: fixture.reportId });
+    expect(zoneView?.description).toBe("Synthetic report details.");
+    expect(zoneView).not.toHaveProperty("reporterUid");
+    expect(zoneView).not.toHaveProperty("reportedUserId");
+    expect(zoneView).not.toHaveProperty("moderationNotes");
+    expect(zoneView).not.toHaveProperty("reviewerNote");
+
+    const superAdminView = await t.withIdentity({ subject: "report-super-admin" }).query(api.reports.getById, { reportId: fixture.reportId });
+    expect(superAdminView?.moderationNotes?.[0]?.note).toBe("Private admin review");
+    expect(superAdminView?.reporterUid).toBeDefined();
+  });
+});
