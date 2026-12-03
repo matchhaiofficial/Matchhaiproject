@@ -1,0 +1,157 @@
+import { convexTest } from "convex-test";
+import { afterEach, expect, test, vi } from "vitest";
+import { api, internal } from "../convex/_generated/api";
+import schema from "../convex/schema";
+import { modules } from "../convex/test.setup";
+
+afterEach(() => vi.unstubAllEnvs());
+
+test("venue rejection rolls back partial settlement when any hold lacks release evidence", async () => {
+  vi.stubEnv("MATCHHAI_ENV", "test");
+  vi.stubEnv("SKIP_KYC_VERIFICATION", "0");
+  const t = convexTest(schema, modules);
+  const now = Date.now();
+  const ids = await t.run(async (ctx) => {
+    const zoneOwnerId = await ctx.db.insert("users", {
+      authId: "settlement-zone-owner",
+      email: "settlement-zone-owner@example.test",
+      fullName: "Synthetic Zone Owner",
+      username: "settlement_zone_owner",
+      usernameLower: "settlement_zone_owner",
+      accountType: "zone",
+      isOnline: false,
+      kycVerificationStatus: "verified",
+      walletBalance: 100,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const playerId = await ctx.db.insert("users", {
+      authId: "settlement-booking-player",
+      email: "settlement-booking-player@example.test",
+      fullName: "Synthetic Booking Player",
+      username: "settlement_booking_player",
+      usernameLower: "settlement_booking_player",
+      accountType: "player",
+      isOnline: false,
+      kycVerificationStatus: "verified",
+      walletBalance: 100,
+      walletHeldBalance: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const zoneId = await ctx.db.insert("zones", {
+      ownerUid: zoneOwnerId,
+      name: "Synthetic Settlement Venue",
+      status: "active",
+      games: ["cs2"],
+      branches: [{ id: "settlement-branch", name: "Synthetic Branch" }],
+      pricing: { pc: { standard: { price: 25 } } },
+      createdAt: now,
+      updatedAt: now,
+    });
+    const matchroomId = await ctx.db.insert("matchrooms", {
+      hostUid: String(playerId),
+      hostName: "settlement_booking_player",
+      game: "cs2",
+      title: "Synthetic Venue Rejection",
+      status: "open",
+      maxPlayers: 2,
+      currentPlayers: 1,
+      players: [{ uid: String(playerId), username: "settlement_booking_player", joinedAt: now }],
+      playerUids: [String(playerId)],
+      locationMode: "zone",
+      zoneId: String(zoneId),
+      pricing: { perPlayer: 25, currency: "PKR" },
+      slotsA: [{ slotId: "A1", uid: String(playerId), status: "confirmed" }],
+      slotsB: [{ slotId: "B1", status: "open" }],
+      createdAt: now,
+      updatedAt: now,
+    });
+    const requestId = await ctx.db.insert("bookingRequests", {
+      userId: playerId,
+      gameKey: "cs2",
+      zoneId,
+      userName: "settlement_booking_player",
+      title: "Synthetic booking request",
+      status: "open",
+      requestKind: "direct_zone",
+      workflowVersion: "canonical_v2",
+      preferredDate: now + 7 * 24 * 60 * 60 * 1000,
+      preferredTime: "19:00",
+      locationMode: "zone",
+      playerCount: 1,
+      matchroomId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const validIntentId = await ctx.db.insert("bookingIntents", {
+      matchroomId,
+      createdByUid: playerId,
+      createdByUsername: "settlement_booking_player",
+      side: "A",
+      selectedSlots: [0],
+      selectedSlotIds: ["A2"],
+      status: "confirmed",
+      paymentStatus: "paid",
+      heldStatus: "none",
+      pricing: { totalCost: 25, perPlayerCost: 25, currency: "PKR" },
+      createdAt: now,
+      updatedAt: now,
+    });
+    const intentId = await ctx.db.insert("bookingIntents", {
+      matchroomId,
+      createdByUid: playerId,
+      createdByUsername: "settlement_booking_player",
+      side: "A",
+      selectedSlots: [1],
+      selectedSlotIds: ["A3"],
+      status: "confirmed",
+      paymentStatus: "paid",
+      heldStatus: "held",
+      heldAmount: 25,
+      // A missing original hold reference must prevent the settlement from
+      // claiming that this payment was safely released.
+      pricing: { totalCost: 25, perPlayerCost: 25, currency: "PKR" },
+      createdAt: now,
+      updatedAt: now,
+    });
+    return { zoneOwnerId, playerId, zoneId, matchroomId, requestId, validIntentId, intentId };
+  });
+  const validHoldReference = `synthetic-rejection-hold:${String(ids.validIntentId)}`;
+  await t.mutation(internal.wallet.holdFunds, {
+    userId: ids.playerId,
+    amount: 25,
+    reference: validHoldReference,
+    metadata: { source: "booking_intent_payment_hold", matchroomId: String(ids.matchroomId), intentId: String(ids.validIntentId) },
+  });
+  await t.run((ctx) => ctx.db.patch(ids.validIntentId, {
+    heldStatus: "held", heldAmount: 25, heldReference: validHoldReference,
+  }));
+  const actor = t.withIdentity({ subject: "settlement-zone-owner" });
+  const readState = () => t.run(async (ctx) => ({
+    request: await ctx.db.get(ids.requestId),
+    room: await ctx.db.get(ids.matchroomId),
+    validIntent: await ctx.db.get(ids.validIntentId),
+    intent: await ctx.db.get(ids.intentId),
+    player: await ctx.db.get(ids.playerId),
+    ledger: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", ids.playerId)).take(10),
+    notifications: await ctx.db.query("notifications").withIndex("by_matchroomId", (q) => q.eq("matchroomId", ids.matchroomId)).take(10),
+  }));
+  const before = await readState();
+
+  await expect(actor.mutation(api.zoneAdminBooking.rejectBookingRequest, {
+    requestId: ids.requestId,
+    adminUid: String(ids.zoneOwnerId),
+    zoneId: String(ids.zoneId),
+    reason: "Synthetic settlement boundary",
+  })).rejects.toThrow(/settlement requires financial review/i);
+
+  expect(await readState()).toEqual(before);
+  expect(before.request?.status).toBe("open");
+  expect(before.room?.status).toBe("open");
+  expect(before.validIntent?.heldStatus).toBe("held");
+  expect(before.intent?.heldStatus).toBe("held");
+  expect(before.player).toMatchObject({ walletBalance: 75, walletHeldBalance: 25 });
+  expect(before.ledger).toHaveLength(1);
+  expect(before.notifications).toHaveLength(0);
+});
