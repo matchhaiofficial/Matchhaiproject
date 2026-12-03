@@ -2,6 +2,18 @@
 
 ## Authoritative status — 2026-12-03 continuation
 
+### Current bounded recheck — 2026-12-04
+
+The dedicated disposable verifier confirmed the disposable source root, Convex
+database/storage paths, loopback backend ports 3220/3221, and Metro 8082 process
+ownership. It stopped at the required Galaxy A32 authorization check because
+no authorized device was attached. The read-only deployment identity and
+fixture-status queries were then run directly from that verified disposable
+root and returned the expected deployment marker plus 18 accounts, 2 zones,
+4 branches, 48 resources, 2 teams and the synthetic PKR 240,000 fixture total.
+No Maestro flow or mutation ran. Physical/stateful verification remains gated
+on the device and a full successful verifier pass.
+
 Use [`stateful-e2e-results.md`](stateful-e2e-results.md) as the current record.
 The disposable verifier now completes bounded backend/deployment/fixture checks.
 All seven requested representative physical account flows passed, including

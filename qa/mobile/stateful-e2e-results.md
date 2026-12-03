@@ -394,3 +394,23 @@ bundle. No device route, database, account, or financial state was accessed.
 Do not use these listeners for a state-changing flow until the full disposable
 isolation verifier is rerun. This is a read-only availability update, not a
 resumption of the deferred comprehensive E2E campaign.
+
+### Disposable verifier and identity recheck - 2026-12-04
+
+The current primary-checkout verifier was run from the dedicated disposable
+source root. It verified the disposable source root, local Convex database and
+storage paths, loopback listener ownership for backend ports 3220/3221, and
+Metro 8082 ownership. It stopped at `authorized-phone-and-adb-reverse` because
+no authorized Galaxy A32 was attached; consequently the full verifier did not
+pass and no Maestro flow ran.
+
+The verifier's two server operations are read-only `query` functions. Their
+implementations were inspected, then both were invoked from the verified
+disposable root with inherited Convex deployment-selection variables cleared.
+The deployment query returned marker `matchhai-stateful-e2e-2026-12-02`,
+`disposable-local`, site port 3221. The fixture query returned seeded version 1,
+18 accounts, 2 zones, 4 branches, 48 resources, 2 teams and synthetic wallet
+credit total PKR 240,000. These queries did not mutate the disposable database.
+Physical flows remain gated on an attached authorized device, required reverse
+routes, and a full successful verifier run. The persistent ports 3210/3211 and
+Metro 8081 were not listening; no persistent database or credential was read.
