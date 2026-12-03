@@ -1,6 +1,6 @@
 import { convexTest } from "convex-test";
 import { expect, test } from "vitest";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import { modules } from "../convex/test.setup";
 
@@ -201,4 +201,162 @@ test("Super Admin cancellation is role-gated and releases the room resource", as
   expect(after.resource).toMatchObject({ lifecycleStatus: "available" });
   expect(after.resource?.matchroomId).toBeUndefined();
   expect(after.notifications.filter((row) => row.type === "match.cancelled")).toHaveLength(1);
+});
+
+test("Super Admin cancellation after venue payout refunds captured player funds but leaves payout posted", async () => {
+  const t = convexTest(schema, modules);
+  const fixture = await t.run(async (ctx) => {
+    const playerId = await ctx.db.insert("users", {
+      authId: "post-payout-cancel-player",
+      email: "post-payout-player@example.test",
+      fullName: "Synthetic Paid Player",
+      username: "post_payout_player",
+      usernameLower: "post_payout_player",
+      accountType: "player",
+      role: "player",
+      isOnline: false,
+      walletBalance: 500,
+      walletHeldBalance: 0,
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const ownerId = await ctx.db.insert("users", {
+      authId: "post-payout-cancel-owner",
+      email: "post-payout-owner@example.test",
+      fullName: "Synthetic Paid Venue",
+      username: "post_payout_owner",
+      usernameLower: "post_payout_owner",
+      accountType: "zone",
+      role: "zone_admin",
+      isOnline: false,
+      walletBalance: 0,
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const adminId = await ctx.db.insert("users", {
+      authId: "post-payout-cancel-admin",
+      email: "post-payout-admin@example.test",
+      fullName: "Synthetic Super Admin",
+      username: "post_payout_admin",
+      usernameLower: "post_payout_admin",
+      accountType: "super_admin",
+      role: "super_admin",
+      isOnline: false,
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const zoneId = await ctx.db.insert("zones", {
+      ownerUid: ownerId,
+      name: "Synthetic Post-Payout Venue",
+      status: "active",
+      games: ["cs2"],
+      branches: [{ id: "post-payout-branch", name: "Synthetic Branch" }],
+      normalPayoutRate: 0.9,
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const roomId = await ctx.db.insert("matchrooms", {
+      hostUid: String(playerId),
+      hostName: "post_payout_player",
+      game: "cs2",
+      title: "Synthetic Completed Paid Matchroom",
+      status: "completed",
+      maxPlayers: 2,
+      currentPlayers: 2,
+      players: [
+        { uid: String(playerId), username: "post_payout_player", joinedAt: 1 },
+        { uid: "post-payout-opponent", username: "synthetic_opponent", joinedAt: 1 },
+      ],
+      playerUids: [String(playerId), "post-payout-opponent"],
+      zoneId: String(zoneId),
+      zoneOwnerUid: String(ownerId),
+      zoneAdminApproved: true,
+      venueConfirmedAt: 1,
+      branchId: "post-payout-branch",
+      pricing: { perPlayer: 500, currency: "PKR" },
+      slotsA: [],
+      slotsB: [],
+      resultVerification: { status: "resolved", resolvedAt: 1, finalWinner: "team1" },
+      completedAt: 2,
+      venuePayoutStatus: "pending",
+      venuePayoutEligibleAt: 1,
+      createdAt: 1,
+      updatedAt: 3,
+    });
+    const payoutReference = `venue_payout:${String(roomId)}`;
+    const intentId = await ctx.db.insert("bookingIntents", {
+      matchroomId: roomId,
+      createdByUid: playerId,
+      createdByUsername: "post_payout_player",
+      side: "A",
+      selectedSlots: [0],
+      status: "confirmed",
+      paymentStatus: "paid",
+      heldStatus: "captured",
+      heldAmount: 500,
+      heldReference: undefined,
+      heldCapturedAt: 2,
+      pricing: { totalCost: 500, perPlayerCost: 500, currency: "PKR" },
+      createdAt: 1,
+      updatedAt: 2,
+    });
+    const holdReference = `synthetic-post-payout-hold:${String(intentId)}`;
+    await ctx.db.patch(intentId, { heldStatus: "held", heldReference: holdReference });
+    return { playerId, ownerId, adminId, roomId, intentId, payoutReference, holdReference };
+  });
+  await t.mutation(internal.wallet.holdFunds, {
+    userId: fixture.playerId,
+    amount: 500,
+    reference: fixture.holdReference,
+    metadata: { source: "booking_intent_payment_hold", matchroomId: String(fixture.roomId), intentId: String(fixture.intentId) },
+  });
+  await t.mutation(internal.wallet.captureHeldFunds, {
+    userId: fixture.playerId,
+    amount: 500,
+    reference: `capture:booking_intent:${String(fixture.intentId)}`,
+    originalHoldReference: fixture.holdReference,
+    metadata: { source: "booking_intent_capture", matchroomId: String(fixture.roomId), intentId: String(fixture.intentId) },
+  });
+  await t.run((ctx) => ctx.db.patch(fixture.intentId, { heldStatus: "captured", heldCapturedAt: 2 }));
+  const initialPayout = await t.mutation(internal.matchrooms.settleVenuePayoutAfterResult, {
+    matchroomId: fixture.roomId,
+  });
+  expect(initialPayout).toMatchObject({ ok: true, result: { status: "paid", amount: 450, reference: fixture.payoutReference } });
+  const admin = t.withIdentity({ subject: "post-payout-cancel-admin" });
+
+  await expect(admin.mutation(api.matchrooms.adminCancel, {
+    matchroomId: fixture.roomId,
+    adminUid: String(fixture.adminId),
+    reason: "Synthetic exceptional review",
+  })).resolves.toMatchObject({ ok: true });
+
+  const payoutRetry = await t.mutation(internal.matchrooms.settleVenuePayoutAfterResult, {
+    matchroomId: fixture.roomId,
+  });
+  expect(payoutRetry).toMatchObject({ ok: true, result: null });
+
+  const after = await t.run(async (ctx) => ({
+    room: await ctx.db.get(fixture.roomId),
+    intent: await ctx.db.get(fixture.intentId),
+    player: await ctx.db.get(fixture.playerId),
+    owner: await ctx.db.get(fixture.ownerId),
+    payoutTransactions: await ctx.db.query("walletTransactions")
+      .withIndex("by_reference", (q) => q.eq("reference", fixture.payoutReference)).collect(),
+    playerLedger: await ctx.db.query("walletTransactions")
+      .withIndex("by_userId", (q) => q.eq("userId", fixture.playerId)).order("asc").collect(),
+  }));
+
+  expect(after.room).toMatchObject({ status: "cancelled", venuePayoutStatus: "paid", venuePayoutAmount: 450 });
+  expect(after.intent?.heldStatus).toBe("refunded");
+  expect(after.player).toMatchObject({ walletBalance: 500, walletHeldBalance: 0 });
+  expect(after.owner).toMatchObject({ walletBalance: 450 });
+  expect(after.payoutTransactions).toHaveLength(1);
+  expect(after.payoutTransactions[0]).toMatchObject({
+    amount: 450,
+    status: "completed",
+    reference: fixture.payoutReference,
+    metadata: { grossAmount: 500, platformShareAmount: 50 },
+  });
+  expect(after.playerLedger.map((row) => row.type)).toEqual(["hold", "hold_capture", "refund"]);
+  expect(after.playerLedger[2]?.amount).toBe(500);
 });
