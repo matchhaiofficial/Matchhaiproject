@@ -36,7 +36,10 @@ describe("PRIV-001 authorized administrative visibility", () => {
         name: "Authorized Synthetic Venue",
         status: "active",
         games: ["cs2"],
-        branches: [{ id: "branch-1", name: "Synthetic Branch" }],
+        branches: [
+          { id: "branch-1", name: "Synthetic Branch" },
+          { id: "branch-2", name: "Second Synthetic Branch" },
+        ],
         createdAt: 1,
         updatedAt: 1,
       });
@@ -80,6 +83,14 @@ describe("PRIV-001 authorized administrative visibility", () => {
         players: [{ uid: String(host), username: "blocked_host", joinedAt: 2, role: "Player" }],
         playerUids: [String(host)], slotsA: [], slotsB: [], createdAt: 2, updatedAt: 2,
       });
+      const secondBranchRoomId = await ctx.db.insert("matchrooms", {
+        hostUid: String(host), hostName: "blocked_host", game: "cs2", title: "Second Branch Authorized Room",
+        status: "open", bookingSource: "zone_accepted", zoneAdminApproved: true,
+        zoneId: String(zoneId), branchId: "branch-2", maxPlayers: 4, currentPlayers: 1,
+        pricing: { perPlayer: 500, currency: "PKR" },
+        players: [{ uid: String(host), username: "blocked_host", joinedAt: 2.5, role: "Player" }],
+        playerUids: [String(host)], slotsA: [], slotsB: [], createdAt: 2.5, updatedAt: 2.5,
+      });
       const newestZoneRoomId = await ctx.db.insert("matchrooms", {
         hostUid: String(host), hostName: "blocked_host", game: "cs2", title: "Newest Authorized Zone Room",
         status: "open", bookingSource: "zone_accepted", zoneAdminApproved: true,
@@ -109,7 +120,7 @@ describe("PRIV-001 authorized administrative visibility", () => {
         source: "user_action",
         createdAt: 2,
       });
-      return { matchroomId, olderZoneRoomId, newestZoneRoomId, zoneId, otherZoneId, bookingRequestId, bookingIntentId, blockedViewer };
+      return { matchroomId, olderZoneRoomId, secondBranchRoomId, newestZoneRoomId, zoneId, otherZoneId, bookingRequestId, bookingIntentId, blockedViewer };
     });
 
     await expect(t.withIdentity({ subject: "visibility-blocked-viewer" }).query(api.matchrooms.getById, {
@@ -166,7 +177,7 @@ describe("PRIV-001 authorized administrative visibility", () => {
       limit: 1,
     });
     expect(firstPage).toMatchObject({
-      total: 3,
+      total: 4,
       isDone: false,
       continueCursor: "1",
     });
@@ -176,7 +187,13 @@ describe("PRIV-001 authorized administrative visibility", () => {
       limit: 1,
       cursor: firstPage.continueCursor,
     });
-    expect(secondPage.page[0]?._id).toBe(fixture.olderZoneRoomId);
+    expect(secondPage.page[0]).toMatchObject({ _id: fixture.secondBranchRoomId, branchId: "branch-2" });
+    const thirdPage = await t.withIdentity({ subject: "visibility-zone-owner" }).query(api.zoneAdminBooking.listMatchroomsPageForZone, {
+      zoneId: String(fixture.zoneId),
+      limit: 1,
+      cursor: secondPage.continueCursor,
+    });
+    expect(thirdPage.page[0]?._id).toBe(fixture.olderZoneRoomId);
     await expect(t.withIdentity({ subject: "visibility-other-zone" }).query(api.zoneAdminBooking.listMatchroomsPageForZone, {
       zoneId: String(fixture.zoneId),
       limit: 1,
