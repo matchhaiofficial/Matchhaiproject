@@ -482,3 +482,8 @@ Added a positive-path case alongside the spoof and block failures: an authentica
 ### PRIV-001 legacy friendship visibility and query ownership - 2026-12-04
 
 `social.listFriends`, `listFriendsForGame`, and `areFriends` trusted the supplied user ID; friend lists also trusted legacy friendship rows even when a block row coexisted. Each query now requires the authenticated caller to own the requested user ID, and filters reciprocal block pairs. A focused fixture verifies both players see no friend/invite-list entry and `areFriends` returns false, while both legacy friendship rows and the block row remain unchanged. `playerBlocking.test.ts` passed 11/11. `npm run typecheck` passed.
+
+
+### PRIV-001 team roster-wide admission compatibility - 2026-12-04
+
+The team admission checks previously compared a new member only with the captain. A block with a non-captain teammate could therefore allow a new team membership. All direct joins, join requests/approvals, and team invitation creation/acceptance now compare the joining player with the existing captain and roster. The guard fails closed when the stored roster exceeds the configured team capacity. A focused test verifies a non-captain block prevents both sending and late acceptance of an invitation without changing the roster, member count, pending notification, or member rows. `socialBlockingInteractions.test.ts` and `teamChallengeBlocking.test.ts` passed 22/22. `npm run typecheck` passed.

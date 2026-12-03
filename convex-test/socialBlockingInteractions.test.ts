@@ -171,6 +171,58 @@ describe("PRIV-001 social interaction block boundaries", () => {
     expect(after.member?.odxerId).toBe(fixture.inviteeId);
   });
 
+  test("team invite checks blocked non-captain teammates before creation and late acceptance", async () => {
+    const t = convexTest(schema, modules);
+    const fixture = await t.run(async (ctx) => {
+      const captainId = await ctx.db.insert("users", player("roster-block-captain", "roster-captain"));
+      const teammateId = await ctx.db.insert("users", player("roster-block-teammate", "roster-teammate"));
+      const inviteeId = await ctx.db.insert("users", player("roster-block-invitee", "roster-invitee"));
+      const teamId = await ctx.db.insert("teams", {
+        name: "Roster Guard Team", nameLower: "roster guard team", game: "cs2", captainUid: captainId,
+        captainUsername: "roster-captain", memberUids: [String(captainId), String(teammateId)], memberCount: 2,
+        maxMembers: 5, status: "active", createdAt: 1, updatedAt: 1,
+      });
+      const inviteId = await ctx.db.insert("notifications", {
+        toUid: inviteeId,
+        fromUid: captainId,
+        fromUsername: "roster-captain",
+        type: "team.invite",
+        status: "pending",
+        teamId,
+        teamName: "Roster Guard Team",
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      await ctx.db.insert("userBlocks", { userId: teammateId, blockedUserId: inviteeId, createdAt: 2, source: "user_action" });
+      return { captainId, teammateId, inviteeId, teamId, inviteId };
+    });
+
+    await expect(t.withIdentity({ subject: "roster-block-captain" }).mutation(api.teams.inviteToTeam, {
+      teamId: fixture.teamId,
+      fromUid: fixture.captainId,
+      toUid: fixture.inviteeId,
+    })).rejects.toThrow(/team is not available/i);
+    await expect(t.withIdentity({ subject: "roster-block-invitee" }).mutation(api.teams.respondToTeamInvite, {
+      notificationId: fixture.inviteId,
+      userId: fixture.inviteeId,
+      accept: true,
+    })).rejects.toThrow(/team is not available/i);
+
+    const after = await t.run(async (ctx) => ({
+      team: await ctx.db.get(fixture.teamId),
+      invite: await ctx.db.get(fixture.inviteId as Id<"notifications">),
+      extraMember: await ctx.db.query("teamMembers").withIndex("by_teamId_and_userId", (q) =>
+        q.eq("teamId", fixture.teamId).eq("odxerId", fixture.inviteeId)
+      ).unique(),
+      notifications: await ctx.db.query("notifications").take(10),
+    }));
+    expect(after.team?.memberUids).toEqual([String(fixture.captainId), String(fixture.teammateId)]);
+    expect(after.team?.memberCount).toBe(2);
+    expect(after.invite?.status).toBe("pending");
+    expect(after.extraMember).toBeNull();
+    expect(after.notifications).toHaveLength(1);
+  });
+
   test("team invite creation cannot impersonate the captain", async () => {
     const t = convexTest(schema, modules);
     const fixture = await t.run(async (ctx) => {
@@ -331,7 +383,7 @@ describe("PRIV-001 social interaction block boundaries", () => {
       notificationId: fixture.notificationId,
       captainUid: fixture.captainId,
       accept: true,
-    })).rejects.toThrow(/no longer available/i);
+    })).rejects.toThrow(/team is not available/i);
     const after = await t.run(async (ctx) => ({
       team: await ctx.db.get(fixture.teamId),
       request: await ctx.db.get(fixture.notificationId),

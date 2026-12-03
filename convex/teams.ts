@@ -4,6 +4,7 @@ import {
   internalMutation,
 } from "./_generated/server";
 import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
 import { assertNewGameEntityCreationAllowed } from "./gameAvailabilityPolicy";
 import { api, internal } from "./_generated/api";
 import { KYC_VERIFICATION_REQUIRED_MESSAGE, assertKycAccessAllowed } from "./kycGate";
@@ -156,6 +157,23 @@ async function requireTeamActionActor(ctx: any, expectedUid: string) {
     throw new Error("You can only perform this action for your own account");
   }
   return user;
+}
+
+async function assertCanJoinTeamWithCurrentRoster(ctx: any, team: any, joiningUserId: Id<"users">) {
+  const memberIds = Array.from(new Set([
+    String(team.captainUid || ""),
+    ...(Array.isArray(team.memberUids) ? team.memberUids.map(String) : []),
+  ].filter(Boolean)));
+  if (memberIds.length > getTeamRosterCapacity(team)) {
+    throw new Error("This team's roster is unavailable.");
+  }
+
+  for (const memberId of memberIds) {
+    const member = await resolveUserByAnyId(ctx, memberId);
+    if (member && await isEitherUserBlocked(ctx, joiningUserId, member._id)) {
+      throw new Error("This team is not available.");
+    }
+  }
 }
 
 // ============================================
@@ -422,9 +440,7 @@ export const addMember = mutation({
 
     const team = await ctx.db.get(args.teamId);
     assertActiveTeam(team);
-    if (await isEitherUserBlocked(ctx, args.userId, team.captainUid)) {
-      throw new Error("This team is not available.");
-    }
+    await assertCanJoinTeamWithCurrentRoster(ctx, team, args.userId);
 
     // Check if already a member
     if (team.memberUids.includes(args.userId)) {
@@ -822,9 +838,7 @@ export const inviteToTeam = mutation({
     if (!invitee || isUserHiddenFromPublic(invitee)) {
       throw new Error("This player is no longer available.");
     }
-    if (await isEitherUserBlocked(ctx, args.fromUid, args.toUid)) {
-      throw new Error("This player is not available.");
-    }
+    await assertCanJoinTeamWithCurrentRoster(ctx, team, args.toUid);
 
     // Check if already a member
     if (team.memberUids.includes(args.toUid)) {
@@ -971,9 +985,7 @@ export const respondToTeamInvite = mutation({
     }
     assertActiveTeam(team, TEAM_REMOVED_MESSAGE);
 
-    if (notif.fromUid && await isEitherUserBlocked(ctx, notif.fromUid, args.userId)) {
-      throw new Error("This invitation is no longer available.");
-    }
+    await assertCanJoinTeamWithCurrentRoster(ctx, team, args.userId);
 
     // Check user not already in a team for this game
     const gameTeams = await ctx.db
@@ -1103,9 +1115,7 @@ export const respondToJoinRequest = mutation({
     // Accept flow
     const requesterUid = notif.fromUid;
     if (!requesterUid) throw new Error("Requester not found");
-    if (await isEitherUserBlocked(ctx, args.captainUid, requesterUid)) {
-      throw new Error("This join request is no longer available.");
-    }
+    await assertCanJoinTeamWithCurrentRoster(ctx, team, requesterUid);
 
     // Check capacity
     if (team.memberCount >= getTeamRosterCapacity(team)) {
@@ -1233,9 +1243,7 @@ export const requestToJoinTeam = mutation({
 
     const team = await ctx.db.get(args.teamId);
     assertActiveTeam(team);
-    if (await isEitherUserBlocked(ctx, args.fromUid, team.captainUid)) {
-      throw new Error("This team is not available.");
-    }
+    await assertCanJoinTeamWithCurrentRoster(ctx, team, args.fromUid);
 
     if (team.memberCount >= getTeamRosterCapacity(team)) throw new Error("Team is full");
 
