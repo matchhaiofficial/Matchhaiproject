@@ -1,0 +1,82 @@
+import React from "react";
+import { act, render, screen } from "@testing-library/react-native";
+import { Text } from "react-native";
+import AuthProvider, { useAuth } from "../../src/context/AuthContext";
+import { loadCachedAuthSession } from "../../src/lib/authSessionCache";
+
+const mockGetSession = jest.fn();
+const mockStoreListen = jest.fn((..._args: unknown[]) => () => {});
+jest.mock("../../src/lib/auth-client", () => ({
+  authClient: {
+    getSession: (...args: unknown[]) => mockGetSession(...args),
+    signOut: jest.fn(),
+    $store: { listen: (...args: unknown[]) => mockStoreListen(...args) },
+  },
+}));
+jest.mock("../../src/lib/authSessionCache", () => ({
+  clearCachedAuthSession: jest.fn(async () => {}),
+  loadCachedAuthSession: jest.fn(async () => null),
+  saveCachedAuthSession: jest.fn(async () => {}),
+}));
+jest.mock("../../src/lib/convex", () => ({ convex: { query: jest.fn() } }));
+
+function AuthLoadingProbe() {
+  const { authUser, loading } = useAuth();
+  return <Text>{`${loading ? "Loading session" : "Auth ready"}:${authUser?.email || "signed out"}`}</Text>;
+}
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  mockGetSession.mockReset().mockImplementation(() => new Promise(() => {}));
+  (loadCachedAuthSession as jest.Mock).mockReset().mockResolvedValue(null);
+  mockStoreListen.mockClear();
+  jest.spyOn(console, "warn").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+test("auth bootstrap loading ends after 15 seconds when session retrieval never settles", async () => {
+  render(<AuthProvider><AuthLoadingProbe /></AuthProvider>);
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+  expect(screen.getByText("Loading session:signed out")).toBeOnTheScreen();
+
+  await act(async () => {
+    jest.advanceTimersByTime(14_999);
+    await Promise.resolve();
+  });
+  expect(screen.getByText("Loading session:signed out")).toBeOnTheScreen();
+
+  await act(async () => {
+    jest.advanceTimersByTime(1);
+    await Promise.resolve();
+  });
+  expect(screen.getByText("Auth ready:signed out")).toBeOnTheScreen();
+  expect(mockGetSession).toHaveBeenCalledTimes(1);
+});
+
+test("auth bootstrap timeout preserves an already restored cached identity", async () => {
+  (loadCachedAuthSession as jest.Mock).mockResolvedValue({
+    user: { id: "cached-auth-id", email: "cached@example.test", name: "Cached Player" },
+    session: {
+      id: "cached-session-id",
+      userId: "cached-auth-id",
+      expiresAt: new Date(Date.now() + 60_000),
+      token: "synthetic-cache-token",
+      createdAt: new Date(1),
+      updatedAt: new Date(1),
+    },
+  });
+
+  render(<AuthProvider><AuthLoadingProbe /></AuthProvider>);
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
+  expect(screen.getByText("Loading session:cached@example.test")).toBeOnTheScreen();
+
+  await act(async () => {
+    jest.advanceTimersByTime(15_000);
+    await Promise.resolve();
+  });
+  expect(screen.getByText("Auth ready:cached@example.test")).toBeOnTheScreen();
+});

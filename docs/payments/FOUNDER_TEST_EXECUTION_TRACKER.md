@@ -548,3 +548,7 @@ Source review confirmed the Wallet screen kept its full-page spinner active whil
 ### QA-013 pending join-request cancellation verification - 2026-12-04
 
 Added `convex-test/matchroomPendingRequestCancellation.test.ts` for the public `api.matchrooms.cancelUserPendingMatchroomRequests` mutation. It verifies the authenticated requester can expire their own pending matchroom join request once, that retries return count zero, and that other-player and non-matchroom join notifications remain pending. Wallet balances/holds, booking-intent rows, wallet transactions, and room roster/status remain unchanged. A different authenticated player cannot cancel the requester's notifications. The isolated suite passed 2/2. This function is notification-only; no cancellation or refund policy was introduced.
+
+### QA-001 auth bootstrap loading ceiling - 2026-12-04
+
+Source review confirmed `AuthContext.loading` depended on completion of the cache/session/profile bootstrap awaits without an elapsed-time ceiling. Added a 15-second loading deadline; late session completion can still update state, the existing cached identity is retained, and the deadline is cleared on normal completion or unmount. `__tests__/ui/AuthContextBootstrap.test.tsx` passed 2/2: never-resolving `getSession` releases the loading gate at the deadline, and a cached identity remains available afterward. `npm run typecheck` and `git diff --check` passed. This does not verify physical startup or the original Wallet native text error.

@@ -8,6 +8,7 @@ import { api } from "../../convex/_generated/api";
 import { Id, Doc } from "../../convex/_generated/dataModel";
 
 const PROFILE_FETCH_RETRY_DELAYS_MS = [0, 350, 900] as const;
+const AUTH_BOOTSTRAP_LOADING_TIMEOUT_MS = 15_000;
 
 async function queryUserProfileWithRetry(authId: string) {
   let lastError: unknown = null;
@@ -193,6 +194,11 @@ export default function AuthProvider({ children }: { children: any }) {
 
   useEffect(() => {
     let isMounted = true;
+    const loadingDeadline = setTimeout(() => {
+      if (!isMounted) return;
+      console.warn("[AuthContext] Session bootstrap is taking too long; continuing while session state remains unresolved.");
+      setLoading(false);
+    }, AUTH_BOOTSTRAP_LOADING_TIMEOUT_MS);
 
     const bootstrap = async () => {
       try {
@@ -219,6 +225,7 @@ export default function AuthProvider({ children }: { children: any }) {
           }
         }
       } finally {
+        clearTimeout(loadingDeadline);
         if (isMounted) {
           setLoading(false);
         }
@@ -245,6 +252,7 @@ export default function AuthProvider({ children }: { children: any }) {
 
     return () => {
       isMounted = false;
+      clearTimeout(loadingDeadline);
       if (unsubscribe) unsubscribe();
     };
   }, [applySessionState, clearAuthState, fetchUserProfile, recheckBeforeClearing]);
