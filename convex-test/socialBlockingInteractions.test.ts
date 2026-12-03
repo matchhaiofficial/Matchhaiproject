@@ -1,6 +1,7 @@
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
 import { api } from "../convex/_generated/api";
+import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { modules } from "../convex/test.setup";
 
@@ -123,6 +124,51 @@ describe("PRIV-001 social interaction block boundaries", () => {
       toUid: fixture.inviteeId,
     })).rejects.toThrow(/not available/i);
     expect(await t.run((ctx) => ctx.db.query("notifications").take(10))).toHaveLength(0);
+  });
+
+  test("authenticated captain invite and recipient acceptance still work", async () => {
+    const t = convexTest(schema, modules);
+    const fixture = await t.run(async (ctx) => {
+      const captainId = await ctx.db.insert("users", player("valid-invite-captain", "valid-captain"));
+      const inviteeId = await ctx.db.insert("users", player("valid-invite-target", "valid-target"));
+      const teamId = await ctx.db.insert("teams", {
+        name: "Valid Invite Team", nameLower: "valid invite team", game: "cs2", captainUid: captainId,
+        captainUsername: "valid-captain", memberUids: [String(captainId)], memberCount: 1,
+        maxMembers: 5, status: "active", createdAt: 1, updatedAt: 1,
+      });
+      await ctx.db.insert("friendships", {
+        userId: captainId,
+        friendId: inviteeId,
+        friendUsername: "valid-target",
+        createdAt: 1,
+      });
+      return { captainId, inviteeId, teamId };
+    });
+
+    const sent = await t.withIdentity({ subject: "valid-invite-captain" }).mutation(api.teams.inviteToTeam, {
+      teamId: fixture.teamId,
+      fromUid: fixture.captainId,
+      toUid: fixture.inviteeId,
+    });
+    expect(sent).toMatchObject({ ok: true, alreadyPending: false });
+
+    const accepted = await t.withIdentity({ subject: "valid-invite-target" }).mutation(api.teams.respondToTeamInvite, {
+      notificationId: sent.notificationId,
+      userId: fixture.inviteeId,
+      accept: true,
+    });
+    expect(accepted).toMatchObject({ ok: true });
+    const after = await t.run(async (ctx) => ({
+      team: await ctx.db.get(fixture.teamId),
+      invite: await ctx.db.get(sent.notificationId as Id<"notifications">),
+      member: await ctx.db.query("teamMembers").withIndex("by_teamId_and_userId", (q) =>
+        q.eq("teamId", fixture.teamId).eq("odxerId", fixture.inviteeId)
+      ).unique(),
+    }));
+    expect(after.team?.memberUids).toContain(String(fixture.inviteeId));
+    expect(after.team?.memberCount).toBe(2);
+    expect(after.invite?.status).toBe("accepted");
+    expect(after.member?.odxerId).toBe(fixture.inviteeId);
   });
 
   test("team invite creation cannot impersonate the captain", async () => {

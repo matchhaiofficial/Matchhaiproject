@@ -472,3 +472,8 @@ The DM block helper previously returned different error text depending on which 
 ### PRIV-001 invite-response authorization scope correction - 2026-12-04
 
 The invitation identity checks derive the actor from authentication but do not add a KYC gate to team invite response/decline or join-request response. This preserves prior response eligibility while preventing user-ID spoofing. KYC gates already present on team join/admission paths remain unchanged. `socialBlockingInteractions.test.ts` and `teamChallengeBlocking.test.ts` passed 20/20 after this adjustment; `npm run typecheck` passed.
+
+
+### Team invitation authorized success-path regression - 2026-12-04
+
+Added a positive-path case alongside the spoof and block failures: an authenticated captain can invite an existing friend and the intended authenticated recipient can accept; the invitation status, team roster, member count, and `teamMembers` row all settle as expected. `socialBlockingInteractions.test.ts` passed 14/14. `npm run typecheck` passed.

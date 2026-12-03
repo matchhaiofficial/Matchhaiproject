@@ -603,3 +603,8 @@ Collapsed self-block and blocked-by-other failures to one generic DM conversatio
 ### Team invitation authorization compatibility check - 2026-12-04
 
 Adjusted identity enforcement to compare against `requireCurrentUser` without introducing a new KYC condition on invitation responses. Existing KYC checks on team admission operations are unchanged. `socialBlockingInteractions.test.ts` plus `teamChallengeBlocking.test.ts` passed 20/20; `npm run typecheck` passed.
+
+
+### Team invitation success-path verification - 2026-12-04
+
+The focused social boundary suite now verifies the normal authenticated captain invite and intended recipient acceptance path as well as reciprocal-block and spoofing rejections. It passed 14/14. `npm run typecheck` passed.
