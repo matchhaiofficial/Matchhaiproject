@@ -32,6 +32,7 @@ import { assertNewGameEntityCreationAllowed } from "./gameAvailabilityPolicy";
 import { syncMatchroomMembers } from "./matchroomMembers";
 import { assertBranchOperatingHoursAvailable } from "./branchOperatingHours";
 import { getKarachiDateString, getKarachiDayStartMillis, parseKarachiDateTimeMillis } from "./karachiDateTime";
+import { assertUsersCanShareMatchroom } from "./userBlockPolicy";
 
 function normalizeGameKey(value?: string | null) {
   const gameKey = String(value || "").trim().toLowerCase();
@@ -3501,6 +3502,31 @@ async function createWalkInMatchroomFromValidatedArgs(ctx: any, args: any, actor
     }
 
     assertNewGameEntityCreationAllowed(args.gameKey);
+
+    // Zone-created walk-in rooms assign all known participants at creation,
+    // bypassing the player join path. Recheck every user identity present in
+    // the roster, slots, and captain fields before inserting the room or
+    // applying its wallet-funded creation charge.
+    const rawParticipantIds = new Set<string>([
+      actorUid,
+      ...(Array.isArray(args.playerUids) ? args.playerUids : []),
+      ...(Array.isArray(args.players) ? args.players.map((player: any) => player?.uid) : []),
+      ...(Array.isArray(args.knownPlayers) ? args.knownPlayers.map((player: any) => player?.uid) : []),
+      ...(Array.isArray(args.walkIn?.roster) ? args.walkIn.roster.map((player: any) => player?.uid) : []),
+      ...[...(Array.isArray(args.slotsA) ? args.slotsA : []), ...(Array.isArray(args.slotsB) ? args.slotsB : [])]
+        .flatMap((slot: any) => [slot?.uid, slot?.user?.uid, slot?.reservedForUid, slot?.reservedFor?.uid]),
+      args.captainUidA,
+      args.captainUidB,
+    ].map((uid) => String(uid || "").trim()).filter(Boolean));
+    const participantIds: Id<"users">[] = [];
+    for (const rawUid of rawParticipantIds) {
+      const userId = ctx.db.normalizeId("users", rawUid);
+      if (!userId || participantIds.some((existing) => String(existing) === String(userId))) continue;
+      if (await ctx.db.get(userId)) participantIds.push(userId);
+    }
+    for (let index = 0; index < participantIds.length; index += 1) {
+      await assertUsersCanShareMatchroom(ctx, participantIds[index], participantIds.slice(index + 1));
+    }
 
     const scheduledStartAt = parseKarachiDateTimeMillis(args.scheduledDate, args.scheduledTime);
     const scheduleValidation = validateWalkInScheduleWindow(scheduledStartAt, now);
