@@ -256,6 +256,8 @@ test("scheduled seat capture can occur while a full zone room still awaits venue
       currentPlayers: 2,
       players: [...room.players, { uid: String(secondPlayerId), username: "settlement_second_player", joinedAt: Date.now() }],
       playerUids: [...room.playerUids, String(secondPlayerId)],
+      slotsA: [{ slotId: "A1", uid: String(f.ids.playerId), status: "confirmed" }],
+      slotsB: [{ slotId: "B1", uid: String(secondPlayerId), status: "confirmed" }],
       scheduledStartAt: captureAt,
       startTime: captureAt,
       zoneAdminApproved: false,
@@ -292,6 +294,8 @@ test("public start paths reject an unapproved zone booking without capturing its
       currentPlayers: 2,
       players: [...room.players, { uid: "synthetic-second-player", username: "synthetic_second_player", joinedAt: Date.now() }],
       playerUids: [...room.playerUids, "synthetic-second-player"],
+      slotsA: [{ slotId: "A1", uid: String(f.ids.playerId), status: "confirmed" }],
+      slotsB: [{ slotId: "B1", uid: "synthetic-second-player", status: "confirmed" }],
       scheduledStartAt: Date.now() - 1_000,
       startTime: Date.now() - 1_000,
       zoneAdminApproved: false,
@@ -315,3 +319,40 @@ test("public start paths reject an unapproved zone booking without capturing its
   expect(before.validIntent?.heldStatus).toBe("held");
   expect(before.player).toMatchObject({ walletBalance: 75, walletHeldBalance: 25 });
 });
+
+test.each(["approved_zone", "confirmed_broadcast", "unallocated_room"] as const)(
+  "public start still accepts the %s venue state",
+  async (venueState) => {
+    const f = await rejectionFixture(false);
+    await f.t.run(async (ctx) => {
+      const room = await ctx.db.get(f.ids.matchroomId);
+      if (!room) throw new Error("Synthetic room missing");
+      await ctx.db.patch(f.ids.matchroomId, {
+        currentPlayers: 2,
+        players: [...room.players, { uid: "synthetic-second-player", username: "synthetic_second_player", joinedAt: Date.now() }],
+        playerUids: [...room.playerUids, "synthetic-second-player"],
+        slotsA: [{ slotId: "A1", uid: String(f.ids.playerId), status: "confirmed" }],
+        slotsB: [{ slotId: "B1", uid: "synthetic-second-player", status: "confirmed" }],
+        scheduledStartAt: Date.now() - 1_000,
+        startTime: Date.now() - 1_000,
+        ...(venueState === "approved_zone" ? { locationMode: "zone" as const, zoneAdminApproved: true } : {}),
+        ...(venueState === "confirmed_broadcast" ? {
+          locationMode: "broadcast" as const,
+          broadcastRequestStatus: "zone_confirmed" as const,
+          confirmedZoneId: String(f.ids.zoneId),
+          venueConfirmedAt: Date.now(),
+        } : {}),
+        ...(venueState === "unallocated_room" ? { locationMode: undefined, zoneId: undefined } : {}),
+      });
+    });
+
+    await expect(f.playerActor.mutation(api.matchrooms.startMatch, {
+      matchroomId: f.ids.matchroomId,
+      hostUid: String(f.ids.playerId),
+    })).resolves.toMatchObject({ ok: true });
+    const after = await f.readState();
+    expect(after.room?.status).toBe("in-progress");
+    expect(after.validIntent?.heldStatus).toBe("captured");
+    expect(after.player).toMatchObject({ walletBalance: 75, walletHeldBalance: 0 });
+  },
+);
