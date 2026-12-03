@@ -47,7 +47,7 @@ files are identical between the primary checkout and disposable source root.
 No confirmed product correction was made by this QA work. Source changes in the
 disposable snapshot that are not part of those synchronized QA files remain
 unpromoted; the disposable tree has no Git metadata, so its full source delta
-cannot be attributed safely. A read-only hash comparison found identical
+cannot be attributed safely. At the 2026-12-03 handover, a read-only hash comparison found identical
 `run-stateful-flow.ps1`, `verify-stateful-environment.ps1`, Wallet screen,
 `convex/zoneWallet.ts`, `convex/runtimeEnv.ts`, `convex/paymentModel.ts`, and
 `.maestro/README.md`. The disposable copy differs from primary in the fixture
@@ -417,3 +417,7 @@ Metro 8081 were not listening. Separately, only the persistent SQLite schema
 and internal table-summary metadata were inspected offline in read-only mode
 while assessing ENV-003; no profile, auth, wallet, booking, or other application
 records and no credentials were read.
+
+### QA-001 source-parity correction - 2026-12-04
+
+A fresh read-only comparison against the current primary branch found that the 2026-12-03 disposable Wallet screen parity had since become stale. Current primary `app/(player)/wallet.tsx`, `src/context/AuthContext.tsx`, and `src/features/payments/ChallengeRefundRecovery.tsx` differ from the disposable source. The disposable copies do not include the primary 15-second Wallet read/summary/auth deadlines or visible retry/unavailable UI for those failures. The prior physical disposable Wallet pass is retained as historical route evidence only and does not verify those primary fixes. Current `convex/wallet.ts`, `src/services/convex/bookingRequestService.ts`, and `src/components/AppErrorBoundary.tsx` match; the `repairRejectedRefundsForCaptain` mutation body inspected in `convex/teamChallenges.ts` matches. No files were synchronized because there is no connected Android device for a targeted retest. Before that retest, sync the three reviewed primary UI/auth files, confirm Metro/backend roots remain disposable, and rerun the bounded isolation verifier. QA-001 remains open; the persistent spinner and historical primitive-child error are not resolved by the earlier disposable pass.
