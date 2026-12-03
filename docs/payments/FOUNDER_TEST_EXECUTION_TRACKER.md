@@ -21,7 +21,7 @@ Environment: isolated anonymous Convex local deployment at `192.168.1.5:3210` wi
 
 | Defect | Implementation state | Founder retest |
 |---|---|---|
-| QA-001 Wallet rendering | Defensive render guard and focused regression coverage added; original runtime cause not yet reproduced | Pending |
+| QA-001 Wallet rendering | Loading gates now have bounded waits and unavailable states; original runtime cause not yet reproduced | Pending |
 | QA-002 Matchroom availability | Bounded on-demand nearby-slot and same-time alternative-venue search added, with direct selection; exploratory device retest pending | Pending |
 | QA-003 Matchmaking | Founder-approved inclusive 10-point/adjacent-tier rule implemented with unit boundaries | Pending |
 | QA-004 Booking Status | Status grouping, timeline wrapping, stacked settlement values updated | Pending |
