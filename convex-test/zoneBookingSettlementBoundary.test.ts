@@ -5,7 +5,10 @@ import schema from "../convex/schema";
 import { modules } from "../convex/test.setup";
 import { getKarachiDateString, parseKarachiDateTimeMillis } from "../convex/karachiDateTime";
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
 
 async function rejectionFixture(includeMalformedHold: boolean) {
   vi.stubEnv("MATCHHAI_ENV", "test");
@@ -170,7 +173,7 @@ async function rejectionFixture(includeMalformedHold: boolean) {
     ledger: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", ids.playerId)).take(10),
     notifications: await ctx.db.query("notifications").withIndex("by_matchroomId", (q) => q.eq("matchroomId", ids.matchroomId)).take(10),
   }));
-  return { actor, ids, readState };
+  return { t, actor, ids, readState };
 }
 
 test("venue rejection rolls back partial settlement when any hold lacks release evidence", async () => {
@@ -226,4 +229,56 @@ test("successful venue rejection returns the hold but keeps the open room's reso
   expect(after.player).toMatchObject({ walletBalance: 100, walletHeldBalance: 0 });
   expect(after.ledger.filter((row) => row.type === "hold_release")).toHaveLength(1);
   expect(after.notifications.filter((row) => row.type === "wallet.booking_credit")).toHaveLength(1);
+});
+
+test("scheduled seat capture can occur while a full zone room still awaits venue approval", async () => {
+  vi.useFakeTimers();
+  const f = await rejectionFixture(false);
+  const captureAt = Date.now() + 1_000;
+
+  await f.t.run(async (ctx) => {
+    const secondPlayerId = await ctx.db.insert("users", {
+      authId: "settlement-second-player",
+      email: "settlement-second-player@example.test",
+      fullName: "Synthetic Second Player",
+      username: "settlement_second_player",
+      usernameLower: "settlement_second_player",
+      accountType: "player",
+      isOnline: false,
+      kycVerificationStatus: "verified",
+      walletBalance: 100,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+    const room = await ctx.db.get(f.ids.matchroomId);
+    if (!room) throw new Error("Synthetic room missing");
+    await ctx.db.patch(f.ids.matchroomId, {
+      currentPlayers: 2,
+      players: [...room.players, { uid: String(secondPlayerId), username: "settlement_second_player", joinedAt: Date.now() }],
+      playerUids: [...room.playerUids, String(secondPlayerId)],
+      scheduledStartAt: captureAt,
+      startTime: captureAt,
+      zoneAdminApproved: false,
+      venueConfirmedAt: undefined,
+    });
+    await ctx.db.patch(f.ids.validIntentId, { captureScheduledAt: captureAt });
+    await ctx.scheduler.runAt(captureAt, internal.matchrooms.captureBookingIntentHold, {
+      intentId: f.ids.validIntentId,
+    });
+  });
+
+  await vi.advanceTimersByTimeAsync(1_001);
+  await f.t.finishInProgressScheduledFunctions();
+
+  const after = await f.readState();
+  expect(after.request?.status).toBe("open");
+  expect(after.room).toMatchObject({
+    status: "open",
+    currentPlayers: 2,
+    zoneAdminApproved: false,
+  });
+  expect(after.room?.venueConfirmedAt).toBeUndefined();
+  expect(after.validIntent?.heldStatus).toBe("captured");
+  expect(after.player).toMatchObject({ walletBalance: 75, walletHeldBalance: 0 });
+  expect(after.ledger.map((row) => row.type)).toEqual(["hold", "hold_capture"]);
 });
