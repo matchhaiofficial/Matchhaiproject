@@ -414,6 +414,18 @@ export default function Login() {
           code: res.code,
           message: res.message,
         });
+
+        if (res.code === "auth/network-error") {
+          setEmailServerError("");
+          setPasswordServerError("");
+          showToast({
+            type: "error",
+            title: "Server unavailable",
+            message: res.message,
+          });
+          return;
+        }
+
         const nextAttempts = failedAttempts + 1;
         if (nextAttempts >= MAX_ATTEMPTS) {
           setLockoutSecondsLeft(LOCKOUT_SECONDS);

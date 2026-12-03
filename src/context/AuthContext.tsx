@@ -115,23 +115,34 @@ export default function AuthProvider({ children }: { children: any }) {
 
   const recheckBeforeClearing = useCallback(async () => {
     await new Promise((resolve) => setTimeout(resolve, 500));
+    try {
+      const { data } = await authClient.getSession();
+      const liveSession = (data as AuthSession | null) ?? null;
+      if (liveSession?.user) {
+        await applySessionState(liveSession);
+        await fetchUserProfile(liveSession.user.id);
+        return;
+      }
 
-    const { data } = await authClient.getSession();
-    const liveSession = (data as AuthSession | null) ?? null;
-    if (liveSession?.user) {
-      await applySessionState(liveSession);
-      await fetchUserProfile(liveSession.user.id);
-      return;
+      const cachedSession = await loadCachedAuthSession();
+      if (cachedSession?.user) {
+        await applySessionState(cachedSession, false);
+        void fetchUserProfile(cachedSession.user.id).catch(() => undefined);
+        return;
+      }
+
+      clearAuthState(false);
+    } catch (error) {
+      // A failed session refresh is a connectivity failure, not proof that the
+      // user signed out. Keep cached auth state and never leak a rejected
+      // promise from the Better Auth store listener.
+      console.warn("[AuthContext] Session recheck failed; preserving cached state:", error);
+      const cachedSession = await loadCachedAuthSession().catch(() => null);
+      if (cachedSession?.user) {
+        await applySessionState(cachedSession, false).catch(() => undefined);
+        void fetchUserProfile(cachedSession.user.id).catch(() => undefined);
+      }
     }
-
-    const cachedSession = await loadCachedAuthSession();
-    if (cachedSession?.user) {
-      await applySessionState(cachedSession, false);
-      void fetchUserProfile(cachedSession.user.id);
-      return;
-    }
-
-    clearAuthState(false);
   }, [applySessionState, clearAuthState, fetchUserProfile]);
 
   // Refresh user profile

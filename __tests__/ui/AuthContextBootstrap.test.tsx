@@ -80,3 +80,38 @@ test("auth bootstrap timeout preserves an already restored cached identity", asy
   });
   expect(screen.getByText("Auth ready:cached@example.test")).toBeOnTheScreen();
 });
+
+test("session-store network failure preserves cached identity without leaking a rejected listener promise", async () => {
+  const cachedSession = {
+    user: { id: "cached-auth-id", email: "cached@example.test", name: "Cached Player" },
+    session: {
+      id: "cached-session-id",
+      userId: "cached-auth-id",
+      expiresAt: new Date(Date.now() + 60_000),
+      token: "synthetic-cache-token",
+      createdAt: new Date(1),
+      updatedAt: new Date(1),
+    },
+  };
+  (loadCachedAuthSession as jest.Mock).mockResolvedValue(cachedSession);
+  mockGetSession
+    .mockReset()
+    .mockResolvedValueOnce({ data: null })
+    .mockRejectedValueOnce(new Error("Network request failed"));
+
+  render(<AuthProvider><AuthLoadingProbe /></AuthProvider>);
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
+  expect(screen.getByText("Auth ready:cached@example.test")).toBeOnTheScreen();
+
+  const sessionListener = mockStoreListen.mock.calls[0]?.[1] as (session: unknown) => void;
+  expect(sessionListener).toBeInstanceOf(Function);
+  await act(async () => {
+    sessionListener(null);
+    jest.advanceTimersByTime(500);
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  expect(screen.getByText("Auth ready:cached@example.test")).toBeOnTheScreen();
+  expect(loadCachedAuthSession).toHaveBeenCalledTimes(2);
+});

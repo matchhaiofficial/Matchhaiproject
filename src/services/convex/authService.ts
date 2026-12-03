@@ -106,6 +106,33 @@ function mapAuthError(error?: any): string {
   return getUserFacingErrorMessage(error, statusText || "Something went wrong. Please try again.");
 }
 
+function isNetworkAuthError(error: unknown): boolean {
+  const value = error as any;
+  const message = [
+    typeof error === "string" ? error : null,
+    value?.message,
+    value?.cause?.message,
+    value?.error?.message,
+    value?.data?.message,
+    value?.statusText,
+  ]
+    .filter((part): part is string => typeof part === "string")
+    .join(" ")
+    .toLowerCase();
+  return message.includes("network request failed")
+    || message.includes("failed to fetch")
+    || message.includes("network error")
+    || message.includes("unable to connect");
+}
+
+function networkAuthErrorResult(): AuthResult {
+  return {
+    ok: false,
+    message: "Can’t reach MatchHai right now. Check your internet connection and try again.",
+    code: "auth/network-error",
+  };
+}
+
 async function markAuthUserOffline(authId?: string | null) {
   if (!authId) return;
   try {
@@ -493,6 +520,8 @@ export async function signInWithEmail(
           }
         }
 
+        if (isNetworkAuthError(error)) return networkAuthErrorResult();
+
         return { ok: false, message: mapAuthError(error), code: error?.code };
       }
 
@@ -565,6 +594,8 @@ export async function signInWithEmail(
         };
       }
 
+      if (isNetworkAuthError(error)) return networkAuthErrorResult();
+
       return { ok: false, message: mapAuthError(error), code: error?.code };
     }
 
@@ -580,6 +611,7 @@ export async function signInWithEmail(
     return { ok: true, user: authUserData, userId: user._id };
   } catch (e: any) {
     console.error("[authService] signInWithEmail error", e);
+    if (isNetworkAuthError(e)) return networkAuthErrorResult();
     return { ok: false, message: mapAuthError(e), code: e?.code };
   }
 }
