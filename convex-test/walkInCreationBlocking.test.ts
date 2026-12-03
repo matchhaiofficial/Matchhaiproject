@@ -1,9 +1,10 @@
 import { convexTest } from "convex-test";
 import { afterEach, expect, test, vi } from "vitest";
-import { api } from "../convex/_generated/api";
+import { api, internal } from "../convex/_generated/api";
 import { getKarachiDateString } from "../convex/karachiDateTime";
 import schema from "../convex/schema";
 import { modules } from "../convex/test.setup";
+import { syntheticLegacyInquiryEvidence } from "../__tests__/fixtures/legacyInquiry";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -127,5 +128,65 @@ test.each(["first_blocks_second", "second_blocks_first"] as const)(
     await expect(actor.mutation(api.zoneAdminBooking.createWalkInMatchroom, args))
       .rejects.toMatchObject({ data: { code: "BLOCKED_MATCHROOM_PARTICIPANT" } });
     expect(await state()).toEqual(before);
+
+    const orderRefNum = `walkin-create-blocked-${direction}`;
+    const paymentId = await t.run((ctx) => ctx.db.insert("paymentTransactions", {
+      provider: "easypaisa",
+      kind: "wallet_topup",
+      status: "pending",
+      userId: ids.ownerId,
+      amount: 200,
+      currency: "PKR",
+      orderRefNum,
+      checkoutToken: "synthetic-walkin-create-token",
+      appReturnUrl: "matchhai://wallet",
+      providerPayload: { checkoutContext: { zoneWalkInCreateArgs: args } },
+      createdAt: 1,
+      updatedAt: 1,
+    }));
+    const update = {
+      orderRefNum,
+      source: "inquiry" as const,
+      snapshot: {
+        responseCode: "0000",
+        responseDesc: "SUCCESS",
+        transactionStatus: "SUCCESS",
+        transactionId: "synthetic-blocked-walkin-receipt",
+        orderRefNumber: orderRefNum,
+        amount: 200,
+        rawPayload: syntheticLegacyInquiryEvidence(orderRefNum, 200, "synthetic-blocked-walkin-receipt"),
+      },
+    };
+    await expect(t.mutation(internal.easypaisa.applyProviderUpdate, update)).resolves.toMatchObject({
+      ok: true,
+      shouldRetry: false,
+      status: "paid",
+      message: expect.stringMatching(/blocked user/i),
+    });
+
+    const afterProviderFailure = await t.run(async (ctx) => ({
+      rooms: await ctx.db.query("matchrooms").collect(),
+      owner: await ctx.db.get(ids.ownerId),
+      ledger: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", ids.ownerId)).collect(),
+      payment: await ctx.db.get(paymentId),
+    }));
+    expect(afterProviderFailure.rooms).toHaveLength(0);
+    expect(afterProviderFailure.owner).toMatchObject({ walletBalance: 700, walletHeldBalance: 0 });
+    expect(afterProviderFailure.ledger.map((row) => row.type)).toEqual(["deposit"]);
+    expect(afterProviderFailure.payment).toMatchObject({
+      status: "paid",
+      lastError: expect.stringMatching(/blocked user/i),
+      providerPayload: { matchroomCreate: { completionFailedAt: expect.any(Number) } },
+    });
+
+    await t.mutation(internal.easypaisa.applyProviderUpdate, update);
+    const afterReplay = await t.run(async (ctx) => ({
+      owner: await ctx.db.get(ids.ownerId),
+      ledger: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", ids.ownerId)).collect(),
+      rooms: await ctx.db.query("matchrooms").collect(),
+    }));
+    expect(afterReplay.owner?.walletBalance).toBe(700);
+    expect(afterReplay.ledger).toHaveLength(1);
+    expect(afterReplay.rooms).toHaveLength(0);
   },
 );

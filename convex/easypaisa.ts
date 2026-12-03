@@ -2913,7 +2913,8 @@ export const applyProviderUpdate = internalMutation({
         row.kind === "wallet_topup" ? row.providerPayload?.checkoutContext?.matchroomCreateArgs : null;
       const zoneWalkInCreateArgs =
         row.kind === "wallet_topup" ? row.providerPayload?.checkoutContext?.zoneWalkInCreateArgs : null;
-      if (matchroomCreateArgs && !row.providerPayload?.matchroomCreate?.matchroomId) {
+      const createCompletionFailed = Boolean(row.providerPayload?.matchroomCreate?.completionFailedAt);
+      if (matchroomCreateArgs && !row.providerPayload?.matchroomCreate?.matchroomId && !createCompletionFailed) {
         const finalizeResult: any = await ctx.runMutation(internal.matchrooms.finalizePaidCreateFromProvider, {
           orderRefNum: row.orderRefNum,
           userId: row.userId,
@@ -2931,7 +2932,7 @@ export const applyProviderUpdate = internalMutation({
           };
         }
       }
-      if (zoneWalkInCreateArgs && !sourcePayload?.matchroomCreate?.matchroomId) {
+      if (zoneWalkInCreateArgs && !sourcePayload?.matchroomCreate?.matchroomId && !createCompletionFailed) {
         const finalizeResult: any = await ctx.runMutation(
           (internal as any).zoneAdminBooking.finalizePaidWalkInCreateFromProvider,
           {
