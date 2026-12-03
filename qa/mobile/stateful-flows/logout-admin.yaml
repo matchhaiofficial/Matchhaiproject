@@ -1,0 +1,15 @@
+appId: host.exp.exponent
+---
+- tapOn: "Profile"
+- scrollUntilVisible:
+    element: "Sign Out"
+    direction: DOWN
+- tapOn: "Sign Out"
+- assertVisible: "Are you sure you want to logout?"
+- tapOn:
+    text: "Logout"
+    below: "Are you sure you want to logout?"
+- extendedWaitUntil:
+    visible: "Player"
+    timeout: 30000
+- assertVisible: "Stateful QA deployment matchhai-stateful-e2e-2026-12-02"

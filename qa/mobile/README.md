@@ -6,6 +6,42 @@ diagnostics bridge, and scrcpy is optional local screen mirroring. All tools are
 installed per user under `%LOCALAPPDATA%\Matchhai-QA-Tools`; the existing
 Android SDK Platform Tools are reused from `%LOCALAPPDATA%\Android\Sdk`.
 
+## Current stateful setup (2026-12-03)
+
+- The disposable source/backend root is
+  `%LOCALAPPDATA%\Matchhai\qa-stateful-e2e\qa-stateful-disposable`. It has a
+  separate Convex identity, SQLite database, auth records, and ports 3220/3221.
+  The persistent checkout's `.convex/local/default` and `.env.local` were not
+  changed for fixture provisioning or stateful tests.
+- The disposable app uses local-only URLs, an explicit deployment marker, and
+  OTP/KYC bypass flags set to `0`. The environment guard checks the actual
+  backend process/database paths and server marker. Run it before any stateful
+  provisioning or physical flow.
+- Eighteen synthetic credentials are protected outside the repository at
+  `%USERPROFILE%\.codex\private\matchhai-stateful-e2e\credentials.json`.
+  One player, one Zone Admin, and both Super Admin roles were verified through
+  the app. Super Admin 02 remains on the mandatory password-change screen.
+- Stateful Metro runs in localhost mode on port 8082. Only authenticated ADB
+  reverse routes to ports 3220, 3221, and 8082 are needed. The phone's wireless
+  endpoint changes and is discovered at runtime; no endpoint or pairing code is
+  recorded here.
+- Current execution results and remaining readiness work are in
+  [`stateful-e2e-results.md`](stateful-e2e-results.md). The setup notes below
+  are historical and describe the persistent read-only runner.
+- The 2026-12-03 focused Convex Wallet regression run passed 72/72 across five
+  suites with a 60-second test timeout. It does not replace the still-pending
+  physical Wallet check. The app is currently at Super Admin 02's required
+  password-change gate; do not reset or change that account as part of routine
+  QA.
+
+To resume a stateful Maestro flow, run `qa/mobile/run-stateful-flow.ps1` from
+the disposable source copy, passing a protected account alias and flow filename.
+The runner verifies the disposable deployment, discovers the currently
+authorized Galaxy A32 endpoint, configures only the three local ADB reverse
+routes, and injects credentials into the Maestro process environment. Its
+debug output is kept under the user's private Codex directory. Never run this
+stateful runner from the persistent checkout.
+
 ## Current setup status (2026-12-02)
 
 - Windows 10 Pro x64; Node.js 24.22.2 and npm 11.19.1.
@@ -15,7 +51,7 @@ Android SDK Platform Tools are reused from `%LOCALAPPDATA%\Android\Sdk`.
 - Maestro MCP is configured as a local stdio server in `%USERPROFILE%\.codex\config.toml`.
   It is not loaded in the current Codex session; restart Codex to load it.
   Maestro MCP is optional; the CLI remains the runner.
-- The laptop Wi-Fi IPv4 is `192.168.1.2`. The phone can reach Metro at
+- Historical laptop Wi-Fi IPv4 was `192.168.1.2`. The phone could reach Metro at
   `exp://192.168.1.2:8081`. Windows' Wi-Fi profile is Public and direct phone
   access to local ports 3210/3211 timed out. To preserve firewall settings,
   authenticated ADB reverse routes forward device loopback ports 3210/3211 to
@@ -36,7 +72,7 @@ Android SDK Platform Tools are reused from `%LOCALAPPDATA%\Android\Sdk`.
 - USB data enumeration did not succeed; Windows showed no Samsung (`VID_04E8`)
   or Android/ADB PnP entry. Wireless debugging was then enabled by the user and
   the phone was paired through Android's authenticated pairing-code flow. ADB
-  currently lists only `192.168.1.7:37141` as `device`; it is a Samsung Galaxy
+  listed the authorized Galaxy A32 over a temporary wireless endpoint; it is a Samsung Galaxy
   A32 (`SM-A325F`, Android 13/API 33). The temporary pairing code is not stored.
 - Expo Go is installed as `host.exp.exponent`, version 54.0.8. Maestro also
   lists an Android 13 `pixel_6` virtual device; this setup does not use it.
@@ -111,7 +147,7 @@ after execution:
 
 ```powershell
 .\qa\mobile\run-readonly-flow.ps1 `
-  -Serial 192.168.1.7:37141 `
+  -Serial <current-device-serial> `
   -Flow .\qa\mobile\flows\expo-go-project-launch.yaml
 ```
 

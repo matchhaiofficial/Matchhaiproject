@@ -1,0 +1,8 @@
+appId: host.exp.exponent
+---
+- assertVisible: "Stateful QA deployment matchhai-stateful-e2e-2026-12-02"
+- tapOn: "Profile"
+- extendedWaitUntil:
+    visible: "Username"
+    timeout: 15000
+- assertVisible: "Stateful QA deployment matchhai-stateful-e2e-2026-12-02"

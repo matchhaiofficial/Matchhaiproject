@@ -7,6 +7,12 @@ authorized Samsung Galaxy A32 over authenticated Wireless debugging, Metro on
 the laptop LAN, and ADB reverse for local backend ports. Account and fixture
 access remain separate gates for scenarios that require them.
 
+The later disposable stateful run and verified role flows are summarized in
+[`stateful-e2e-results.md`](stateful-e2e-results.md). Its results supersede
+earlier account/login statuses in this inventory; wallet, booking, matchroom,
+challenge, unverified-player, and remaining-account scenarios are still not
+covered by that run.
+
 ## Classification
 
 - **RO**: read-only navigation or presentation check.
@@ -24,11 +30,11 @@ access remain separate gates for scenarios that require them.
 | ID | Scenario | Class | Route/evidence | Status |
 |---|---|---|---|---|
 | AUTH-01 | Open local Expo Go project; verify login or existing home screen | RO | `app/index.tsx`, `app/auth/login.tsx`; `evidence/matchhai-login-20261202.png` | Passed: physical Galaxy A32 opened local project and displayed login; no credentials entered |
-| AUTH-02 | Existing approved player login and role-specific landing | RO, SEQ | `app/auth/login.tsx`, `app/(player)/(tabs)/index.tsx`; `qa-auto-001-report.md` roster audit | Partial: all seven expected local user profiles were found by alias in a read-only query. Password login was not independently verified, the already-authenticated player's alias was not captured, and role-specific landing remains unverified because no protected credential handover is available. Super Admin 02 is marked `mustChangePassword=true`; no login/reset was attempted |
+| AUTH-02 | Synthetic player login and role-specific landing | RO, SEQ | `app/auth/login.tsx`, `app/(player)/(tabs)/index.tsx`; `stateful-e2e-results.md` | Partial: disposable `player-01` authenticated through the UI and reached Home, then logged out. The other 11 verified and both unverified synthetic players were not individually logged in |
 | AUTH-03 | Logout and session restoration after relaunch | RO, SEQ | auth context and role layouts; `flows/player-session-restore-readonly.yaml` | Partial: Expo Go was stopped without clearing app data and the authenticated player tabs returned after relaunch; logout was not run |
-| AUTH-04 | Zone Admin and Super Admin role routing | RO, SEQ | `app/zone/`, `app/super-admin/` | Blocked: credentials absent |
+| AUTH-04 | Zone Admin and Super Admin role routing | RO, SEQ | `app/zone/`, `app/super-admin/`; `stateful-e2e-results.md` | Partial: `zone-admin-01` reached Dashboard/Branches and logged out; `super-admin-01` reached Super Admin dashboard and logged out; `super-admin-02` reached the mandatory password-change gate. `zone-admin-02` was not tested |
 | AUTH-05 | Registration, verification, forgot/reset/change-password boundaries | RO/REV, NATIVE | `app/auth/*`; `evidence/matchhai-register-step1-20261202.png` | Partial: password recovery route and empty registration Step 1 opened; no fields entered or submitted; verification/reset/change-password not run |
-| AUTH-06 | Player 03 unverified KYC presentation and gate | RO, SEQ | auth and player discovery | Blocked: account handover absent; state must remain unverified |
+| AUTH-06 | Disposable unverified-player KYC presentation and gate | RO, SEQ | auth and player discovery; `stateful-e2e-results.md` | Not run; two unverified synthetic accounts are provisioned and remain unverified |
 
 ## Player discovery, profile, and communication
 
@@ -64,8 +70,8 @@ access remain separate gates for scenarios that require them.
 
 | ID | Scenario | Class | Route/evidence | Status |
 |---|---|---|---|---|
-| WAL-01 | Wallet overview and financial wording | FIN | `app/(player)/wallet.tsx`; `evidence/matchhai-wallet-20261202.png` | Failed: Overview remains on a spinner after 10 seconds; no balance, empty state, or error is rendered; QA-001 unresolved. Route focus also invokes `repairRejectedRefundsForCaptain`; outcome from this session is unknown |
-| WAL-02 | Empty/populated transactions and history filters | FIN | `app/(player)/wallet.tsx`; `evidence/matchhai-wallet-20261202.png` | Failed: Transactions tab shows `0+` and remains on a spinner after more than 20 seconds; no history, empty state, or error is rendered. Do not treat the route as read-only until its focus mutation is reviewed |
+| WAL-01 | Disposable Wallet overview and financial wording | FIN | `app/(player)/wallet.tsx`; `stateful-e2e-results.md` | Not run in the disposable deployment. The earlier persistent local smoke showed an unresolved spinner; it was not repeated. Refund-repair effects remain unobserved in this isolated run |
+| WAL-02 | Disposable transactions and history filters | FIN | `app/(player)/wallet.tsx`; `stateful-e2e-results.md` | Physical route not run. Five focused backend wallet suites passed 72/72 with a 60-second per-test timeout, including full traversal of 1,010 tied-timestamp records. The earlier persistent local spinner was not repeated |
 | WAL-03 | Simulation history and loading/account-switch states | RO, SEQ | wallet screens | Not run; QA-001 unresolved |
 | WAL-04 | Wallet reservation and booking receipt/PDF presentation | RO, NATIVE | booking/wallet routes | Not run; receipt data access pending |
 | WAL-05 | Booking/payment simulation | FIN, PROVIDER | `matchrooms/book/pay/`, `.maestro/08-mock-payment.yaml` | Not run; no financial mutation approved |
@@ -99,8 +105,8 @@ access remain separate gates for scenarios that require them.
 | ID | Scenario | Class | Route/evidence | Status |
 |---|---|---|---|---|
 | CYCLE4-01 | Receipt layout, PDF pages, generated QR payload, match code | RO, NATIVE | booking receipt implementation; `docs/payments/samples/*QA-SYNTHETIC.pdf`; `evidence/runs/20261202-170242-012/runner-summary.json` | Partial: four synthetic desktop PDFs were audited; handset Expo Print passed on the Galaxy A32 and generated a locally audited one-page 612 x 792 pt synthetic receipt with the expected QR payload. Captured PDF deleted after hash/text/QR audit. Physical camera scanning and a real booking receipt remain unverified |
-| CYCLE4-02 | Android keyboard, scrolling, spacing, rotation, back behavior | RO, NATIVE | Discover search and venue-detail flows; `evidence/rotation-audit-20261202.json`; `app.json` | Partial: text input, keyboard show/hide, down/up scrolling within venue detail, and system back were exercised. Landscape rotation is blocked because the app requests portrait and Android kept rotation at 0; the original device rotation setting was restored. Multiline keyboard avoidance and broader responsive spacing remain untested |
-| CYCLE4-03 | Error/loading/empty-state handling | RO | Wallet, bookings, admin routes; `evidence/matchhai-wallet-20261202.png`; focused Wallet UI suites | Partial: physical Wallet Overview and Transactions previously remained on spinners; component tests did not reproduce the historical primitive-child exception. The initial default-timeout batch had one overview test timeout; a focused rerun passed and the full three-suite rerun passed 26/26 with 15-second per-test timeout. Wallet was not reopened because focus can trigger refund recovery |
+| CYCLE4-02 | Android keyboard, scrolling, spacing, rotation, back behavior | RO, NATIVE | Discover search and venue-detail flows; `evidence/rotation-audit-20261202.json`; `app.json` | Partial: text input, keyboard show/hide, down/up scrolling within venue detail, and system back were exercised. Landscape is not applicable to the supported portrait-only configuration (`app.json` sets `orientation` to `portrait`). Multiline keyboard avoidance and broader responsive spacing remain untested |
+| CYCLE4-03 | Error/loading/empty-state handling | RO | Wallet, bookings, admin routes; `evidence/matchhai-wallet-20261202.png`; focused Wallet UI suites | Partial: physical Wallet Overview and Transactions previously remained on spinners; component tests did not reproduce the historical primitive-child exception. Five focused backend wallet suites passed 72/72 with 60-second per-test timeout, but the disposable physical Wallet route was not run because the signed-in account is at a mandatory password-change gate. No refund-repair effect was observed |
 | CYCLE4-04 | Expo Go native-module limitations | NATIVE | runtime observation | Not run |
 
 ## Existing automation boundaries

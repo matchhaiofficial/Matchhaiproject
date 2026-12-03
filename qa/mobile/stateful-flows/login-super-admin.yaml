@@ -1,0 +1,16 @@
+appId: host.exp.exponent
+---
+- assertVisible: "Stateful QA deployment matchhai-stateful-e2e-2026-12-02"
+- tapOn:
+    id: login-email-input
+- inputText: "${MAESTRO_EMAIL}"
+- tapOn:
+    id: login-password-input
+- inputText: "${MAESTRO_PASSWORD}"
+- hideKeyboard
+- tapOn:
+    id: login-submit-button
+- extendedWaitUntil:
+    visible: "Super Admin dashboard"
+    timeout: 30000
+- assertVisible: "Stateful QA deployment matchhai-stateful-e2e-2026-12-02"

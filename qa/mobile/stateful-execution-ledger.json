@@ -1,0 +1,103 @@
+{
+  "runDate": "2026-12-03",
+  "objective": "QA-AUTO-001 disposable stateful Android E2E readiness",
+  "workspace": "D:\\matchhai_payfast",
+  "branch": "feature/payfast-gateway-migration",
+  "baseHead": "a57ff45b1810e0461ee68241e8b1505a90529919",
+  "deployment": {
+    "class": "disposable-local",
+    "deploymentId": "matchhai-stateful-e2e-2026-12-02",
+    "convexDeployment": "anonymous:anonymous-qa-stateful-disposable",
+    "cloudPort": 3220,
+    "sitePort": 3221,
+    "identityVerifier": "qa/mobile/verify-stateful-environment.ps1",
+    "databasePath": "%LOCALAPPDATA%\\Matchhai\\qa-stateful-e2e\\qa-stateful-disposable\\.convex\\local\\default\\convex_local_backend.sqlite3",
+    "appEnvironmentMarker": "matchhai-stateful-e2e-2026-12-02",
+    "bypassFlags": {
+      "phoneOtp": false,
+      "kyc": false
+    },
+    "persistentCheckoutDatabaseUsedForWrites": false
+  },
+  "fixtures": {
+    "seeded": true,
+    "singleUseProvisioning": true,
+    "accounts": {
+      "verifiedPlayers": 12,
+      "unverifiedPlayers": 2,
+      "zoneAdmins": 2,
+      "superAdmins": 2
+    },
+    "zones": 2,
+    "branches": 4,
+    "resources": 48,
+    "teams": 2,
+    "openingWalletCreditsPkr": 240000,
+    "mustChangePasswordPreserved": "super-admin-02"
+  },
+  "device": {
+    "model": "SM_A325F",
+    "androidVersion": 13,
+    "connection": "authenticated-wireless-adb",
+    "endpointStored": false,
+    "lastVerified": "2026-12-03",
+    "currentStatusAtLedgerUpdate": "authorized; disposable Expo Go project visible at Super Admin 02 mandatory password-change gate; deployment marker verified by accessibility hierarchy"
+  },
+  "flows": [
+    { "alias": "player-01", "flow": "login-player.yaml", "status": "passed", "asserted": "disposable banner and Home" },
+    { "alias": "player-01", "flow": "logout-player.yaml", "status": "passed", "asserted": "native sign-out confirmation and return to login" },
+    { "alias": "zone-admin-01", "flow": "login-zone-admin.yaml", "status": "partial", "assertionInitiallyExpectedWrongTitle": true, "observed": "disposable banner, Dashboard, Branches, Profile" },
+    { "alias": "zone-admin-01", "flow": "logout-zone-admin.yaml", "status": "passed" },
+    { "alias": "super-admin-01", "flow": "login-super-admin.yaml", "status": "passed", "asserted": "Super Admin dashboard" },
+    { "alias": "super-admin-01", "flow": "logout-admin.yaml", "status": "passed" },
+    { "alias": "super-admin-02", "flow": "login-super-admin-forced-change.yaml", "status": "passed", "asserted": "mandatory change-password screen", "passwordChanged": false }
+  ],
+  "walletInvestigation": {
+    "disposablePhysicalWalletFlow": "not-run",
+    "refundRepairEffect": "not-observed",
+    "persistentHistoricalSpinnerFinding": "not-repeated-in-disposable-environment"
+  },
+  "verification": {
+    "typescript": { "status": "passed", "command": "npm run typecheck", "exitCode": 0 },
+    "maestroSyntax": { "status": "passed", "yamlFileCount": 9 },
+    "focusedConvexTests": {
+      "status": "passed",
+      "testFiles": 5,
+      "testsPassed": 72,
+      "testsFailed": 0,
+      "perTestTimeoutMs": 60000,
+      "priorFailures": "4 timeout/cursor failures did not recur at the 60000ms per-test timeout; no wallet source behavior changed"
+    }
+  },
+  "continuedExecution": {
+    "date": "2026-12-03",
+    "deviceReconnect": "passed; existing authenticated Wireless ADB pairing",
+    "phoneAppState": "Super Admin 02 mandatory password-change screen; password unchanged",
+    "deploymentMarkerAccessibilityCheck": "passed",
+    "identityVerifierRetry": "inconclusive; interrupted after approximately two minutes without a result",
+    "freshMaestroRetry": "inconclusive; exit code zero with Java-version warning and no recognizable flow summary",
+    "physicalWalletFlow": "not-run; current synthetic account gate prohibits safe account switching",
+    "persistentCheckoutDatabaseWritten": false
+  },
+  "notRun": [
+    "unverified-player sign-in and KYC presentation",
+    "remaining 15 account sign-ins",
+    "matchroom creation, join, approval, and result lifecycle",
+    "block/unblock and report submission",
+    "Wallet Overview and Transactions on disposable data",
+    "wallet-funded booking, venue approval/counter-offer, receipt PDF",
+    "native save/share",
+    "two-device concurrency",
+    "disposable fixture cleanup"
+  ],
+  "privacy": {
+    "credentialsCommitted": false,
+    "pairingDetailsCommitted": false,
+    "rawScreenshotsCommitted": false,
+    "retainedHistoricalPersonalScreenshot": "documented locally; not inspected, moved, or deleted"
+  },
+  "git": {
+    "localCommitCreated": true,
+    "pushPerformed": false
+  }
+}

@@ -63,6 +63,7 @@ import NotificationRuntimeBridge from "../src/components/NotificationRuntimeBrid
 import PresenceRuntimeBridge from "../src/components/PresenceRuntimeBridge";
 import PushRegistrationBridge from "../src/components/PushRegistrationBridge";
 import MatchResultGate from "../src/components/MatchResultGate";
+import StatefulQaEnvironmentBanner from "../src/components/StatefulQaEnvironmentBanner";
 import AnalyticsRuntimeBridge from "../src/components/AnalyticsRuntimeBridge";
 import AuthenticatedConvexProvider from "../src/providers/AuthenticatedConvexProvider";
 import AnalyticsProvider from "../src/providers/AnalyticsProvider";
@@ -219,6 +220,7 @@ export default function RootLayout() {
                   <MatchResultGate />
                 </AppErrorBoundary>
                 <Toast config={toastConfig} />
+                <StatefulQaEnvironmentBanner />
               </View>
             </InAppAlertProvider>
           </AuthProvider>

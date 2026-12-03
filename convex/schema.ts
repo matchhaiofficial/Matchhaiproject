@@ -2294,4 +2294,16 @@ export default defineSchema({
     expiresAt: v.number(),
     updatedAt: v.number(),
   }),
+
+  qaStatefulFixtureManifests: defineTable({
+    deploymentId: v.literal("matchhai-stateful-e2e-2026-12-02"),
+    fixtureVersion: v.literal(1),
+    createdAt: v.number(),
+    accountIds: v.array(v.string()),
+    zoneIds: v.array(v.string()),
+    branchIds: v.array(v.string()),
+    resourceIds: v.array(v.string()),
+    teamIds: v.array(v.string()),
+    walletCreditTotal: v.number(),
+  }).index("by_deploymentId", ["deploymentId"]),
 });

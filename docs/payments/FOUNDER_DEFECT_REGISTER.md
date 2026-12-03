@@ -24,6 +24,12 @@ Baseline: branch `feature/payfast-gateway-migration`, HEAD `12e8a5d`. The workin
 - **Isolated verification:** 20 `teamRefundBoundary` Convex tests passed in in-memory `convex-test`, including exactly-once/idempotency and invalid-evidence boundaries. The initial default-timeout Wallet UI batch had one `WalletCompleteHistory` overview timeout; a focused rerun passed and the full three-suite rerun passed 26/26 with a 15-second per-test timeout. No primitive-child exception was thrown. This neither resolves QA-001 nor proves Wallet loading is fixed.
 - **Next evidence:** Preserve the original error status. Reproduce only with an isolated fixture or a reviewed read-only setup that does not invoke refund recovery, capture the native component stack and preceding action, and leave QA-013 financial policy unapproved.
 
+### QA-AUTO-001 disposable continuation — 2026-12-03
+
+- **Wallet backend regression:** Five focused suites passed 72/72 in the disposable source copy with a 60-second per-test timeout, including complete traversal of 1,010 tied-timestamp rows. No Wallet source behavior changed. The earlier 5-second timeout/cursor failures did not recur.
+- **Physical retest boundary:** The authorized Galaxy A32 reconnected and showed the disposable environment marker, but remained at Super Admin 02's required password-change gate. The password was not changed. Wallet Overview/Transactions and refund-repair before/after behavior were not exercised on the device.
+- **Status:** QA-001 remains unresolved; this backend-only rerun does not diagnose the historical spinner or primitive-child exception. QA-013 remains unapproved.
+
 ### QA-013 — Current leave and refund behavior audit
 
 - **Verified source behavior:** `convex/matchrooms.ts:isLeaveLocked` (around lines 1154–1159) blocks leaving for cancelled/expired rooms, once venue/zone confirmation exists, or once the computed 24-hour `lockAt` has elapsed. A full roster alone does not block leaving. `convex/matchrooms.ts:leave` (around lines 5191–5262) removes the leaver from players/UIDs, opens matching seats, recalculates live skill stats, synchronizes members, and for that user's linked intent releases funds only when `heldStatus === "held"`; it marks that intent released through `releaseBookingIntentHold(..., "left_before_lock")`. Captured intents are not refunded by this voluntary-leave path. Releasing the hold prevents the scheduled capture path from charging that intent.

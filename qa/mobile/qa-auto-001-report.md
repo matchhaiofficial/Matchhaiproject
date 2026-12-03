@@ -2,6 +2,31 @@
 
 Date: 2026-12-02 (local workstation time)
 
+## Stateful continuation (2026-12-03)
+
+This report's original smoke findings below are historical. A later controlled
+run used the isolated disposable deployment described in
+[`stateful-e2e-results.md`](stateful-e2e-results.md). It verified the app's
+environment banner, one verified player's login/Home/logout, one Zone Admin's
+dashboard/logout, Super Admin 01's dashboard/logout, and Super Admin 02's
+mandatory password-change gate. Wallet P0 and the remaining lifecycle scenarios
+are still incomplete; QA-001 is not closed and no founder acceptance is implied.
+
+The disposable deployment and device flow outcomes are authoritative for the
+continued run. The previous seven-account assertions and persistent-database
+Wallet failure were not repeated against the disposable deployment.
+
+On 2026-12-03 the authorized Galaxy A32 reconnected over its existing Wireless
+ADB pairing. The disposable deployment marker was present in the app's
+accessibility hierarchy and Super Admin 02's forced password-change screen was
+visible. No password was changed. A focused rerun of five backend wallet suites
+passed 72/72 with a 60-second per-test timeout. The failed 5-second traversal
+run is superseded for this backend check, but no physical Wallet route was
+tested and the historical spinner remains unexplained. The disposable identity
+verifier retry did not return before interruption, and a fresh Maestro retry
+had no trustworthy result; neither is counted as a pass. See
+[`stateful-e2e-results.md`](stateful-e2e-results.md).
+
 ## Result
 
 The local Android automation toolchain is installed and configured. An
@@ -37,7 +62,8 @@ that account was not used. After the founder unlocked the Galaxy, the physical
   load the changed configuration. CLI testing works without MCP.
 - Device: Samsung Galaxy A32 (`SM-A325F`, Android 13/API 33), Expo Go
   `host.exp.exponent` 54.0.8. The current ADB endpoint was
-  `192.168.1.7:37141`; it can change after Wireless debugging restarts.
+  wireless ADB endpoint; it changes after Wireless debugging restarts and is
+  discovered at runtime rather than retained in this report.
   Screen resolution is 1080x2400 at 420 dpi.
   Follow-up revalidation on 2026-12-02 02:40 UTC listed this endpoint as
   `device` using the installed ADB executable.
@@ -109,7 +135,7 @@ change before a future test.
 | Login presentation | Passed, no credentials entered | `evidence/matchhai-login-20261202.png` |
 | Password recovery route | Passed; reset screen shown; no address entered or submitted | Maestro run `unauth-password-recovery-20261202` |
 | Registration route | Passed; empty Step 1 form shown; no data entered or submitted | `evidence/matchhai-register-step1-20261202.png` |
-| Reusable Maestro launch flow | Passed on the physical Galaxy using explicit `--device 192.168.1.7:37141`; it accepts the login or player landing screen | `qa/mobile/flows/expo-go-project-launch.yaml` |
+| Reusable Maestro launch flow | Passed on the physical Galaxy using the current ADB serial discovered at execution time; it accepts the login or player landing screen | `qa/mobile/flows/expo-go-project-launch.yaml` |
 | Local read-only flow runner | Passed; validates the authorized serial and local service ports, refuses to run while Android keyguard is showing before ADB reverse setup or evidence creation, restricts flow paths, saves run metadata in ignored evidence, and clears raw device logs and UI hierarchies in task evidence and Maestro's default output. Lock-screen preflight was verified with no flow run and no evidence directory created | `qa/mobile/run-readonly-flow.ps1`; `evidence/runs/20261202-111220-396/runner-summary.json`; `devicePreflightAudit` in the run summary |
 | Approved player session | Passed; Player dashboard displayed after founder authenticated on the phone; no account alias or credential captured | Filtered UI hierarchy |
 | Player Home tab | Passed; the tab was tapped at its verified in-app bounds, then Discover and Profile tabs were visible; no app data changed | `qa/mobile/flows/player-home-tab-readonly.yaml`; `evidence/runs/20261202-092000-077/runner-summary.json` |
@@ -142,7 +168,7 @@ change before a future test.
 | Account switching, other roles, Wallet history filters | Not run | No protected local credentials were available for other roles/accounts |
 
 Maestro's `list-devices` output did not enumerate the wireless Galaxy, but
-`maestro test --device 192.168.1.7:37141 ...` targeted it successfully. A run
+`maestro test --device <current-device-serial> ...` targeted it successfully. A run
 with `--no-reinstall-driver` timed out; default driver installation then
 started successfully and the launch and search-input flows passed.
 An initial text-only Home selector invoked Android system Home instead of an
