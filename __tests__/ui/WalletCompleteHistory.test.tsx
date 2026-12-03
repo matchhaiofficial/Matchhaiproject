@@ -78,6 +78,27 @@ test("wallet overview renders balance and zero-count states without primitive ch
   expect(screen.getByText("Offers Received")).toBeOnTheScreen();
 }, 15000);
 
+test("a pending booking-intent subscription does not block balance or history", async () => {
+  const query = jest.fn(async () => ({ page: [], isDone: true, continueCursor: null, total: 0 }));
+  (useConvex as jest.Mock).mockReturnValue({ query });
+  (useQuery as jest.Mock).mockImplementation((reference, args) => {
+    if (args === "skip") return undefined;
+    const name = getFunctionName(reference);
+    if (name === "bookings:listIntentsByUser") return undefined;
+    if (name === "wallet:getSummary") return { balance: 100, heldBalance: 0 };
+    if (name === "easypaisa:getCapability") return { available: false, reason: "Unavailable" };
+    return undefined;
+  });
+
+  render(<WalletScreen />);
+  expect(await screen.findByText("Wallet Balance")).toBeOnTheScreen();
+  expect(screen.getByText(/Booking payment totals are loading/)).toBeOnTheScreen();
+  expect(screen.queryByText("Total Spent")).not.toBeOnTheScreen();
+
+  await openTransactions();
+  await waitFor(() => expect(query).toHaveBeenCalledTimes(1));
+});
+
 test("overview does not wait for transaction history, and service-read timeout offers retry", async () => {
   jest.useFakeTimers();
   mockGetOffersForUser.mockImplementation(() => new Promise(() => {}));

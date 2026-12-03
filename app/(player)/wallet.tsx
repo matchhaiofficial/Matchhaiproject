@@ -713,7 +713,6 @@ export default function WalletScreen() {
     authLoading ||
     serviceLoading ||
     (Boolean(userId) && walletSummary === undefined) ||
-    (Boolean(userId) && bookingIntents === undefined) ||
     (Boolean(userId) && walletHistoryLoading && walletHistory.length === 0);
   const quickAmounts = [500, 1000, 2000, 5000];
   const activeTransactionFilterCount =
@@ -1263,18 +1262,27 @@ export default function WalletScreen() {
                 </AppCard>
               ) : null}
 
-              <AppCard>
-                <Text style={styles.summaryTitle}>Total Spent</Text>
-                <Text style={styles.summaryValue}>
-                  {formatCurrency(totals.totalSpent)}
-                </Text>
-                <Text style={styles.summarySubText}>
-                  Captured booking payments. Reserved funds appear in transactions.
-                </Text>
-              </AppCard>
+              {bookingIntents === undefined ? (
+                <AppCard>
+                  <ActivityIndicator color={COLORS.accent} size="small" />
+                  <Text style={styles.addFundsSubtext}>
+                    Booking payment totals are loading. Wallet balance and activity remain available.
+                  </Text>
+                </AppCard>
+              ) : (
+                <AppCard>
+                  <Text style={styles.summaryTitle}>Total Spent</Text>
+                  <Text style={styles.summaryValue}>
+                    {formatCurrency(totals.totalSpent)}
+                  </Text>
+                  <Text style={styles.summarySubText}>
+                    Captured booking payments. Reserved funds appear in transactions.
+                  </Text>
+                </AppCard>
+              )}
 
               <View style={styles.statsGrid}>
-                {totals.pendingAmount > 0 ? (
+                {bookingIntents !== undefined && totals.pendingAmount > 0 ? (
                   <AppCard style={styles.statCard}>
                     <Text style={styles.statLabel}>Pending Payments</Text>
                     <Text style={styles.statValue}>

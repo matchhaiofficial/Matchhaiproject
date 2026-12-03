@@ -237,8 +237,8 @@ booking-request/offer count reads now have 15-second deadlines with visible
 retry UI. The deadline bounds the client loading state but does not cancel the
 underlying read. The rejected-refund repair mutation still runs on focus and is
 not awaited by the loading gate; its financial behavior is unchanged. Auth
-bootstrap and wallet summary/booking-intent subscriptions remain possible
-unbounded loading gates. These defensive UI changes do not establish the cause
+bootstrap and wallet-summary subscription remain possible unbounded loading
+gates. These defensive UI changes do not establish the cause
 of the historical device spinner, and the native text exception remains
 unreproduced. Disposable-device retest is pending.
 
@@ -366,8 +366,10 @@ After the QA-AUTO handover checkpoint, the primary branch received Wallet
 loading hardening (`75c1dc0`) and isolated matchroom-leave settlement evidence
 (`c864cda`). The Wallet overview no longer starts a history read; history and
 booking-request/offer count reads have 15-second client deadlines and visible
-retry states. The original physical spinner and native text exception remain
-unresolved; the Wallet UI suite passed 8/8 and TypeScript passed. The leave
+retry states. An unbounded booking-intent subscription used for totals no
+longer blocks balance/history rendering, and derived totals stay hidden until
+that query resolves. The original physical spinner and native text exception
+remain unresolved; the Wallet UI suite passed 9/9 and TypeScript passed. The leave
 mutation suite passed 2/2 and verified concurrent once-only release, wallet
 credit notification deduplication, room roster/seat changes, room-level venue
 resource retention, and unchanged captured-fund behavior. No financial policy
