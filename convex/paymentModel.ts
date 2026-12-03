@@ -1,4 +1,5 @@
 import { v, type Infer } from "convex/values";
+import { isIsolatedStatefulQaDeployment } from "./runtimeEnv";
 
 // Extend purpose structures only as each server-authoritative journey is integrated.
 export const paymentPurposeValidator = v.object({ kind: v.literal("wallet_topup") });
@@ -25,11 +26,15 @@ export const paymentStatusViewValidator = v.object({
 });
 
 export function isSyntheticPaymentEnvironment(env: Record<string, string | undefined>): boolean {
+  const environment = String(env.MATCHHAI_ENV || "").trim().toLowerCase();
+  const deployment = String(env.CONVEX_DEPLOYMENT || "").trim();
+  const isolatedDeployment = /^dev:[A-Za-z0-9_-]+$/.test(deployment)
+    || isIsolatedStatefulQaDeployment(env);
   return env.MATCHHAI_PAYMENT_MOCK_ENABLED === "1"
     && env.MATCHHAI_SYNTHETIC_PAYMENT_DATA === "1"
     && env.MATCHHAI_SYNTHETIC_DATA_RESET_ENABLED !== "1"
-    && ["test", "local", "dev", "development"].includes(String(env.MATCHHAI_ENV || "").trim().toLowerCase())
-    && /^dev:[A-Za-z0-9_-]+$/.test(String(env.CONVEX_DEPLOYMENT || "").trim());
+    && ["test", "local", "dev", "development"].includes(environment)
+    && isolatedDeployment;
 }
 
 export function assertSyntheticPaymentEnvironment(): void {

@@ -27,6 +27,8 @@ function resetEnvironment(environment: string, deployment: string, enabled: stri
   vi.stubEnv("MATCHHAI_ENV", environment);
   vi.stubEnv("CONVEX_DEPLOYMENT", deployment);
   vi.stubEnv("MATCHHAI_SYNTHETIC_DATA_RESET_ENABLED", enabled);
+  vi.stubEnv("CONVEX_SITE_URL", "");
+  vi.stubEnv("MATCHHAI_QA_DEPLOYMENT_ID", "");
 }
 
 describe("financial reset retention", () => {
@@ -177,6 +179,26 @@ describe("financial reset retention", () => {
     const after = await state();
     expect(after.ledger).toBeNull();
     expect(after.user?.walletBalance).toBe(50);
+  });
+
+  test("a generic persistent local backend cannot use destructive reset even with a private URL", async () => {
+    resetEnvironment("local", "anonymous:anonymous-agent", "1");
+    vi.stubEnv("CONVEX_SITE_URL", "http://127.0.0.1:3211");
+    const { t, state } = await fixture();
+    const before = await state();
+    await expect(t.mutation(internal.devCleanup.deleteTableBatch, { tableName: "walletTransactions", limit: 10 }))
+      .rejects.toThrow(/isolated synthetic development environment/i);
+    expect(await state()).toEqual(before);
+  });
+
+  test("the exact disposable local deployment remains eligible for an explicitly enabled reset", async () => {
+    resetEnvironment("local", "anonymous:anonymous-qa-stateful-disposable", "1");
+    vi.stubEnv("CONVEX_SITE_URL", "http://127.0.0.1:3221");
+    vi.stubEnv("MATCHHAI_QA_DEPLOYMENT_ID", "matchhai-stateful-e2e-2026-12-02");
+    const { t, state } = await fixture();
+    const result = await t.mutation(internal.devCleanup.deleteTableBatch, { tableName: "walletTransactions", limit: 10 });
+    expect(result.deleted).toBe(1);
+    expect((await state()).ledger).toBeNull();
   });
 
   test("resource reset cannot silently detach production booking state", async () => {

@@ -75,6 +75,41 @@ describe("bounded synthetic lifecycle", () => {
     expect(await f.state()).toEqual(before);
   });
 
+  test("local loopback payment simulation requires the exact disposable deployment identity", async () => {
+    const f = await fixture();
+    vi.stubEnv("MATCHHAI_ENV", "local");
+    vi.stubEnv("CONVEX_DEPLOYMENT", "anonymous:anonymous-agent");
+    vi.stubEnv("CONVEX_SITE_URL", "http://127.0.0.1:3211");
+    vi.stubEnv("MATCHHAI_QA_DEPLOYMENT_ID", "");
+    vi.stubEnv("MATCHHAI_PAYMENT_MOCK_SCENARIO", "success");
+    const before = await f.state();
+    expect(await f.t.query(api.payments.getCapabilities, {})).toMatchObject({
+      initiationAvailable: false,
+      syntheticIntentCreation: false,
+    });
+    await expect(f.actor.mutation(api.payments.createIntent, {
+      purpose: { kind: "wallet_topup" }, amount: 5, currency: "PKR", requestKey: "persistent-local-attempt",
+    })).rejects.toThrow(/unavailable/i);
+    expect(await f.state()).toEqual(before);
+  });
+
+  test("the exact disposable loopback identity retains local payment simulation", async () => {
+    const f = await fixture();
+    vi.stubEnv("MATCHHAI_ENV", "local");
+    vi.stubEnv("CONVEX_DEPLOYMENT", "anonymous:anonymous-qa-stateful-disposable");
+    vi.stubEnv("CONVEX_SITE_URL", "http://127.0.0.1:3221");
+    vi.stubEnv("MATCHHAI_QA_DEPLOYMENT_ID", "matchhai-stateful-e2e-2026-12-02");
+    vi.stubEnv("MATCHHAI_PAYMENT_MOCK_SCENARIO", "success");
+    expect(await f.t.query(api.payments.getCapabilities, {})).toMatchObject({
+      initiationAvailable: true,
+      syntheticIntentCreation: true,
+    });
+    const intent = await f.actor.mutation(api.payments.createIntent, {
+      purpose: { kind: "wallet_topup" }, amount: 5, currency: "PKR", requestKey: "disposable-local-attempt",
+    });
+    expect(intent.quote.amountMinor).toBe(500);
+  });
+
   test("public recovery retains stored scenario after config changes or disappears", async () => {
     const f = await fixture();
     vi.stubEnv("MATCHHAI_PAYMENT_MOCK_SCENARIO", "success");
