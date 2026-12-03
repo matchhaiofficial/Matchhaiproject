@@ -66,7 +66,7 @@ The proposal remains **not approved**. No policy change was inferred from this t
 
 ### Other Cycle 03 defects
 
-QA-004 and QA-007 remain open/investigating pending source audit and verification. QA-008's shared punctuation root was corrected; the broad consumer audit and device retest remain open. QA-011 received a partial UI correction: the two actions now have icons and concise “Other times / Same venue” and “Other venues / Same time” labels; evaluated date counts say “suggested times,” avoiding a false inventory total. The explorer is still inline and lacks the requested explicit confirmation/bottom-sheet treatment; this defect remains open. QA-014 received a shared tab viewport fix: the border is fixed outside horizontal scroll content and the selected tab scrolls into view. Focused SegmentedTabs tests passed 3/3 and typecheck passed. Large vertical gaps and screen positioning remain unverified/open. Screenshots supplied in Cycle 03 were reviewed as visual references; no new device screenshots were generated. See the Cycle 03 execution tracker entry for accurate verification state.
+QA-004 and QA-007 remain open/investigating pending source audit and verification. QA-008's shared punctuation root was corrected; the broad consumer audit and device retest remain open. QA-011's earlier inline-explorer finding is superseded by the later modal refinement below: date/time and venue choices are staged in dialogs and require explicit confirmation. The evaluated-window boundary now has focused unit coverage; narrow-screen and device acceptance remain open. QA-014 received a shared tab viewport fix: the border is fixed outside horizontal scroll content and the selected tab scrolls into view. Focused SegmentedTabs tests passed 3/3 and typecheck passed. Large vertical gaps and screen positioning remain unverified/open. Screenshots supplied in Cycle 03 were reviewed as visual references; no new device screenshots were generated. See the Cycle 04 execution tracker entry for current verification state.
 
 ## Founder QA Cycle 03 residual implementation (2026-11-30)
 
@@ -201,8 +201,9 @@ Cycle 02 started at `608a394e61942e50b4e886c4ab794652dbef955b`. The working tree
 ### QA-011 — Create Matchroom availability experience
 
 - **Observed / expected:** Screenshot 6 shows a text-heavy form despite QA-002's useful search actions. The founder requested progressive disclosure and a compact availability section while retaining venue/time ordering, suggestions, pricing and server validation.
-- **Root cause/status:** The existing screen in `app/matchrooms/create/index.tsx` has the dense explanatory/actions layout. No visual restructuring was completed in this pass; QA-002's bounded availability behavior remains intact.
-- **Verification/retest:** No UI test or device retest performed. Pending.
+- **Implementation:** The create screen now keeps the two availability-order choices and suggested times in the form, while “Other times” and “Other venues” open separate dialogs. Candidate date/time and venue selections are staged and only applied by explicit footer actions; cancel/close leaves the current form selection unchanged. Only times returned by the bounded evaluated-date query can be applied, and booking mutations retain server-side validation.
+- **Focused verification:** `__tests__/unit/availabilitySelection.test.ts` covers suggested selections, unreturned times, dates outside the evaluated window and incomplete selections. This verifies the bounded selection guard, not the full rendered dialog or handset layout.
+- **Remaining retest:** Narrow-screen, safe-area, text-scale and Android interaction acceptance remain pending.
 
 | ID | Severity | Screenshot | Status |
 |---|---|---|---|

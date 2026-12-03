@@ -623,3 +623,8 @@ Expanded existing reciprocal-block checks from captain-only to all current team 
 ### QA-013 broadcast counter-offer rejection settlement - 2026-12-04
 
 Added public `api.zoneAdminBooking.respondToCounterOffer` coverage for the final captain rejecting a broadcast counter-offer. For both held and already-captured seat funds, the linked matchroom becomes cancelled/expired, the request closes as `counter_offer_rejected`, the offer is rejected, held funds release or captured funds refund, and the exact-evidence room-create payment is refunded. Repeating the same response leaves the wallet and ledger unchanged. `npx vitest run convex-test/broadcastFailureSettlement.test.ts` passed 4/4. Provider behavior was simulated only in isolated Convex tests; no live provider or production data was used. No policy or source behavior changed.
+
+
+### QA-011 evaluated availability selection guard - 2026-12-04
+
+Extracted the bounded date/time suggestion check used by the “Other times” dialog into a small shared helper, so the explicit confirmation button is enabled only for an exact date/time pair returned by the evaluated availability query. Focused unit coverage verifies returned pairs, unreturned times, out-of-window dates and incomplete selections. `npx jest __tests__/unit/availabilitySelection.test.ts --runInBand` passed 4/4. This does not verify the complete rendered dialog or handset layout; narrow-screen and device acceptance remain pending.

@@ -71,6 +71,7 @@ import {
   useMatchroomCreatePricing,
   type ZoneRateOption,
 } from "../../../app-shared/matchrooms/create/hooks/useMatchroomCreatePricing";
+import { isEvaluatedAvailabilitySelection } from "../../../app-shared/matchrooms/create/availabilitySelection";
 import {
   useMatchroomCreateSubmitFlow,
   type MatchroomCreateSubmitFeedback,
@@ -393,8 +394,10 @@ export default function CreateMatchroom() {
     isZoneWalkInAdmin,
     setFormData,
   });
-  const explorerDraftIsSuggested = slotExplorerDates.some(
-    (day) => day.scheduledDate === explorerDraftDate && day.availableTimes.includes(explorerDraftTime),
+  const explorerDraftIsSuggested = isEvaluatedAvailabilitySelection(
+    slotExplorerDates,
+    explorerDraftDate,
+    explorerDraftTime,
   );
 
   const {
