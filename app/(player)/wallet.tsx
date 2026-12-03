@@ -453,10 +453,12 @@ export default function WalletScreen() {
   const currentWalletUserRef = useRef(userId);
   currentWalletUserRef.current = userId;
   const [refundRemainder, setRefundRemainder] = useState<{ ownerId: Id<"users">; hasMore: boolean } | null>(null);
+  const [refundRepairErrorFor, setRefundRepairErrorFor] = useState<Id<"users"> | null>(null);
   const startCheckout = useAction((api as any).easypaisa.startCheckout);
   const repairRejectedRefunds = useMutation(api.teamChallenges.repairRejectedRefundsForCaptain);
   const handleRefundRepairResult = useCallback((ownerId: Id<"users">, result: ChallengeRefundRepairResult) => {
     if (currentWalletUserRef.current !== ownerId) return;
+    setRefundRepairErrorFor(null);
     setRefundRemainder({ ownerId, hasMore: result.hasMore });
     if (result.creditedAmount > 0) showToast({
       type: "success", title: "Refund restored", message: `PKR ${result.creditedAmount} was returned to your wallet.`,
@@ -470,14 +472,15 @@ export default function WalletScreen() {
   const [walletSummaryTimedOutFor, setWalletSummaryTimedOutFor] = useState<string | null>(null);
   useEffect(() => {
     if (!userId || walletSummary !== undefined) {
-      setWalletSummaryTimedOutFor(null);
+      if (walletSummaryTimedOutFor !== null) setWalletSummaryTimedOutFor(null);
       return;
     }
 
     const ownerId = String(userId);
+    if (walletSummaryTimedOutFor === ownerId) return;
     const timer = setTimeout(() => setWalletSummaryTimedOutFor(ownerId), WALLET_SUMMARY_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [userId, walletSummary]);
+  }, [userId, walletSummary, walletSummaryTimedOutFor]);
   const walletSummaryPending = Boolean(
     userId && walletSummary === undefined && walletSummaryTimedOutFor !== String(userId),
   );
@@ -648,7 +651,10 @@ export default function WalletScreen() {
         repairRejectedRefunds({ actorUid: userId })
           .then((result) => { if (focusActive) handleRefundRepairResult(userId, result); })
           .catch((error) => {
-            if (focusActive) Logger.warn("Wallet", "Failed to repair rejected challenge refunds", error);
+            if (focusActive && currentWalletUserRef.current === userId) {
+              Logger.warn("Wallet", "Failed to repair rejected challenge refunds", error);
+              setRefundRepairErrorFor(userId);
+            }
           });
       }
       const orderRefNum = String(activeOrderRef || params.orderRefNum || "");
@@ -1142,8 +1148,8 @@ export default function WalletScreen() {
                 </Text>
               </AppCard>
 
-              {userId && refundRemainder?.ownerId === userId && refundRemainder.hasMore ? <ChallengeRefundRecovery key={`refunds:${userId}`}
-                actorUid={userId} onResult={(result) => handleRefundRepairResult(userId, result)} /> : null}
+              {userId && ((refundRemainder?.ownerId === userId && refundRemainder.hasMore) || refundRepairErrorFor === userId) ? <ChallengeRefundRecovery key={`refunds:${userId}`}
+                actorUid={userId} initialError={refundRepairErrorFor === userId} onResult={(result) => handleRefundRepairResult(userId, result)} /> : null}
 
               {userId ? <AppErrorBoundary key={`payments:${userId}`} fallback={(reset) => (
                 <AppCard>

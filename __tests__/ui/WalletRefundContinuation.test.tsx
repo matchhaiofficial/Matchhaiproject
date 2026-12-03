@@ -88,3 +88,17 @@ test("one automatic command reveals explicit continuation and each press runs on
   expect(repair).toHaveBeenCalledTimes(2);
   expect(mockToast.mock.calls.map(([message]) => message.message)).toEqual(["PKR 150 was returned to your wallet.", "PKR 15 was returned to your wallet."]);
 });
+
+test("failed automatic repair shows a user-triggered retry", async () => {
+  repair.mockRejectedValueOnce(new Error("synthetic repair interruption"))
+    .mockResolvedValueOnce({ ...empty, repairedCount: 1, creditedAmount: 15, hasMore: true });
+  const user = userEvent.setup();
+  render(<WalletScreen />);
+
+  expect(await screen.findByText("We could not confirm whether rejected challenge refunds finished.")).toBeOnTheScreen();
+  const retry = screen.getByRole("button", { name: "Check remaining refunds" });
+  await user.press(retry);
+  await waitFor(() => expect(screen.queryByText("We could not confirm whether rejected challenge refunds finished.")).not.toBeOnTheScreen());
+  expect(screen.getByRole("button", { name: "Check remaining refunds" })).toBeOnTheScreen();
+  expect(repair).toHaveBeenCalledTimes(2);
+});

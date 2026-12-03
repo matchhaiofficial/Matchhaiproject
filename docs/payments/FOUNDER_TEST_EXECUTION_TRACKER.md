@@ -628,3 +628,8 @@ Added public `api.zoneAdminBooking.respondToCounterOffer` coverage for the final
 ### QA-011 evaluated availability selection guard - 2026-12-04
 
 Extracted the bounded date/time suggestion check used by the “Other times” dialog into a small shared helper, so the explicit confirmation button is enabled only for an exact date/time pair returned by the evaluated availability query. Focused unit coverage verifies returned pairs, unreturned times, out-of-window dates and incomplete selections. `npx jest __tests__/unit/availabilitySelection.test.ts --runInBand` passed 4/4. This does not verify the complete rendered dialog or handset layout; narrow-screen and device acceptance remain pending.
+
+
+### QA-001 rejected-challenge refund recovery retry visibility - 2026-12-04
+
+The existing Wallet focus recovery remains in place and still issues one bounded idempotent recovery command; a remaining batch still requires an explicit user press. Previously, an automatic recovery rejection was only logged, leaving no visible retry path. Wallet now shows the existing “Check remaining refunds” action with uncertainty copy for the current owner after an automatic failure; a successful retry clears that failure state, including when more items remain. The summary timeout avoids redundant state writes and does not restart after timing out. Focused Wallet history and refund-recovery suites passed 18/18, and typecheck plus `git diff --check` passed. Automated UI fixtures only; no Wallet route was opened on the persistent database, and no device was attached. QA-001's historical native rendering error and handset spinner behavior remain unconfirmed.

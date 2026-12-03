@@ -11,9 +11,10 @@ export type ChallengeRefundRepairResult = FunctionReturnType<typeof api.teamChal
 
 // Mount with the owner as React key. Each press requests one bounded command;
 // no automatic continuation loop or client-supplied refund amount/reference.
-export default function ChallengeRefundRecovery({ actorUid, onResult }: {
+export default function ChallengeRefundRecovery({ actorUid, onResult, initialError = false }: {
   actorUid: Id<"users">;
   onResult: (result: ChallengeRefundRepairResult) => void;
+  initialError?: boolean;
 }) {
   const repair = useMutation(api.teamChallenges.repairRejectedRefundsForCaptain);
   const inFlight = useRef(false);
@@ -42,7 +43,7 @@ export default function ChallengeRefundRecovery({ actorUid, onResult }: {
     <Text style={styles.title}>Challenge refunds</Text>
     <Text style={styles.body}>Some rejected challenges still need a refund check.</Text>
     <AppButton accessibilityRole="button" disabled={busy} loading={busy} onPress={() => void recover()}>Check remaining refunds</AppButton>
-    {error && <Text accessibilityRole="alert" style={styles.body}>Could not confirm these refunds. Try again or contact support for a review.</Text>}
+    {(initialError || error) && <Text accessibilityRole="alert" style={styles.body}>{error ? "Could not confirm these refunds. Try again or contact support for a review." : "We could not confirm whether rejected challenge refunds finished."}</Text>}
   </AppCard>;
 }
 
