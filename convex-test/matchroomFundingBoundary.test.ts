@@ -423,6 +423,23 @@ describe("matchroom funding authority", () => {
     expect(await t.run((ctx) => ctx.db.get(intentId))).toMatchObject({ heldStatus: "held" });
   });
 
+  test("invalid-lifecycle expiry does not commit while booking funds remain held", async () => {
+    const { t, userId } = await fixture();
+    const matchroomId = await t.run((ctx) => ctx.db.insert("matchrooms", {
+      hostUid: String(userId), hostName: "Synthetic Host", game: "cs2", title: "Expiry Settlement Review", status: "open",
+      maxPlayers: 2, currentPlayers: 0, players: [], playerUids: [], pricing: { perPlayer: 15, currency: "PKR" },
+      slotsA: [], slotsB: [], scheduledStartAt: Date.now() - 1000, createdAt: 1, updatedAt: 1,
+    }));
+    const intentId = await t.run((ctx) => ctx.db.insert("bookingIntents", {
+      matchroomId, createdByUid: userId, side: "A", selectedSlots: [0], status: "confirmed", paymentStatus: "paid",
+      heldStatus: "held", heldAmount: 0, createdAt: 1, updatedAt: 1,
+    }));
+
+    await expect(t.mutation(internal.matchrooms.checkExpiration, { matchroomId })).rejects.toThrow(/unsettled|settlement/i);
+    expect(await t.run((ctx) => ctx.db.get(matchroomId))).toMatchObject({ status: "open" });
+    expect(await t.run((ctx) => ctx.db.get(intentId))).toMatchObject({ status: "confirmed", heldStatus: "held" });
+  });
+
   test("same create key cannot change team mode", async () => {
     const { actor, args, state } = await fixture();
     await actor.mutation(api.matchrooms.create, args);
