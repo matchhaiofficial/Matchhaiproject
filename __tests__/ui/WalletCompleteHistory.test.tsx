@@ -1,11 +1,13 @@
 import React from "react";
-import { render, screen, userEvent, waitFor } from "@testing-library/react-native";
+import { act, render, screen, userEvent, waitFor } from "@testing-library/react-native";
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
 import { useFocusEffect } from "expo-router";
 import { getFunctionName } from "convex/server";
 import WalletScreen from "../../app/(player)/wallet";
 
 const mockToast = jest.fn();
+const mockGetUserRequests = jest.fn(async () => ({ ok: true, data: [] }));
+const mockGetOffersForUser = jest.fn(async () => ({ ok: true, data: [] }));
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 let mockUser = { _id: "wallet-owner", email: "owner@example.test", username: "owner" };
 jest.mock("../../src/context/AuthContext", () => ({ useAuth: () => ({ user: mockUser, loading: false }) }));
@@ -31,15 +33,18 @@ jest.mock("../../src/components/AppModalPrimitives", () => {
   };
 });
 jest.mock("../../src/services/convex/bookingRequestService", () => ({
-  getUserRequests: jest.fn(async () => ({ ok: true, data: [] })), getOffersForUser: jest.fn(async () => ({ ok: true, data: [] })),
+  getUserRequests: mockGetUserRequests, getOffersForUser: mockGetOffersForUser,
 }));
 jest.mock("../../src/utils/perfInstrumentation", () => ({ Perf: { measureAsync: (_name: string, work: () => unknown) => work(), metric: () => {} } }));
 
 const repair = jest.fn();
 const empty = { ok: true, repairedCount: 0, creditedAmount: 0, hasMore: false };
 beforeEach(() => {
+  jest.useRealTimers();
   mockUser = { _id: "wallet-owner", email: "owner@example.test", username: "owner" };
   mockToast.mockReset();
+  mockGetUserRequests.mockReset().mockResolvedValue({ ok: true, data: [] });
+  mockGetOffersForUser.mockReset().mockResolvedValue({ ok: true, data: [] });
   repair.mockReset().mockResolvedValue(empty);
   (useFocusEffect as jest.Mock).mockImplementation((effect) => React.useEffect(effect, [effect]));
   (useMutation as jest.Mock).mockReturnValue(repair);
@@ -57,6 +62,8 @@ beforeEach(() => {
   });
 });
 
+afterEach(() => jest.useRealTimers());
+
 const historyRow = (title: string) => ({ id: title, title, amount: 10, createdAt: 100, kind: "deposit", status: "completed", reference: null });
 const openTransactions = async () => {
   const user = userEvent.setup();
@@ -70,6 +77,49 @@ test("wallet overview renders balance and zero-count states without primitive ch
   expect(screen.getByText("My Requests")).toBeOnTheScreen();
   expect(screen.getByText("Offers Received")).toBeOnTheScreen();
 }, 15000);
+
+test("overview does not wait for transaction history, and service-read timeout offers retry", async () => {
+  jest.useFakeTimers();
+  mockGetOffersForUser.mockImplementation(() => new Promise(() => {}));
+  const query = jest.fn(async () => ({ page: [], isDone: true, continueCursor: null, total: 0 }));
+  (useConvex as jest.Mock).mockReturnValue({ query });
+
+  render(<WalletScreen />);
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+  expect(query).not.toHaveBeenCalled();
+
+  await act(async () => {
+    jest.advanceTimersByTime(15_000);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  expect(screen.getByText("Wallet Balance")).toBeOnTheScreen();
+  expect(screen.getByText("Wallet request and offer counts could not be refreshed.")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Retry wallet activity" })).toBeOnTheScreen();
+});
+
+test("a first-page history timeout exits the spinner and exposes retry", async () => {
+  jest.useFakeTimers();
+  const query = jest.fn(() => new Promise(() => {}));
+  (useConvex as jest.Mock).mockReturnValue({ query });
+  render(<WalletScreen />);
+  const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+  await user.press(screen.getByText(/^Transactions \(/));
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+  expect(query).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText("History is unavailable. Retry to continue.")).not.toBeOnTheScreen();
+
+  await act(async () => {
+    jest.advanceTimersByTime(15_000);
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  expect(screen.getByText("History is unavailable. Retry to continue.")).toBeOnTheScreen();
+  expect(screen.getByRole("button", { name: "Retry history" })).toBeOnTheScreen();
+});
 
 test("an empty page offers explicit continuation and uses the complete-history cursor", async () => {
   const query = jest.fn().mockResolvedValueOnce({ page: [], isDone: false, continueCursor: "older-cursor" })
@@ -156,6 +206,7 @@ test("unmounted history responses cannot surface through a new wallet instance",
     .mockResolvedValueOnce({ page: [], isDone: true, continueCursor: null });
   (useConvex as jest.Mock).mockReturnValue({ query });
   const first = render(<WalletScreen />);
+  await openTransactions();
   await waitFor(() => expect(query).toHaveBeenCalledTimes(1));
   first.unmount();
   render(<WalletScreen />);

@@ -230,21 +230,17 @@ sanitized documentation. Unrelated worktree changes remain uncommitted.
 
 ### Wallet spinner dependency trace
 
-Source review confirmed the full-screen spinner is gated by auth loading,
-service data loading, unresolved wallet summary or booking-intent subscriptions,
-and `walletHistoryLoading` only after a first-page history fetch has started.
-History is not fetched on initial mount or tab selection; it starts from the
-transaction footer's load/retry action or a terminal checkout outcome. The
-rejected-refund repair mutation runs on focus but is not awaited by the spinner
-gate; failures are caught and logged. Wallet history uses a one-shot Convex
-query with a `finally` path that clears its loading flag and exposes retry on
-failure. `fetchServiceData` awaits booking-request and offer queries together
-and clears `serviceLoading` in `finally`, but those calls have no client-side
-timeout. That is a possible indefinite-loading dependency if a request never
-settles, not a confirmed cause of the historical device spinner: current
-physical Wallet screens loaded, and the earlier spinner-time request state was
-not captured. No Wallet behavior or financial logic was changed based on this
-source-only possibility.
+The pre-change source trace in this record was inaccurate about history: the
+screen fetched its first page on mount and filter/user changes. Current source
+defers that read until Transactions is selected; both first-page history and
+booking-request/offer count reads now have 15-second deadlines with visible
+retry UI. The deadline bounds the client loading state but does not cancel the
+underlying read. The rejected-refund repair mutation still runs on focus and is
+not awaited by the loading gate; its financial behavior is unchanged. Auth
+bootstrap and wallet summary/booking-intent subscriptions remain possible
+unbounded loading gates. These defensive UI changes do not establish the cause
+of the historical device spinner, and the native text exception remains
+unreproduced. Disposable-device retest is pending.
 
 Run date: 2026-12-02
 Workspace: `D:\matchhai_payfast`

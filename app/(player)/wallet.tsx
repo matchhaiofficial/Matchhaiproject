@@ -107,6 +107,7 @@ const DEFAULT_WALLET_FILTERS: WalletFilters = {
   amountRange: "all",
 };
 const WALLET_HISTORY_PAGE_SIZE = 20;
+const WALLET_READ_TIMEOUT_MS = 15_000;
 const TYPE_FILTERS: { key: WalletFilterType; label: string }[] = [
   { key: "all", label: "All" },
   { key: "topup", label: "Wallet Top-up" },
@@ -117,6 +118,24 @@ const TYPE_FILTERS: { key: WalletFilterType; label: string }[] = [
   { key: "withdrawal", label: "Withdrawal" },
   { key: "other", label: "Other" },
 ];
+
+function withWalletReadTimeout<T>(work: () => Promise<T>, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), WALLET_READ_TIMEOUT_MS);
+    Promise.resolve()
+      .then(work)
+      .then(
+        (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        (error) => {
+          clearTimeout(timer);
+          reject(error);
+        },
+      );
+  });
+}
 const STATUS_FILTERS: { key: WalletFilterStatus; label: string }[] = [
   { key: "all", label: "All" },
   { key: "successful", label: "Successful" },
@@ -415,6 +434,7 @@ export default function WalletScreen() {
   const [activeTab, setActiveTab] = useState<WalletTab>("overview");
   const [requestsCount, setRequestsCount] = useState(0);
   const [offersCount, setOffersCount] = useState(0);
+  const [serviceDataError, setServiceDataError] = useState(false);
   const [addAmount, setAddAmount] = useState("");
   const [addingFunds, setAddingFunds] = useState(false);
   const [phoneModalVisible, setPhoneModalVisible] = useState(false);
@@ -422,6 +442,7 @@ export default function WalletScreen() {
   const [transactionFilters, setTransactionFilters] = useState<WalletFilters>(DEFAULT_WALLET_FILTERS);
   const [checkoutPhone, setCheckoutPhone] = useState("");
   const [serviceLoading, setServiceLoading] = useState(true);
+  const serviceRequestRef = useRef(0);
   const [activeOrderRef, setActiveOrderRef] = useState<string | null>(null);
   useRouteLogger("WalletScreen", { activeTab, userId: user?._id });
   const { showToast } = useToast();
@@ -504,39 +525,59 @@ export default function WalletScreen() {
     if (!user?._id) {
       setRequestsCount(0);
       setOffersCount(0);
+      setServiceDataError(false);
       setServiceLoading(false);
       return;
     }
+    const ownerId = user._id;
+    const requestId = ++serviceRequestRef.current;
+    const isCurrentRequest = () =>
+      serviceRequestRef.current === requestId && currentWalletUserRef.current === ownerId;
     setServiceLoading(true);
+    setServiceDataError(false);
     try {
-      const [requestsResult, offersResult] = await Perf.measureAsync(
+      const [requestsOutcome, offersOutcome] = await Perf.measureAsync(
         "Wallet.FetchServiceData",
-        () =>
-          Promise.all([getUserRequests(user._id), getOffersForUser(user._id)]),
+        () => Promise.allSettled([
+          withWalletReadTimeout(
+            () => getUserRequests(ownerId),
+            "Wallet booking requests timed out.",
+          ),
+          withWalletReadTimeout(
+            () => getOffersForUser(ownerId),
+            "Wallet booking offers timed out.",
+          ),
+        ]),
       );
+      if (!isCurrentRequest()) return;
+      const requestsResult = requestsOutcome.status === "fulfilled" ? requestsOutcome.value : null;
+      const offersResult = offersOutcome.status === "fulfilled" ? offersOutcome.value : null;
 
       setRequestsCount(
-        requestsResult.ok && requestsResult.data
+        requestsResult?.ok && requestsResult.data
           ? requestsResult.data.length
           : 0,
       );
       setOffersCount(
-        offersResult.ok && offersResult.data ? offersResult.data.length : 0,
+        offersResult?.ok && offersResult.data ? offersResult.data.length : 0,
       );
+      setServiceDataError(!requestsResult?.ok || !offersResult?.ok);
       Perf.metric("Wallet.FetchServiceData.Result", {
         requestsCount:
-          requestsResult.ok && requestsResult.data
+          requestsResult?.ok && requestsResult.data
             ? requestsResult.data.length
             : 0,
-        offersCount:
-          offersResult.ok && offersResult.data ? offersResult.data.length : 0,
+        offersCount: offersResult?.ok && offersResult.data ? offersResult.data.length : 0,
       });
     } catch (error) {
-      Logger.error("Wallet", "Failed to fetch service data", error);
-      setRequestsCount(0);
-      setOffersCount(0);
+      if (isCurrentRequest()) {
+        Logger.error("Wallet", "Failed to fetch service data", error);
+        setRequestsCount(0);
+        setOffersCount(0);
+        setServiceDataError(true);
+      }
     } finally {
-      setServiceLoading(false);
+      if (isCurrentRequest()) setServiceLoading(false);
     }
   }, [user?._id]);
 
@@ -561,9 +602,12 @@ export default function WalletScreen() {
     }
     setWalletHistoryError(false);
     try {
-      const result = await convexClient.query(api.wallet.listCompleteHistoryPage, {
-        userId, limit: WALLET_HISTORY_PAGE_SIZE, cursor: append ? walletHistoryCursor : null, filters: transactionFilters,
-      });
+      const result = await withWalletReadTimeout(
+        () => convexClient.query(api.wallet.listCompleteHistoryPage, {
+          userId, limit: WALLET_HISTORY_PAGE_SIZE, cursor: append ? walletHistoryCursor : null, filters: transactionFilters,
+        }),
+        "Wallet history request timed out.",
+      );
       if (!current()) return;
       setWalletHistory(previous => append ? mergeWalletHistory(previous, result.page) : result.page);
       setWalletHistoryCursor(result.continueCursor);
@@ -712,8 +756,8 @@ export default function WalletScreen() {
   });
 
   useEffect(() => {
-    fetchWalletHistoryPage({ append: false });
-  }, [userId, transactionFilters]);
+    if (activeTab === "transactions") fetchWalletHistoryPage({ append: false });
+  }, [activeTab, userId, transactionFilters]);
 
   useEffect(() => {
     if (params.orderRefNum) {
@@ -1259,6 +1303,14 @@ export default function WalletScreen() {
                   <Text style={styles.statValue}>{offersCount}</Text>
                 </AppCard>
               </View>
+              {serviceDataError ? (
+                <AppCard>
+                  <Text style={styles.addFundsSubtext}>Wallet request and offer counts could not be refreshed.</Text>
+                  <AppButton accessibilityRole="button" variant="secondary" onPress={fetchServiceData}>
+                    Retry wallet activity
+                  </AppButton>
+                </AppCard>
+              ) : null}
             </>
           ) : null}
         </ScrollView>
