@@ -203,7 +203,7 @@ test("Super Admin cancellation is role-gated and releases the room resource", as
   expect(after.notifications.filter((row) => row.type === "match.cancelled")).toHaveLength(1);
 });
 
-test("Super Admin cancellation after venue payout refunds captured player funds but leaves payout posted", async () => {
+test("Super Admin cancellation recovers venue payout and audits the platform commission", async () => {
   const t = convexTest(schema, modules);
   const fixture = await t.run(async (ctx) => {
     const playerId = await ctx.db.insert("users", {
@@ -342,6 +342,8 @@ test("Super Admin cancellation after venue payout refunds captured player funds 
     owner: await ctx.db.get(fixture.ownerId),
     payoutTransactions: await ctx.db.query("walletTransactions")
       .withIndex("by_reference", (q) => q.eq("reference", fixture.payoutReference)).collect(),
+    recoveryTransactions: await ctx.db.query("walletTransactions")
+      .withIndex("by_reference", (q) => q.eq("reference", `venue_payout_recovery:${String(fixture.roomId)}`)).collect(),
     playerLedger: await ctx.db.query("walletTransactions")
       .withIndex("by_userId", (q) => q.eq("userId", fixture.playerId)).order("asc").collect(),
   }));
@@ -349,13 +351,24 @@ test("Super Admin cancellation after venue payout refunds captured player funds 
   expect(after.room).toMatchObject({ status: "cancelled", venuePayoutStatus: "paid", venuePayoutAmount: 450 });
   expect(after.intent?.heldStatus).toBe("refunded");
   expect(after.player).toMatchObject({ walletBalance: 500, walletHeldBalance: 0 });
-  expect(after.owner).toMatchObject({ walletBalance: 450 });
+  expect(after.owner).toMatchObject({ walletBalance: 0 });
   expect(after.payoutTransactions).toHaveLength(1);
   expect(after.payoutTransactions[0]).toMatchObject({
     amount: 450,
     status: "completed",
     reference: fixture.payoutReference,
     metadata: { grossAmount: 500, platformShareAmount: 50 },
+  });
+  expect(after.recoveryTransactions).toHaveLength(1);
+  expect(after.recoveryTransactions[0]).toMatchObject({
+    type: "withdrawal",
+    amount: 450,
+    metadata: {
+      source: "matchroom_admin_cancellation_payout_recovery",
+      originalPayoutReference: fixture.payoutReference,
+      grossAmount: 500,
+      platformCommissionRecovery: 50,
+    },
   });
   expect(after.playerLedger.map((row) => row.type)).toEqual(["hold", "hold_capture", "refund"]);
   expect(after.playerLedger[2]?.amount).toBe(500);

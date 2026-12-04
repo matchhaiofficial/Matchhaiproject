@@ -30,6 +30,7 @@ import { isMaintenanceJobEnabled } from "./runtimeEnv";
 import { requireCurrentUser } from "./authz";
 import { assertNewGameEntityCreationAllowed } from "./gameAvailabilityPolicy";
 import { syncMatchroomMembers } from "./matchroomMembers";
+import { performAdminCancel } from "./matchrooms";
 import { assertBranchOperatingHoursAvailable } from "./branchOperatingHours";
 import { getKarachiDateString, getKarachiDayStartMillis, parseKarachiDateTimeMillis } from "./karachiDateTime";
 import { assertUsersCanShareMatchroom } from "./userBlockPolicy";
@@ -524,6 +525,23 @@ async function releaseHeldResourcesForRequest(ctx: any, request: any, now = Date
         now,
       });
     }
+  }
+}
+
+async function releaseRejectedRequestResources(ctx: any, request: any, room: any, now = Date.now()) {
+  const ids = new Set<string>([
+    ...(Array.isArray(request?.allocatedResourceIds) ? request.allocatedResourceIds.map(String) : []),
+    ...(Array.isArray(room?.resourceIds) ? room.resourceIds.map(String) : []),
+  ]);
+  for (const resourceId of ids) {
+    const resource = await ctx.db.get(resourceId as any);
+    if (!resource || String(resource.bookingRequestId || "") !== String(request._id)) continue;
+    await reconcileResourceLegacyAssignment(ctx, {
+      resourceId: resource._id,
+      excludeBookingRequestId: String(request._id),
+      excludeMatchroomId: request.matchroomId ? String(request.matchroomId) : null,
+      now,
+    });
   }
 }
 
@@ -2528,13 +2546,30 @@ export const rejectBookingRequest = mutation({
         closedReason: "rejected_by_zone",
         now,
       });
+      if (request.matchroomId) {
+        await finalizeBroadcastFailure(ctx, request.matchroomId, "counter_offer_rejected");
+      }
     } else if (request?.matchroomId) {
-      const settlement: any = await ctx.runMutation(internal.matchrooms.returnPaymentsForCancelledMatchroom, {
-        matchroomId: request.matchroomId,
-        reason: "booking_request_rejected",
-      });
-      if (!settlement?.ok) {
-        throw new Error("Booking rejection settlement requires financial review.");
+      const room: any = await ctx.db.get(request.matchroomId);
+      const siblings = await ctx.db.query("bookingRequests")
+        .withIndex("by_matchroomId", (q: any) => q.eq("matchroomId", request.matchroomId))
+        .take(50);
+      const activeAlternative = siblings.some((candidate: any) =>
+        String(candidate._id) !== String(request._id) &&
+        ["open", "pending_payment", "accepted"].includes(String(candidate.status))
+      );
+      const venueAlreadyAccepted = Boolean(room && (
+        room.venueConfirmedAt || room.confirmedZoneId || room.zoneAdminApproved
+      ));
+      if (room && !activeAlternative && !venueAlreadyAccepted) {
+        await performAdminCancel(ctx, {
+          matchroomId: request.matchroomId,
+          adminUid: actorUid,
+          reason: "only_venue_request_rejected",
+          note: args.note || args.reason,
+        });
+      } else if (room) {
+        await releaseRejectedRequestResources(ctx, request, room, now);
       }
     }
 

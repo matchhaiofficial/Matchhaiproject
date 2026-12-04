@@ -5688,6 +5688,39 @@ export async function performAdminCancel(
   const room = await ctx.db.get(args.matchroomId);
   if (!room) throw new Error("Matchroom not found");
 
+  // A completed venue payout is recoverable only through the same wallet
+  // ledger used for other debits. The mutation is atomic: if the venue has
+  // already spent these funds, cancellation and player refunds do not partly
+  // apply and the admin can route the case for financial review.
+  if (room.venuePayoutStatus === "paid" && Number(room.venuePayoutAmount || 0) > 0) {
+    const owner = room.zoneOwnerUid ? await resolveUserByAnyId(ctx, String(room.zoneOwnerUid)) : null;
+    if (!owner) throw new Error("Venue payout recovery requires financial review: venue owner not found.");
+    const originalPayoutReference = room.venuePayoutReference || `venue_payout:${String(args.matchroomId)}`;
+    const originalPayout = await ctx.db.query("walletTransactions")
+      .withIndex("by_reference", (q: any) => q.eq("reference", originalPayoutReference))
+      .first();
+    if (!originalPayout || originalPayout.userId !== owner._id || originalPayout.type !== "deposit") {
+      throw new Error("Venue payout recovery requires financial review: original payout evidence is missing.");
+    }
+    const grossAmount = Number(originalPayout.metadata?.grossAmount || 0);
+    await deductWalletFunds(ctx, {
+      userId: owner._id,
+      amount: Number(room.venuePayoutAmount),
+      reference: `venue_payout_recovery:${String(args.matchroomId)}`,
+      metadata: {
+        source: "matchroom_admin_cancellation_payout_recovery",
+        matchroomId: String(args.matchroomId),
+        originalPayoutReference,
+        originalPayoutAmount: Number(room.venuePayoutAmount),
+        grossAmount,
+        platformCommissionRecovery: Math.max(0, grossAmount - Number(room.venuePayoutAmount)),
+        adminUid: args.adminUid,
+        reason: args.reason || "admin_cancel",
+        note: args.note || "",
+      },
+    }, { allowInternalUserId: true });
+  }
+
   const alreadyCancelled = room.status === "cancelled";
   const cancellationReason = (alreadyCancelled ? room.cancelReason : null) || args.reason || "admin_cancel";
   const cancelledAt = Date.now();
@@ -5704,6 +5737,20 @@ export async function performAdminCancel(
     });
   }
   await releaseAllocatedResourcesForMatchroom(ctx, args.matchroomId, room);
+  const linkedRequests = await ctx.db.query("bookingRequests")
+    .withIndex("by_matchroomId", (q: any) => q.eq("matchroomId", args.matchroomId))
+    .take(50);
+  for (const request of linkedRequests) {
+    if (["open", "pending_payment", "accepted"].includes(String(request.status))) {
+      await ctx.db.patch(request._id, {
+        status: "cancelled",
+        lifecycleStatus: "cancelled_with_matchroom",
+        closedReason: cancellationReason,
+        lifecycleDueAt: undefined,
+        updatedAt: cancelledAt,
+      });
+    }
+  }
   await expireBookingIntentsForMatchroom(ctx, args.matchroomId, cancellationReason);
   await releaseHeldBookingIntentsForMatchroom(ctx, args.matchroomId, cancellationReason);
   await refundCapturedBookingIntentsForMatchroom(ctx, args.matchroomId, cancellationReason);
@@ -7692,6 +7739,16 @@ export const captureBookingIntentHold = internalMutation({
     }
     if (room.status === "cancelled" || room.status === "expired") {
       return await releaseBookingIntentHold(ctx, intent, `matchroom_${room.status}`);
+    }
+
+    if (isAwaitingVenueApproval(room) && getHoldCaptureAt(room) <= Date.now()) {
+      await performAdminCancel(ctx, {
+        matchroomId: intent.matchroomId,
+        adminUid: "system:venue_approval_deadline",
+        reason: "venue_not_approved_by_kickoff",
+        note: "The venue request was still pending at kickoff.",
+      });
+      return { captured: false, reason: "venue_not_approved_by_kickoff" };
     }
 
     const amount = Number(intent.heldAmount || intent.pricing?.totalCost || 0);

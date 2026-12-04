@@ -185,7 +185,7 @@ test("venue rejection rolls back partial settlement when any hold lacks release 
     adminUid: String(f.ids.zoneOwnerId),
     zoneId: String(f.ids.zoneId),
     reason: "Synthetic settlement boundary",
-  })).rejects.toThrow(/settlement requires financial review/i);
+  })).rejects.toThrow(/Booking funds remain unsettled/i);
 
   expect(await f.readState()).toEqual(before);
   expect(before.request?.status).toBe("open");
@@ -197,7 +197,7 @@ test("venue rejection rolls back partial settlement when any hold lacks release 
   expect(before.notifications).toHaveLength(0);
 });
 
-test("successful venue rejection returns the hold but keeps the open room's resource reserved", async () => {
+test("rejecting the only venue cancels the room and releases its resources and hold", async () => {
   const f = await rejectionFixture(false);
 
   await expect(f.actor.mutation(api.zoneAdminBooking.rejectBookingRequest, {
@@ -209,12 +209,10 @@ test("successful venue rejection returns the hold but keeps the open room's reso
 
   const after = await f.readState();
   expect(after.request?.status).toBe("cancelled");
-  expect(after.room?.status).toBe("open");
+  expect(after.room?.status).toBe("cancelled");
   expect(after.room?.playerUids).toEqual([String(f.ids.playerId)]);
   expect(after.resources).toHaveLength(10);
-  expect(after.resources.every((resource) => resource?.lifecycleStatus === "booked"
-    && resource.bookingRequestId === f.ids.requestId
-    && resource.matchroomId === f.ids.matchroomId)).toBe(true);
+  expect(after.resources.every((resource) => resource?.lifecycleStatus !== "booked")).toBe(true);
   const laterAvailability = await f.actor.query(api.matchrooms.checkRateOptionsAvailability, {
     zoneId: f.ids.zoneId,
     branchId: "settlement-branch",
@@ -224,14 +222,14 @@ test("successful venue rejection returns the hold but keeps the open room's reso
     durationMinutes: 60,
     options: [{ key: "pc:standard", assetType: "pc", tier: "standard" }],
   });
-  expect(laterAvailability[0]).toMatchObject({ available: false, availableCount: 0, requiredCount: 10 });
+  expect(laterAvailability[0]).toMatchObject({ available: true, availableCount: 10, requiredCount: 10 });
   expect(after.validIntent?.heldStatus).toBe("released");
   expect(after.player).toMatchObject({ walletBalance: 100, walletHeldBalance: 0 });
   expect(after.ledger.filter((row) => row.type === "hold_release")).toHaveLength(1);
   expect(after.notifications.filter((row) => row.type === "wallet.booking_credit")).toHaveLength(1);
 });
 
-test("scheduled seat capture can occur while a full zone room still awaits venue approval", async () => {
+test("scheduled seat capture cancels and releases funds when venue approval is still pending at kickoff", async () => {
   vi.useFakeTimers();
   const f = await rejectionFixture(false);
   const captureAt = Date.now() + 1_000;
@@ -273,16 +271,16 @@ test("scheduled seat capture can occur while a full zone room still awaits venue
   await f.t.finishInProgressScheduledFunctions();
 
   const after = await f.readState();
-  expect(after.request?.status).toBe("open");
+  expect(after.request?.status).toBe("cancelled");
   expect(after.room).toMatchObject({
-    status: "open",
+    status: "cancelled",
     currentPlayers: 2,
     zoneAdminApproved: false,
   });
   expect(after.room?.venueConfirmedAt).toBeUndefined();
-  expect(after.validIntent?.heldStatus).toBe("captured");
-  expect(after.player).toMatchObject({ walletBalance: 75, walletHeldBalance: 0 });
-  expect(after.ledger.map((row) => row.type)).toEqual(["hold", "hold_capture"]);
+  expect(after.validIntent?.heldStatus).toBe("released");
+  expect(after.player).toMatchObject({ walletBalance: 100, walletHeldBalance: 0 });
+  expect(after.ledger.map((row) => row.type)).toEqual(["hold", "hold_release"]);
 });
 
 test("public start paths reject an unapproved zone booking without capturing its hold", async () => {

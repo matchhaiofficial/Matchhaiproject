@@ -372,27 +372,26 @@ ENV-003's original-account read-only matrix, Better Auth linkage and password-ha
 
 An additional offline recheck opened the persistent SQLite file in read-only mode and confirmed the current seven profile-to-Better-Auth links, role/KYC states, Zone Admin ownership, Player 03's unverified state and Super Admin 02's unchanged password gate. The protected handover and expected persistent SQLite file are present. This validates the on-disk account snapshot only; it is not a fresh login and no account or financial record was written. The persistent service ports are stopped, so fresh authentication remains pending.
 
-### QA-013 founder decision — seat capture at kickoff without venue approval
+### QA-013 founder decisions — venue approval, rejection and payout recovery
 
-The isolated scheduled-function regression proves that a full zone room and its booking request can remain open at kickoff with no venue approval while a held PKR 25 seat amount is captured. The public start mutations now reject that unapproved room, but the independent per-intent scheduled capture remains unchanged. No existing approved policy explicitly decides this case.
+Founder decision recorded 2026-12-04: cancel a scheduled room at kickoff if venue approval is still pending and release held funds. When a venue rejects, cancel the room if it was the only request; for broadcast, cancel only after every venue request failed or expired. If another eligible request remains pending or a venue accepted, keep the room active and release only the rejected venue's resources. Notify affected players. If Super Admin cancellation follows venue payout, recover payout through an audited wallet ledger path and record commission recovery evidence.
 
-| Decision factor | Current evidence and proposal |
+| Decision factor | Approved policy and implementation evidence |
 |---|---|
 | Scenario | A full zone-based matchroom reaches its scheduled kickoff while the booking request is still open and the venue is neither approved nor confirmed. |
-| Current behavior | The independent seat-capture job captures the hold. The room/request remain open; the lifecycle sweep and public start mutations do not start the unapproved room. |
-| Existing approved requirement | Starting a zone/broadcast match without venue confirmation is rejected. No approved rule establishes whether its player holds should be captured at kickoff. |
+| Prior behavior | The independent seat-capture job could capture the hold while the room/request remained open; public start mutations rejected the unapproved room. |
+| Approved requirement | Pending venue approval at kickoff cancels the room and releases held funds. Rejection and broadcast alternatives follow the founder decision above. |
 | Confirmed risk | Players can be charged for a venue booking that has not been approved, while the match cannot start through the guarded paths. |
-| Options | Keep capture at kickoff; stop capture and leave the holds pending; or expire the unapproved booking and release holds through the existing terminal-expiry settlement path. |
-| Recommended option | Do not capture at kickoff without venue approval; terminalize the unapproved room and release its held seat funds and allocated resources through the existing expiry helpers. Prevent late venue acceptance from reviving that terminal room. |
+| Implemented handling | Scheduled capture cancels the room and releases held funds/resources when approval is still pending at kickoff. Venue payout recovery uses an idempotent withdrawal tied to the original payout reference and records gross and platform-share recovery metadata. |
 | Player impact | Recommended option returns held wallet funds and avoids charging for an unconfirmed venue; it may cancel a match the players expected to proceed. |
 | Venue impact | Releases reserved resources and avoids treating an unapproved request as a confirmed booking; the venue receives no payout for the unconfirmed booking. |
 | Platform impact | No commission is earned on an unconfirmed booking; there is no captured balance to refund or dispute. |
 | Technical complexity | Medium: make scheduled capture, room terminalization, approval races, hold settlement, resource release, notification and replay outcomes atomic/idempotent. |
 | Abuse and operations | Guard against late acceptance racing kickoff, duplicate release, stale requests and rooms being left indefinitely pending; preserve an auditable close reason. |
-| Required approval | Founder and venue-partner approval before changing capture timing, expiry, or venue reservation outcomes. |
-| Documentation updates | If approved, update Terms and Conditions, cancellation/refund disclosures, venue agreement, and the booking UI's approval/charge timing disclosure. |
+| Verification | Isolated Convex regressions cover kickoff cancellation, sole-request rejection/resource release, and payout plus commission recovery evidence. Broadcast sibling requests and insufficient venue balance remain for focused follow-up. |
+| Operational limit | Recovery fails atomically for financial review when payout evidence is missing or venue funds are insufficient; it does not create an untracked negative balance. |
 
-This recommendation is not approval to change financial or venue policy. Until a decision is recorded, scheduled capture behavior remains unchanged; the independent start guard remains in place. This section does not change any of the 212 canonical payment acceptance requirements.
+Terms, venue agreements, and physical acceptance remain separate operational follow-ups. The local implementation does not change any of the 212 canonical payment acceptance requirements.
 
 ### Current runtime availability - 2026-12-04
 
