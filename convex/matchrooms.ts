@@ -1120,8 +1120,11 @@ async function requireRoomActor(ctx: any, room: any, allowed: Array<"host" | "ca
   const actor = await requireCurrentUser(ctx);
   const actorId = String(actor.user._id);
   const isHost = String(room.hostUid || "") === actorId;
-  const isCaptain = String(room.captainUidA || "") === actorId || String(room.captainUidB || "") === actorId || isHost;
   const isParticipant = Array.isArray(room.playerUids) && room.playerUids.map(String).includes(actorId);
+  const isCaptain = isParticipant && (
+    String(room.captainUidA || "") === actorId || String(room.captainUidB || "") === actorId ||
+    (!room.captainUidA && isHost)
+  );
   let isZoneOwner = false;
   if (room.zoneId) {
     const zone = await ctx.db.get(room.zoneId as Id<"zones">);
@@ -2212,6 +2215,35 @@ async function expireMatchroomForInvalidLifecycle(
     });
   }
   await releaseAllocatedResourcesForMatchroom(ctx, matchroomId, room);
+  const linkedRequests = await ctx.db
+    .query("bookingRequests")
+    .withIndex("by_matchroomId", (q: any) => q.eq("matchroomId", matchroomId))
+    .take(20);
+  for (const request of linkedRequests) {
+    if (["expired", "cancelled"].includes(String(request.status || ""))) continue;
+    await ctx.db.patch(request._id, {
+      status: "cancelled",
+      lifecycleStatus: "matchroom_expired",
+      lifecycleDueAt: undefined,
+      closedReason: reason,
+      updatedAt: now,
+    });
+    const offers = await ctx.db.query("zoneOffers")
+      .withIndex("by_requestId", (q: any) => q.eq("requestId", request._id))
+      .take(10);
+    for (const offer of offers) {
+      if (offer.status === "pending") await ctx.db.patch(offer._id, { status: "expired", updatedAt: now });
+    }
+    const requestResources = Array.isArray(request.allocatedResourceIds) ? request.allocatedResourceIds : [];
+    for (const resourceId of requestResources) {
+      await reconcileResourceLegacyAssignment(ctx, {
+        resourceId,
+        excludeBookingRequestId: String(request._id),
+        excludeMatchroomId: String(matchroomId),
+        now,
+      });
+    }
+  }
   await expireBookingIntentsForMatchroom(ctx, matchroomId, reason);
   await expirePendingMatchroomNotifications(ctx, matchroomId, reason);
   await releaseHeldBookingIntentsForMatchroom(ctx, matchroomId, reason);
@@ -2223,6 +2255,9 @@ async function expireMatchroomForInvalidLifecycle(
     reason,
   });
   await assertMatchroomCancellationFundsSettled(ctx, matchroomId);
+  if (!alreadyExpired) {
+    await notifyMatchroomCancelledPlayers(ctx, room, matchroomId, reason);
+  }
   return { changed: !alreadyExpired, reason, retriedSettlement: alreadyExpired };
 }
 
@@ -3314,6 +3349,34 @@ async function projectMatchroomForViewer(
     canViewCheckIn: true,
     accessLevel: "full",
   };
+  if (viewerContext.user) {
+    const viewerUid = String(viewerContext.user._id);
+    const now = Date.now();
+    if (!isLeaveLocked(room, now)) {
+      const intents = await ctx.db
+        .query("bookingIntents")
+        .withIndex("by_createdByUid_matchroomId", (q: any) =>
+          q.eq("createdByUid", viewerContext.user._id).eq("matchroomId", room._id),
+        )
+        .take(20);
+      const held = intents.filter((intent: any) => intent.heldStatus === "held" && intent.heldReference);
+      const contribution = held.reduce((sum: number, intent: any) =>
+        sum + Number(intent.heldAmount || intent.pricing?.totalCost || 0), 0);
+      const charge = held.reduce((sum: number, intent: any) => {
+        const amount = Number(intent.heldAmount || intent.pricing?.totalCost || 0);
+        return sum + (Number.isFinite(amount) && amount > 0 ? Math.round(amount * 0.1) : 0);
+      }, 0);
+      if (contribution > 0) {
+        result.leaveSettlementQuote = {
+          playerUid: viewerUid,
+          contribution,
+          cancellationCharge: charge,
+          returnedAmount: contribution - charge,
+          currency: held[0]?.pricing?.currency || "PKR",
+        };
+      }
+    }
+  }
   // Never expose an active check-in code once the room is finished/cancelled.
   if (isTerminalMatchroomStatus(room.status)) {
     result.matchCode = null;
@@ -5219,6 +5282,8 @@ export const leave = mutation({
   args: {
     matchroomId: v.id("matchrooms"),
     uid: v.string(),
+    expectedCancellationContribution: v.optional(v.number()),
+    expectedCancellationCharge: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const room = await ctx.db.get(args.matchroomId);
@@ -5230,6 +5295,32 @@ export const leave = mutation({
 
     if (isLeaveLocked(room)) {
       throw new Error(MATCHROOM_LOCKED_MESSAGE);
+    }
+
+    const leaverIntents = await ctx.db
+      .query("bookingIntents")
+      .withIndex("by_createdByUid_matchroomId", (q: any) =>
+        q.eq("createdByUid", actor.convexUser._id).eq("matchroomId", args.matchroomId),
+      )
+      .take(20);
+    const heldIntents = leaverIntents.filter((intent: any) => intent.heldStatus === "held" && intent.heldReference);
+    for (const intent of leaverIntents.filter((row: any) => row.heldStatus === "held")) {
+      const amount = Number(intent.heldAmount || intent.pricing?.totalCost || 0);
+      if (!intent.heldReference || !Number.isSafeInteger(amount) || amount <= 0) {
+        throw new Error("Held booking funds have incomplete settlement evidence and require financial review.");
+      }
+    }
+    const contribution = heldIntents.reduce((sum: number, intent: any) =>
+      sum + Number(intent.heldAmount || intent.pricing?.totalCost || 0), 0);
+    const cancellationCharge = heldIntents.reduce((sum: number, intent: any) => {
+      const amount = Number(intent.heldAmount || intent.pricing?.totalCost || 0);
+      return sum + (Number.isFinite(amount) && amount > 0 ? Math.round(amount * 0.1) : 0);
+    }, 0);
+    if (contribution > 0 && (
+      args.expectedCancellationContribution !== contribution ||
+      args.expectedCancellationCharge !== cancellationCharge
+    )) {
+      throw new Error("Your booking contribution changed. Refresh the matchroom and review the updated cancellation amount.");
     }
 
     const updatedPlayers = room.players.filter((p) => p.uid !== args.uid);
@@ -5251,7 +5342,29 @@ export const leave = mutation({
     const updatedSlotsB = releaseSlot(room.slotsB || []);
     const skillStats = await buildRoomSkillStats(ctx, room.game, updatedUids);
 
-    await ctx.db.patch(args.matchroomId, withLifecycleDueAt(room, {
+    const isCaptainA = String(room.captainUidA || "") === args.uid ||
+      (!room.captainUidA && String(room.hostUid || "") === args.uid);
+    const isCaptainB = String(room.captainUidB || "") === args.uid;
+    let successor: any = null;
+    let successorTeam: "A" | "B" | null = null;
+    if (isCaptainA || isCaptainB) {
+      const eligibleSlots = isCaptainA ? updatedSlotsA : updatedSlotsB;
+      const slotUids = new Set(eligibleSlots
+        .filter((slot: any) => slot.status === "confirmed")
+        .map((slot: any) => String(slot.uid || slot.user?.uid || ""))
+        .filter(Boolean));
+      const candidates = (room.players || [])
+        .filter((player: any) => String(player.uid || "") !== args.uid && updatedUids.includes(String(player.uid || "")))
+        .filter((player: any) => !eligibleSlots.length || slotUids.has(String(player.uid || "")))
+        .sort((left: any, right: any) => {
+          const timeOrder = Number(left.joinedAt || 0) - Number(right.joinedAt || 0);
+          return timeOrder || String(left.uid || "").localeCompare(String(right.uid || ""));
+        });
+      successor = candidates[0] || null;
+      successorTeam = successor ? (isCaptainA ? "A" : "B") : null;
+    }
+
+    const roomPatch: any = {
       players: updatedPlayers,
       playerUids: updatedUids,
       currentPlayers: updatedPlayers.length,
@@ -5261,9 +5374,33 @@ export const leave = mutation({
       avgSkillScoreLive: skillStats.avgSkillScoreLive,
       totalSkillSum: skillStats.totalSkillSum,
       ratedPlayerCount: skillStats.ratedPlayerCount,
-    }));
+    };
+    if (successor && successorTeam === "A") roomPatch.captainUidA = String(successor.uid);
+    if (successor && successorTeam === "B") roomPatch.captainUidB = String(successor.uid);
+
+    await ctx.db.patch(args.matchroomId, withLifecycleDueAt(room, roomPatch));
 
     await syncMatchroomMembers(ctx, args.matchroomId, updatedUids);
+
+    if (successor && successorTeam) {
+      const successorUser = await resolveUserByAnyId(ctx, String(successor.uid));
+      if (successorUser) {
+        await ctx.runMutation(internal.notifications.createCanonicalFromServer, {
+          type: "match.captain_transferred",
+          toUid: successorUser._id,
+          fromUid: actor.convexUser._id,
+          fromUsername: actor.convexUser.username || actor.convexUser.fullName || "Player",
+          status: "accepted",
+          dedupeKey: `match.captain_succession:${String(args.matchroomId)}:${String(successorUser._id)}:${successorTeam}`,
+          dedupePolicy: "replace_active",
+          matchroomId: args.matchroomId,
+          route: `/matchrooms/${String(args.matchroomId)}`,
+          title: "You are now captain",
+          body: `You became captain of ${room.title} after the previous captain left.`,
+          data: { matchroomId: String(args.matchroomId), team: successorTeam },
+        });
+      }
+    }
 
     // Leaving before lock returns the player's held booking funds to their
     // MatchHai wallet. releaseBookingIntentHold is idempotent (guards on
@@ -5272,15 +5409,36 @@ export const leave = mutation({
     // player who is no longer in the room. It also notifies the player + super
     // admins. Hosts who paid at create time have no booking intent, so nothing
     // is released for them.
-    const leaverIntents = await ctx.db
-      .query("bookingIntents")
-      .withIndex("by_createdByUid_matchroomId", (q: any) =>
-        q.eq("createdByUid", actor.convexUser._id).eq("matchroomId", args.matchroomId),
-      )
-      .collect();
     for (const intent of leaverIntents) {
       if (intent.heldStatus === "held") {
-        await releaseBookingIntentHold(ctx, intent, "left_before_lock");
+        const amount = Number(intent.heldAmount || intent.pricing?.totalCost || 0);
+        const charge = Number.isFinite(amount) && amount > 0 ? Math.round(amount * 0.1) : 0;
+        if (charge > 0 && intent.heldReference) {
+          const reference = `booking_leave:${String(args.matchroomId)}:${String(intent._id)}`;
+          const settlement = await ctx.runMutation(internal.wallet.settleBookingCancellationCharge, {
+            userId: actor.convexUser._id,
+            amount,
+            charge,
+            reference,
+            originalHoldReference: intent.heldReference,
+            matchroomId: args.matchroomId,
+            intentId: intent._id,
+          });
+          await ctx.db.patch(intent._id, {
+            heldStatus: "released",
+            heldReleasedAt: Date.now(),
+            status: "cancelled",
+            updatedAt: Date.now(),
+          });
+          await notifyBookingWalletCredit(ctx, {
+            intent,
+            amount: settlement.returnedAmount,
+            kind: "released",
+            reason: "voluntary_leave_with_cancellation_charge",
+          });
+        } else {
+          await releaseBookingIntentHold(ctx, intent, "left_before_lock");
+        }
       }
     }
 
@@ -5314,6 +5472,10 @@ export const updateStatus = mutation({
     const room = await ctx.db.get(args.matchroomId);
     if (!room) throw new Error("Matchroom not found");
     await requireRoomActor(ctx, room, args.status === "cancelled" ? ["host", "captain", "zoneOwner"] : ["host", "captain"]);
+
+    if (args.status === "cancelled" && isLeaveLocked(room)) {
+      throw new Error("Ordinary cancellation is unavailable after venue confirmation or within 24 hours of kickoff.");
+    }
 
     if (args.status === "completed") {
       const result = await completeMatchroomForResultVerification(ctx, args.matchroomId, room);
@@ -5886,8 +6048,8 @@ export const remove = mutation({
     if (!room) throw new Error("Matchroom not found");
     const actor = await requireRoomActor(ctx, room, ["host"]);
 
-    if (room.zoneAdminApproved) {
-      throw new Error("This lobby has been approved by the Zone Admin and cannot be deleted.");
+    if (!isTerminalMatchroomStatus(room.status) && isLeaveLocked(room)) {
+      throw new Error("This lobby cannot be ordinarily cancelled after venue confirmation or within 24 hours of kickoff.");
     }
 
     const normalizedGame = String(room.game || "").toLowerCase().replace(/[\s-]/g, "");
@@ -6094,6 +6256,15 @@ async function processMatchroomLifecycle(ctx: any, matchroomId: Id<"matchrooms">
 
   if (shouldExpireForNotFull(room, now)) {
     await expireMatchroomForInvalidLifecycle(ctx, matchroomId, room, "scheduled_start_roster_incomplete");
+    return { changed: true, status: "expired" as const };
+  }
+  const selectedVenueLockAt = getRoomLockAtMs(room);
+  if (
+    room.locationMode === "zone" && room.zoneId &&
+    !room.venueConfirmedAt && !room.confirmedZoneId && room.zoneAdminApproved !== true &&
+    typeof selectedVenueLockAt === "number" && selectedVenueLockAt <= now
+  ) {
+    await expireMatchroomForInvalidLifecycle(ctx, matchroomId, room, "selected_venue_acceptance_deadline");
     return { changed: true, status: "expired" as const };
   }
   if (shouldExpireInProgressRoom(room, now)) {
@@ -7443,9 +7614,6 @@ export const transferMatchroomCaptain = mutation({
     const updateData: any = { updatedAt: now };
     if (args.team === "A") {
       updateData.captainUidA = String(newCaptain._id);
-      if (isHost) {
-        updateData.hostUid = String(newCaptain._id);
-      }
     } else {
       updateData.captainUidB = String(newCaptain._id);
     }
@@ -7658,6 +7826,19 @@ export const runLifecycleSweep = internalMutation({
             room._id,
             room,
             "scheduled_start_roster_incomplete",
+          );
+          if (result.changed) changedRooms += 1;
+          continue;
+        }
+
+        const selectedVenueLockAt = getRoomLockAtMs(room);
+        if (
+          room.locationMode === "zone" && room.zoneId &&
+          !room.venueConfirmedAt && !room.confirmedZoneId && room.zoneAdminApproved !== true &&
+          typeof selectedVenueLockAt === "number" && selectedVenueLockAt <= now
+        ) {
+          const result = await expireMatchroomForInvalidLifecycle(
+            ctx, room._id, room, "selected_venue_acceptance_deadline",
           );
           if (result.changed) changedRooms += 1;
           continue;

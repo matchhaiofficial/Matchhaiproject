@@ -22,11 +22,17 @@ async function fixture() {
     status: "active",
     games: ["cs2"],
     primaryBranch: { areaLabel: "Karachi" },
-    branches: [],
+    branches: [{ id: "b1", name: "Synthetic Branch" }],
     pricing: { pc: { standard: { price: 10 } } },
     createdAt: 1,
     updatedAt: 1,
   }));
+  await t.run(async (ctx) => {
+    for (let i = 0; i < 10; i++) await ctx.db.insert("zoneResources", {
+      zoneId, branchId: "b1", kind: "pc", assetType: "pc", tier: "standard", name: `Synthetic PC ${i}`,
+      lifecycleStatus: "available", createdAt: 1, updatedAt: 1,
+    });
+  });
   const args = {
     hostUid: String(userId), hostName: "room_owner", game: "cs2", title: "Synthetic Room", maxPlayers: 2,
     players: [{ uid: String(userId), username: "room_owner", joinedAt: 1 }], playerUids: [String(userId)],
@@ -442,6 +448,33 @@ describe("matchroom funding authority", () => {
     expect(after.ledger.find((row) => row.type === "refund")?.reference).toBe(`matchroom_create_refund:${roomId}`);
   });
 
+  test("ordinary host cancellation is blocked after venue confirmation", async () => {
+    const { t, actor, args, state } = await fixture();
+    const roomId = await actor.mutation(api.matchrooms.create, args);
+    await t.run((ctx) => ctx.db.patch(roomId, {
+      zoneAdminApproved: true,
+      venueConfirmedAt: Date.now(),
+      confirmedZoneId: "synthetic-confirmed-zone",
+    }));
+    const before = await state();
+    await expect(actor.mutation(api.matchrooms.updateStatus, { matchroomId: roomId, status: "cancelled" }))
+      .rejects.toThrow(/ordinary cancellation is unavailable/i);
+    expect(await state()).toEqual(before);
+  });
+
+  test("host deletion is blocked inside the final 24-hour lock", async () => {
+    const { t, actor, args, state } = await fixture();
+    const roomId = await actor.mutation(api.matchrooms.create, args);
+    await t.run((ctx) => ctx.db.patch(roomId, {
+      scheduledStartAt: Date.now() + 24 * 60 * 60 * 1000,
+      lockAt: Date.now(),
+    }));
+    const before = await state();
+    await expect(actor.mutation(api.matchrooms.remove, { matchroomId: roomId }))
+      .rejects.toThrow(/cannot be ordinarily cancelled/i);
+    expect(await state()).toEqual(before);
+  });
+
   test("host deletion refuses to cancel while booking funds remain held", async () => {
     const { t, actor, args, state, userId } = await fixture();
     const roomId = await actor.mutation(api.matchrooms.create, args);
@@ -451,7 +484,8 @@ describe("matchroom funding authority", () => {
     }));
     const before = await state();
 
-    await expect(actor.mutation(api.matchrooms.remove, { matchroomId: roomId })).rejects.toThrow(/settlement|held|unsettled/i);
+    await expect(actor.mutation(api.matchrooms.remove, { matchroomId: roomId }))
+      .rejects.toThrow(/settlement|held|unsettled|cannot be ordinarily cancelled/i);
 
     expect(await state()).toEqual(before);
     expect(await t.run((ctx) => ctx.db.get(intentId))).toMatchObject({ heldStatus: "held" });

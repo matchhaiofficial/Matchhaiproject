@@ -396,3 +396,16 @@ Terms, venue agreements, and physical acceptance remain separate operational fol
 ### Current runtime availability - 2026-12-04
 
 A fresh `adb devices -l` returned no attached devices. Current listener inspection found loopback Convex ports 3220/3221 and Expo Metro 8082 only; the Convex backend storage root and Metro CLI both belong to the dedicated `qa-stateful-disposable` checkout. Persistent ports 3210/3211 and Metro 8081 are stopped. The disposable deployment marker and fixture status were separately verified read-only earlier in this cycle; the current port/process check did not query the database. No account credentials, stateful flows, mutations or resets were used. Keep physical acceptance and the founder-paused stateful E2E work pending until an authorized device is available and the isolation verifier passes.
+
+## Founder-approved booking lifecycle acceptance (2026-12-04)
+
+These checks supplement the existing payment acceptance set; the canonical 212 payment criteria remain unchanged.
+
+- Confirm a Selected Venue request before kickoff minus 24 hours. At the exact boundary, verify a pending room expires, its request closes, eligible held funds return, and venue resources become available. Try a late venue acceptance and confirm it is rejected.
+- For a broadcast room, verify all eligible selected-area venues are notified and the displayed response deadline is 12 hours from dispatch. Accept from two venues in quick succession; the first valid acceptance must confirm the venue and close the other requests. Reject one venue while another remains open and verify the matchroom remains active. Verify all-rejected and no-response expiry cleanup.
+- Before a funded participant leaves, verify the displayed contribution, 10% charge and 90% wallet return. Cancel the dialog and verify no change. Confirm once and verify the wallet/ledger amounts; retry taps must not duplicate them. Verify venue earnings receive none of the charge.
+- Have the captain leave before confirmation and outside the final 24 hours. Verify the earliest joined eligible remaining teammate becomes captain, prior captain actions are denied after leaving, and historical payment ownership remains unchanged. Verify captain leave is blocked after venue confirmation and inside the final 24 hours.
+- Verify ordinary players cannot create Zone Admin walk-ins. Verify an authorized Zone Admin can still create and manage legitimate venue walk-ins.
+- No-show and venue-service-failure decisions must be exercised only through an authorized human review workflow. Do not infer attendance from app activity or issue an automatic refund from a report alone.
+
+Current physical-device acceptance remains pending; see `BOOKING_LIFECYCLE_POLICY_IMPLEMENTATION.md` for implemented source paths and unresolved operational decisions.

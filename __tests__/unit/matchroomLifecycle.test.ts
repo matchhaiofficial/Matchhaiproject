@@ -120,6 +120,13 @@ describe("isLeaveLocked", () => {
     expect(isLeaveLocked(openRoom, now)).toBe(false);
   });
 
+  it("locks voluntary leaving exactly when the final 24-hour period begins", () => {
+    const startAt = now.getTime() + ONE_DAY;
+    const room = { ...openRoom, scheduledStartAt: startAt, lockAt: startAt - ONE_DAY };
+    expect(isLeaveLocked(room, new Date(startAt - ONE_DAY - 1))).toBe(false);
+    expect(isLeaveLocked(room, new Date(startAt - ONE_DAY))).toBe(true);
+  });
+
   it("is locked for cancelled/expired rooms", () => {
     expect(isLeaveLocked({ status: "cancelled" }, now)).toBe(true);
   });

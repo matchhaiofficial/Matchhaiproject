@@ -526,3 +526,7 @@ A source review of adjacent team APIs found public management mutations that tru
 The dated implementation and focused evidence matrix is maintained in `FOUNDER_TEST_EXECUTION_TRACKER.md` under “QA-013 residual lifecycle and task status.” That entry supersedes earlier interim uncertainty about the approved venue cancellation and post-payout recovery rules. The 212 canonical payment-migration acceptance requirements remain unchanged.
 
 The remaining QA-013 open items are product-policy decisions: no-show classification/refund entitlement, general disputes or result reversals, captain succession after capture, and broader cancellation/refund rights. Current technical behavior and the fail-closed financial review path are documented in the tracker. Device acceptance is still pending; no physical Android result is claimed.
+
+## Founder booking lifecycle decisions - 2026-12-04
+
+The founder-approved booking and financial policies supplied on 2026-12-04 supersede earlier entries that treated cancellation-charge, captain-succession, no-show refund, venue-service-failure, and broadcast acceptance behavior as undecided. Source audit, implementation status, exact remaining operational gaps, and focused coverage are maintained in `docs/payments/BOOKING_LIFECYCLE_POLICY_IMPLEMENTATION.md` and the matching entry in `FOUNDER_TEST_EXECUTION_TRACKER.md`. This update does not change payment migration requirements or retroactively alter historical financial records.

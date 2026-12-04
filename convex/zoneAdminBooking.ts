@@ -10,7 +10,6 @@ import {
   confirmBroadcastVenue,
   finalizeBroadcastFailure,
   getBroadcastOfferExpiresAt,
-  notifyBroadcastOfferReceived,
 } from "./matchroomBroadcast";
 import { assertKycFullyVerified, requireKycVerified } from "./kycGate";
 import { getMatchroomLockAt, validateMatchroomScheduleWindow, validateWalkInScheduleWindow, COUNTER_OFFER_TIME_WINDOW_MS } from "./timing";
@@ -771,27 +770,6 @@ async function scheduleMatchroomLifecycle(ctx: any, matchroomId: any) {
     lifecycleScheduledAt: dueAt,
     lifecycleScheduledFnId: String(scheduledId),
   });
-}
-
-async function extendBroadcastDeadlineThroughOffer(
-  ctx: any,
-  matchroomId: any,
-  offerExpiresAt: number,
-) {
-  const room: any = await ctx.db.get(matchroomId);
-  if (!room || room.locationMode !== "broadcast" || room.broadcastRequestStatus !== "waiting_for_zones") {
-    return false;
-  }
-  const currentDeadline = Number(room.broadcastRequestExpiresAt || 0);
-  if (!Number.isFinite(offerExpiresAt) || offerExpiresAt <= Date.now() || currentDeadline >= offerExpiresAt) {
-    return false;
-  }
-  const now = Date.now();
-  await ctx.db.patch(room._id, withLifecycleDueAt(room, {
-    broadcastRequestExpiresAt: offerExpiresAt,
-    updatedAt: now,
-  }, now));
-  return true;
 }
 
 function buildZoneBookingNotificationData(input: {
@@ -2152,6 +2130,17 @@ export const acceptBookingRequest = mutation({
       if (!linkedRoomForSlot) {
         throw new Error("The linked matchroom no longer exists.");
       }
+      const selectedVenueLockAt = getMatchroomLockAt(
+        linkedRoomForSlot.scheduledStartAt || linkedRoomForSlot.startTime,
+      );
+      if (
+        linkedRoomForSlot.locationMode === "zone" &&
+        !linkedRoomForSlot.venueConfirmedAt && !linkedRoomForSlot.confirmedZoneId &&
+        linkedRoomForSlot.zoneAdminApproved !== true &&
+        selectedVenueLockAt != null && selectedVenueLockAt <= now
+      ) {
+        throw new Error("Venue acceptance is closed within 24 hours of kickoff.");
+      }
       allocationStartAt = getLinkedRoomStartMillis(linkedRoomForSlot) || allocationStartAt;
       const linkedDuration = Number(linkedRoomForSlot.durationMinutes || 0);
       if (Number.isFinite(linkedDuration) && linkedDuration > 0) {
@@ -2267,25 +2256,16 @@ export const acceptBookingRequest = mutation({
         createdAt: now,
         updatedAt: now,
       });
-
-      await extendBroadcastDeadlineThroughOffer(ctx, bookingRequest.matchroomId, offerExpiresAt);
-
-      await notifyBroadcastOfferReceived(ctx, {
-        room: { ...room, _id: bookingRequest.matchroomId },
-        offerId,
-        requestId: args.requestId,
+      await confirmBroadcastVenue(ctx, {
+        matchroomId,
+        winningRequestId: args.requestId,
+        winningOfferId: offerId,
+        zoneId: args.zoneId as Id<"zones">,
+        zoneOwnerUid: actorUid,
         zoneName,
-        expiresAt: offerExpiresAt,
-      });
-
-      const expiryScheduledFnId = await ctx.scheduler.runAfter(
-        offerExpiresAt - now,
-        internal.matchroomBroadcast.expireBroadcastCounterOffer,
-        { offerId },
-      );
-      await ctx.db.patch(offerId, {
-        expiryScheduledAt: offerExpiresAt,
-        expiryScheduledFnId: String(expiryScheduledFnId),
+        branchId: args.branchId,
+        branchName: canonicalBranch.branchName,
+        locationLabel: canonicalBranch.branchName || zoneName,
       });
     } else if (bookingRequest.matchroomId) {
       matchroomId = bookingRequest.matchroomId;
@@ -2841,10 +2821,6 @@ export const sendCounterOffer = mutation({
       createdAt: now,
       updatedAt: now,
     });
-
-    if (isBroadcastRequest && request.matchroomId) {
-      await extendBroadcastDeadlineThroughOffer(ctx, request.matchroomId, expiresAt);
-    }
 
     // Update request status
     await patchBookingRequestWithLifecycleDueAt(ctx, request, {

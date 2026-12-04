@@ -803,3 +803,14 @@ Broader QA-013 audit: participant leave/cancellation settlement and failure prop
 | DOC-001 | Founder defect register, execution tracker, and acceptance guide have been reconciled to available source/test/environment evidence. The 212 canonical payment-migration criteria remain unchanged. Reconcile again when physical acceptance or pending policy decisions arrive. |
 
 Latest focused commands: `npx vitest run convex-test/broadcastFailureSettlement.test.ts convex-test/matchroomHostDeletionSettlement.test.ts convex-test/zoneBookingSettlementBoundary.test.ts convex-test/reportModeration.test.ts --testTimeout=30000` passed 4 suites / 31 tests; `npx jest __tests__/unit/matchroomLifecycle.test.ts __tests__/unit/matchroomLifecycleScheduler.test.ts --runInBand` passed 2 suites / 31 tests. A fresh `npm run typecheck` passed after correcting the regression test inferred union type; `git diff --check` passed. Re-running the broadcast suite after that typing correction passed 10/10.
+
+### Founder-approved booking lifecycle policy implementation - 2026-12-04
+
+Added the founder decisions for Selected Venue acceptance at kickoff minus 24 hours, pending-room expiry at that boundary, a fixed 12-hour broadcast dispatch deadline, automatic first valid standard venue acceptance, 10% voluntary held-contribution settlement, disclosed cancellation quotes, and earliest-joined captain succession. Existing exact 72-hour scheduling, venue-rejection cleanup, broadcast sibling cleanup, post-payout recovery, and Zone Admin walk-in authorization were audited and retained. Implementation details and the per-requirement matrix are in `docs/payments/BOOKING_LIFECYCLE_POLICY_IMPLEMENTATION.md`.
+
+Focused coverage added/updated: `convex-test/matchroomLeaveSettlement.test.ts`, `convex-test/broadcastFirstAcceptance.test.ts`, `convex-test/matchroomScheduler.test.ts`, `__tests__/unit/matchroomLifecycleScheduler.test.ts`, and `__tests__/unit/broadcastTiming.test.ts`. Results are being recorded after the final focused rerun. Physical-device acceptance and founder acceptance are still pending.
+
+The approved no-refund outcome for a genuine no-show is recorded, but Matchhai has no verified attendance/no-show determination flow. No automatic detection or evidence rule was invented. The no-successor captain fallback and a dedicated venue service-failure evidence workflow also remain operational product gaps. Existing QA-013 audited financial recovery safeguards remain in effect. The 212 canonical payment-migration criteria are unchanged.
+
+Final verification addendum: focused Convex rerun passed 10 suites / 106 tests; focused Jest rerun passed 4 suites / 36 tests;
+pm run typecheck passed; git diff --check passed. These runs did not include physical-device or application-wide E2E acceptance.

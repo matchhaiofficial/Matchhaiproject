@@ -917,11 +917,19 @@ export async function joinMatchroom(
 /**
  * Leave a matchroom
  */
-export async function leaveMatchroom(roomId: string, userUid: string): Promise<Result> {
+export async function leaveMatchroom(
+  roomId: string,
+  userUid: string,
+  quote?: { contribution: number; cancellationCharge: number },
+): Promise<Result> {
   try {
     await convex.mutation(api.matchrooms.leave, {
       matchroomId: roomId as Id<"matchrooms">,
       uid: userUid,
+      ...(quote ? {
+        expectedCancellationContribution: quote.contribution,
+        expectedCancellationCharge: quote.cancellationCharge,
+      } : {}),
     });
     return { ok: true };
   } catch (error: any) {

@@ -226,6 +226,7 @@ test("rejecting the only venue cancels the room and releases its resources and h
   expect(after.validIntent?.heldStatus).toBe("released");
   expect(after.player).toMatchObject({ walletBalance: 100, walletHeldBalance: 0 });
   expect(after.ledger.filter((row) => row.type === "hold_release")).toHaveLength(1);
+  expect(after.ledger.some((row) => row.metadata?.source === "booking_cancellation_charge")).toBe(false);
   expect(after.notifications.filter((row) => row.type === "wallet.booking_credit")).toHaveLength(1);
 });
 
@@ -302,6 +303,41 @@ test("scheduled seat capture proceeds for an already approved venue", async () =
   expect(after.validIntent?.heldStatus).toBe("captured");
   expect(after.player).toMatchObject({ walletBalance: 75, walletHeldBalance: 0 });
   expect(after.ledger.map((row) => row.type)).toEqual(["hold", "hold_capture"]);
+});
+
+test("selected venue cannot accept at the exact final 24-hour boundary", async () => {
+  const f = await rejectionFixture(false);
+  const now = Date.now();
+  await f.t.run(async (ctx) => {
+    await ctx.db.patch(f.ids.matchroomId, {
+      scheduledStartAt: now + 24 * 60 * 60 * 1000,
+      lockAt: now,
+      zoneAdminApproved: false,
+      venueConfirmedAt: undefined,
+      confirmedZoneId: undefined,
+    });
+  });
+  const room = await f.t.run((ctx) => ctx.db.get(f.ids.matchroomId));
+  if (!room) throw new Error("Synthetic room missing");
+  await expect(f.actor.mutation(api.zoneAdminBooking.acceptBookingRequest, {
+    requestId: f.ids.requestId,
+    adminUid: String(f.ids.zoneOwnerId),
+    zoneId: String(f.ids.zoneId),
+    branchId: "settlement-branch",
+    resourceIds: f.ids.resourceIds,
+    matchroomData: {
+      hostUid: String(f.ids.playerId), hostName: "settlement_booking_player",
+      game: "cs2", title: "Synthetic booking request", maxPlayers: 2,
+      players: room.players, playerUids: room.playerUids,
+      scheduledDate: room.scheduledDate, scheduledTime: room.scheduledTime,
+      scheduledStartAt: room.scheduledStartAt,
+      pricing: { perPlayer: 25, currency: "PKR" }, slotsA: room.slotsA, slotsB: room.slotsB,
+    },
+  })).rejects.toThrow(/expired|within 24 hours/i);
+  const after = await f.readState();
+  expect(after.request?.status).toBe("open");
+  expect(after.room?.zoneAdminApproved).toBe(false);
+  expect(after.resources.every((resource) => resource?.lifecycleStatus === "booked")).toBe(true);
 });
 
 test("public start paths reject an unapproved zone booking without capturing its hold", async () => {

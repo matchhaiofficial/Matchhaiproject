@@ -318,6 +318,11 @@ function buildWalletHistoryRows(walletRows: any[], paymentRows: any[]) {
     if (row.type === "hold") title = "Reserved for booking";
     if (row.type === "hold_release") title = "Booking reservation released";
     if (row.type === "hold_capture") title = "Booking payment captured";
+    if (metadata.source === "booking_cancellation_charge") {
+      title = metadata.flow === "booking_cancellation_charge"
+        ? "Matchhai cancellation charge"
+        : "Booking contribution returned";
+    }
     if (metadata.provider === "mock") title = row.type === "deposit" ? "Simulated wallet top-up" : "Simulated wallet transaction";
 
     return {
@@ -330,7 +335,11 @@ function buildWalletHistoryRows(walletRows: any[], paymentRows: any[]) {
       reference: row.reference || null,
       createdAt: row.createdAt,
       provider: knownProvider(linkedPayment?.provider || metadata.provider),
-      subtitle: metadata.provider === "mock" ? "Test funds" : knownPaymentMethod(metadata.paymentMethod),
+      subtitle: metadata.source === "booking_cancellation_charge"
+        ? metadata.flow === "booking_cancellation_charge"
+          ? "10% voluntary cancellation charge retained by Matchhai; venue receives PKR 0."
+          : "90% of the held booking contribution returned to your wallet."
+        : metadata.provider === "mock" ? "Test funds" : knownPaymentMethod(metadata.paymentMethod),
       support: {
         walletTransactionId: String(row._id),
         paymentTransactionId: linkedPayment ? String(linkedPayment._id) : metadata.transactionId || null,
@@ -962,6 +971,92 @@ export const releaseHeldFunds = internalMutation({
       heldBalance,
       alreadyApplied: false,
     };
+  },
+});
+
+export const settleBookingCancellationCharge = internalMutation({
+  args: {
+    amount: v.number(),
+    charge: v.number(),
+    userId: v.id("users"),
+    reference: v.string(),
+    originalHoldReference: v.string(),
+    matchroomId: v.id("matchrooms"),
+    intentId: v.id("bookingIntents"),
+  },
+  returns: v.object({ returnedAmount: v.number(), charge: v.number(), alreadyApplied: v.boolean() }),
+  handler: async (ctx, args) => {
+    checkedMinorUnits(args.amount);
+    checkedMinorUnits(args.charge);
+    if (args.amount <= 0 || args.charge <= 0 || args.charge >= args.amount) {
+      throw new Error("Cancellation settlement amounts are invalid.");
+    }
+    const user = await getWalletUserRecord(ctx, args.userId, { allowInternalUserId: true });
+    const returnedAmount = args.amount - args.charge;
+    const common = {
+      source: "booking_cancellation_charge",
+      currency: "PKR",
+      matchroomId: String(args.matchroomId),
+      intentId: String(args.intentId),
+      originalHoldReference: args.originalHoldReference,
+      originalContribution: args.amount,
+      cancellationRatePercent: 10,
+      cancellationCharge: args.charge,
+      returnedAmount,
+      revenueClassification: "matchhai_cancellation_revenue",
+      venueAllocation: 0,
+    };
+    const releaseReference = `${args.reference}:return`;
+    const chargeReference = `${args.reference}:charge`;
+    const releaseMetadata = { ...common, flow: "booking_cancellation_return" };
+    const chargeMetadata = { ...common, flow: "booking_cancellation_charge" };
+    const existingRelease = await findMatchingWalletOperation(
+      ctx, user._id, "hold_release", returnedAmount, releaseReference, releaseMetadata,
+    );
+    const existingCharge = await findMatchingWalletOperation(
+      ctx, user._id, "hold_capture", args.charge, chargeReference, chargeMetadata,
+    );
+    if (existingRelease || existingCharge) {
+      if (!existingRelease || !existingCharge) {
+        throw new Error("Cancellation settlement history is inconsistent and requires financial review.");
+      }
+      return { returnedAmount, charge: args.charge, alreadyApplied: true };
+    }
+
+    await assertHoldRemainder(ctx, user._id, args.originalHoldReference, args.amount);
+    const heldBalance = Number(user.walletHeldBalance || 0);
+    if (!Number.isFinite(heldBalance) || heldBalance < args.amount) {
+      throw new Error("Insufficient held wallet balance for cancellation settlement.");
+    }
+    const balance = walletSum(Number(user.walletBalance || 0), returnedAmount);
+    const nextHeldBalance = walletSum(heldBalance, -args.amount);
+    const now = Date.now();
+    const deletionPatch = await interruptAccountDeletionForIncomingFunds(ctx, user, "booking funds were returned");
+    await ctx.db.patch(user._id, {
+      walletBalance: balance,
+      walletHeldBalance: nextHeldBalance,
+      ...deletionPatch,
+      updatedAt: now,
+    });
+    await ctx.db.insert("walletTransactions", {
+      userId: user._id,
+      type: "hold_release",
+      amount: returnedAmount,
+      status: "completed",
+      reference: releaseReference,
+      metadata: releaseMetadata,
+      createdAt: now,
+    });
+    await ctx.db.insert("walletTransactions", {
+      userId: user._id,
+      type: "hold_capture",
+      amount: args.charge,
+      status: "completed",
+      reference: chargeReference,
+      metadata: chargeMetadata,
+      createdAt: now,
+    });
+    return { returnedAmount, charge: args.charge, alreadyApplied: false };
   },
 });
 

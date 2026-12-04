@@ -4,7 +4,6 @@ import { internalMutation, mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import {
   BROADCAST_COUNTER_RESPONSE_WINDOW_MS as BROADCAST_COUNTER_RESPONSE_WINDOW_MS_FROM_TIMING,
-  BROADCAST_OFFER_RESPONSE_WINDOW_MS,
   BROADCAST_ZONE_RESPONSE_WINDOW_MS,
   capExpiryAtLockTime,
   getMatchroomLockAt,
@@ -15,6 +14,8 @@ import { withBookingRequestLifecycleDueAt } from "./maintenanceDue";
 import { requireCurrentUser } from "./authz";
 import { getKarachiDayStartMillis } from "./karachiDateTime";
 import { reconcileResourceLegacyAssignment } from "./bookingConflicts";
+import { getRequiredResourceProfile, getZoneRateOptionsAvailability } from "./bookingConflicts";
+import { getBranchOperatingHoursAvailability } from "./branchOperatingHours";
 
 export const BROADCAST_COUNTER_RESPONSE_WINDOW_MS = BROADCAST_COUNTER_RESPONSE_WINDOW_MS_FROM_TIMING;
 const PC_SETUP_GAME_KEYS = ["cs2", "cs16", "valorant"] as const;
@@ -320,11 +321,11 @@ export async function notifyBroadcastOfferReceived(
 }
 
 export function getBroadcastOfferExpiresAt(room: any, now = Date.now()) {
-  return capExpiryAtLockTime(
-    now,
-    now + BROADCAST_OFFER_RESPONSE_WINDOW_MS,
-    room?.scheduledStartAt || room?.startTime,
-  );
+  const dispatchDeadline = Number(room?.broadcastRequestExpiresAt || 0);
+  const lockAt = getMatchroomLockAt(room?.scheduledStartAt || room?.startTime);
+  if (!Number.isFinite(dispatchDeadline) || dispatchDeadline <= now) return null;
+  const effectiveDeadline = lockAt ? Math.min(dispatchDeadline, lockAt) : dispatchDeadline;
+  return effectiveDeadline > now ? effectiveDeadline : null;
 }
 
 export async function releaseHeldResourcesForBroadcastRequest(ctx: any, request: any, now = Date.now()) {
@@ -689,13 +690,57 @@ export async function dispatchBroadcastZoneRequestsForMatchroom(
     .withIndex("by_status", (q: any) => q.eq("status", "active"))
     .collect();
 
-  const eligibleZones = activeZones
-    .filter((zone: any) => zoneSupportsGame(zone, room.game))
-    .map((zone: any) => ({
-      zone,
-      targetAreaLabel: findMatchingArea(zone, selectedAreas),
-    }))
-    .filter((entry: any) => Boolean(entry.targetAreaLabel));
+  const startAt = Number(room.scheduledStartAt || room.startTime || 0);
+  const durationMinutes = Math.max(1, Number(room.durationMinutes || 60));
+  const resourceProfile = getRequiredResourceProfile({
+    game: room.game,
+    requestedResourceAssetType: room.requestedResourceAssetType,
+    requestedResourceTier: room.requestedResourceTier,
+    requestedResourceSurface: room.requestedResourceSurface,
+    selectedZoneRateKey: room.selectedZoneRateKey,
+  });
+  const eligibleZones: Array<{ zone: any; targetAreaLabel: string }> = [];
+  for (const zone of activeZones) {
+    if (!zoneSupportsGame(zone, room.game)) continue;
+    const targetAreaLabel = findMatchingArea(zone, selectedAreas);
+    if (!targetAreaLabel) continue;
+    const branches = Array.isArray(zone.branches) ? zone.branches : [];
+    const branchOptions = branches.length
+      ? branches.map((branch: any, index: number) => ({
+          id: String(branch?.id || branch?.branchId || `branch_${index + 1}`),
+          branch,
+        }))
+      : [{ id: "", branch: null }];
+    let hasEligibleCapacity = false;
+    for (const candidate of branchOptions) {
+      const branchStatus = String(candidate.branch?.lifecycleStatus || candidate.branch?.status || "active").toLowerCase();
+      if (candidate.branch?.isActive === false || ["inactive", "closed", "suspended", "maintenance"].includes(branchStatus)) continue;
+      if (candidate.branch && !getBranchOperatingHoursAvailability({
+        zone,
+        branchId: candidate.id,
+        scheduledStartAt: startAt,
+        durationMinutes,
+      }).available) continue;
+      const availability = await getZoneRateOptionsAvailability(ctx, {
+        zoneId: String(zone._id),
+        branchId: candidate.id || undefined,
+        scheduledStartAt: startAt,
+        durationMinutes,
+        game: room.game,
+        options: [{
+          key: room.selectedZoneRateKey || `${resourceProfile.assetType}:${resourceProfile.tier || "standard"}`,
+          assetType: resourceProfile.assetType,
+          tier: resourceProfile.tier,
+          surface: resourceProfile.surface,
+        }],
+      });
+      if (availability[0]?.available) {
+        hasEligibleCapacity = true;
+        break;
+      }
+    }
+    if (hasEligibleCapacity) eligibleZones.push({ zone, targetAreaLabel });
+  }
 
   if (!eligibleZones.length) {
     return await finalizeBroadcastFailure(ctx, matchroomId, "no_eligible_zones");
@@ -846,6 +891,15 @@ export async function confirmBroadcastVenue(
   }
 
   const now = Date.now();
+  const lockAt = getMatchroomLockAt(room.scheduledStartAt || room.startTime);
+  const responseDeadline = Number(room.broadcastRequestExpiresAt || 0);
+  if (
+    room.broadcastRequestStatus !== "waiting_for_zones" ||
+    !Number.isFinite(responseDeadline) || responseDeadline <= now ||
+    (lockAt != null && lockAt <= now)
+  ) {
+    throw new Error("The broadcast venue response window has expired.");
+  }
   const winningRequest = await ctx.db.get(input.winningRequestId);
   if (!winningRequest) throw new Error("Winning booking request not found.");
   const winningResourceIds =

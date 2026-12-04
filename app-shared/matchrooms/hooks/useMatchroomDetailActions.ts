@@ -26,6 +26,7 @@ import { useToast } from "../../../src/hooks/useToast";
 import { choose, confirm } from "../../../src/ui/confirm";
 import Logger from "../../../src/utils/logger";
 import { isLeaveLocked } from "../../../src/utils/matchroomLifecycle";
+import { formatBookingCancellationQuote } from "../../../src/utils/bookingCancellation";
 import { formatMatchroomShare } from "../../../src/utils/shareContent";
 import { COUNTER_OFFER_TIME_WINDOW_MS } from "../../../src/constants/timing";
 import { getUserProfile } from "../../../src/services/userService";
@@ -139,6 +140,7 @@ export function useMatchroomDetailActions({
   const roomRef = useRef(room);
   roomRef.current = room;
   const inviteInFlightRef = useRef(false);
+  const leaveInFlightRef = useRef(false);
 
   const ensureBookingRequestLink = async () => {
     if (bookingRequestId) return bookingRequestId;
@@ -711,6 +713,7 @@ export function useMatchroomDetailActions({
 
   const handleLeave = async () => {
     if (!room || !user || !id) return;
+    if (leaveInFlightRef.current) return;
 
     if (isLeaveLocked(room)) {
       Alert.alert(
@@ -720,25 +723,46 @@ export function useMatchroomDetailActions({
       return;
     }
 
-    const confirmed = await confirm({
-      title: "Leave Matchroom",
-      message: "Leaving is allowed only before venue approval and the 24-hour lock. Held booking funds are released to your MatchHai Wallet. Captured payments are not automatically refunded.",
-      cancelText: "Stay",
-      confirmText: "Leave",
-      confirmStyle: "destructive",
-    });
-    if (!confirmed) return;
+    leaveInFlightRef.current = true;
+    const leaveQuote = room.leaveSettlementQuote?.playerUid === String(user._id)
+      ? room.leaveSettlementQuote
+      : null;
+    const message = leaveQuote
+      ? formatBookingCancellationQuote(leaveQuote)
+      : "Leaving is allowed only before venue approval and the 24-hour lock. Held booking funds are released to your MatchHai Wallet. Captured payments are not automatically refunded.";
+    let confirmed = false;
+    try {
+      confirmed = await confirm({
+        title: "Leave Matchroom",
+        message,
+        cancelText: "Stay",
+        confirmText: "Leave",
+        confirmStyle: "destructive",
+      });
+    } catch (error) {
+      leaveInFlightRef.current = false;
+      throw error;
+    }
+    if (!confirmed) {
+      leaveInFlightRef.current = false;
+      return;
+    }
 
     setJoining(true);
     try {
-      const res = await leaveMatchroom(id, user._id);
+      const res = await leaveMatchroom(id, user._id, leaveQuote || undefined);
       if (res.ok) {
+        const [profileRes] = await Promise.all([getUserProfile(user._id), fetchRoom()]);
+        if (profileRes.ok) {
+          setProfile((previous: any) =>
+            JSON.stringify(previous) === JSON.stringify(profileRes.data) ? previous : profileRes.data,
+          );
+        }
         showToast({
           message: "You have left the matchroom.",
           title: "Left",
           type: "success",
         });
-        await fetchRoom();
       } else {
         showToast({
           message: res.message || "Failed to leave.",
@@ -755,6 +779,7 @@ export function useMatchroomDetailActions({
       });
     } finally {
       setJoining(false);
+      leaveInFlightRef.current = false;
     }
   };
 

@@ -6,7 +6,7 @@ import { modules } from "../convex/test.setup";
 
 afterEach(() => vi.unstubAllEnvs());
 
-async function fixture(captured = false) {
+async function fixture(captured = false, withSuccessor = false, withHeldFunds = true) {
   vi.stubEnv("MATCHHAI_ENV", "test");
   vi.stubEnv("SKIP_KYC_VERIFICATION", "0");
   const t = convexTest(schema, modules);
@@ -29,6 +29,7 @@ async function fixture(captured = false) {
     });
     const hostId = await insertPlayer("leave_host");
     const leaverId = await insertPlayer("leave_player");
+    const successorId = withSuccessor ? await insertPlayer("leave_successor") : null;
     const roomId = await ctx.db.insert("matchrooms", {
       hostUid: String(hostId),
       hostName: "leave_host",
@@ -36,18 +37,22 @@ async function fixture(captured = false) {
       game: "cs2",
       title: "Synthetic Leave Settlement",
       status: "open",
-      maxPlayers: 2,
-      currentPlayers: 2,
+      maxPlayers: withSuccessor ? 3 : 2,
+      currentPlayers: withSuccessor ? 3 : 2,
       players: [
         { uid: String(hostId), username: "leave_host", joinedAt: now },
         { uid: String(leaverId), username: "leave_player", joinedAt: now },
+        ...(successorId ? [{ uid: String(successorId), username: "leave_successor", joinedAt: now }] : []),
       ],
-      playerUids: [String(hostId), String(leaverId)],
+      playerUids: [String(hostId), String(leaverId), ...(successorId ? [String(successorId)] : [])],
       location: "Online",
       locationMode: "broadcast",
       scheduledStartAt: now + 7 * 24 * 60 * 60 * 1000,
       pricing: { perPlayer: 30, currency: "PKR" },
-      slotsA: [{ slotId: "A1", uid: String(leaverId), status: "confirmed", role: "player" }],
+      slotsA: [
+        { slotId: "A1", uid: String(leaverId), status: "confirmed", role: "player" },
+        ...(successorId ? [{ slotId: "A2", uid: String(successorId), status: "confirmed" as const, role: "player" }] : []),
+      ],
       slotsB: [],
       bookingSource: "player",
       createdAt: now,
@@ -92,20 +97,26 @@ async function fixture(captured = false) {
       createdAt: now,
       updatedAt: now,
     });
-    return { hostId, leaverId, roomId, intentId, resourceId };
+    return { hostId, leaverId, successorId, roomId, intentId, resourceId };
   });
-  const holdReference = `synthetic-leave-hold:${String(ids.intentId)}`;
-  await t.mutation(internal.wallet.holdFunds, {
-    userId: ids.leaverId,
-    amount: 30,
-    reference: holdReference,
-    metadata: { source: "booking_intent_payment_hold", matchroomId: String(ids.roomId), intentId: String(ids.intentId) },
-  });
-  await t.run((ctx) => ctx.db.patch(ids.intentId, { heldStatus: "held", heldReference: holdReference, heldAmount: 30 }));
+  if (withHeldFunds) {
+    const holdReference = `synthetic-leave-hold:${String(ids.intentId)}`;
+    await t.mutation(internal.wallet.holdFunds, {
+      userId: ids.leaverId,
+      amount: 30,
+      reference: holdReference,
+      metadata: { source: "booking_intent_payment_hold", matchroomId: String(ids.roomId), intentId: String(ids.intentId) },
+    });
+    await t.run((ctx) => ctx.db.patch(ids.intentId, { heldStatus: "held", heldReference: holdReference, heldAmount: 30 }));
+  }
   if (captured) await t.mutation(internal.matchrooms.captureBookingIntentHold, { intentId: ids.intentId });
 
   const actor = t.withIdentity({ subject: "leave_player" });
-  const leave = () => actor.mutation(api.matchrooms.leave, { matchroomId: ids.roomId, uid: String(ids.leaverId) });
+  const leave = (quote = true) => actor.mutation(api.matchrooms.leave, {
+    matchroomId: ids.roomId,
+    uid: String(ids.leaverId),
+    ...(quote ? { expectedCancellationContribution: 30, expectedCancellationCharge: 3 } : {}),
+  });
   const state = () => t.run(async (ctx) => ({
     host: await ctx.db.get(ids.hostId),
     leaver: await ctx.db.get(ids.leaverId),
@@ -119,20 +130,45 @@ async function fixture(captured = false) {
 }
 
 describe("matchroom leave financial lifecycle", () => {
-  test("releases a held seat payment once, even when leave is retried concurrently", async () => {
+  test("charges 10% on a held seat payment and returns the balance once on concurrent leave", async () => {
     const f = await fixture();
+    const viewer = f.t.withIdentity({ subject: "leave_player" });
+    const roomBeforeLeave = await viewer.query(api.matchrooms.getById, { matchroomId: String(f.ids.roomId) });
+    expect(roomBeforeLeave?.leaveSettlementQuote).toMatchObject({
+      contribution: 30,
+      cancellationCharge: 3,
+      returnedAmount: 27,
+      currency: "PKR",
+    });
 
     await Promise.all([f.leave(), f.leave()]);
 
     const state = await f.state();
-    expect(state.leaver).toMatchObject({ walletBalance: 100, walletHeldBalance: 0 });
+    expect(state.leaver).toMatchObject({ walletBalance: 97, walletHeldBalance: 0 });
     expect(state.room).toMatchObject({ currentPlayers: 1, playerUids: [String(f.ids.hostId)] });
     expect(state.room?.players.map((player) => player.uid)).toEqual([String(f.ids.hostId)]);
     expect(state.room?.slotsA).toEqual([{ slotId: "A1", status: "open", role: "player" }]);
-    expect(state.intent).toMatchObject({ heldStatus: "released", status: "confirmed" });
+    expect(state.intent).toMatchObject({ heldStatus: "released", status: "cancelled" });
     expect(state.resource).toMatchObject({ lifecycleStatus: "booked", matchroomId: f.ids.roomId });
+    const release = state.ledger.find((row) => row.type === "hold_release");
+    const charge = state.ledger.find((row) => row.type === "hold_capture");
+    expect(release).toMatchObject({ amount: 27, metadata: { source: "booking_cancellation_charge", flow: "booking_cancellation_return" } });
+    expect(charge).toMatchObject({ amount: 3, metadata: {
+      source: "booking_cancellation_charge",
+      flow: "booking_cancellation_charge",
+      revenueClassification: "matchhai_cancellation_revenue",
+      venueAllocation: 0,
+    } });
     expect(state.ledger.filter((row) => row.type === "hold_release")).toHaveLength(1);
+    expect(state.ledger.filter((row) => row.type === "hold_capture")).toHaveLength(1);
     expect(state.notifications.filter((row) => row.type === "wallet.booking_credit")).toHaveLength(1);
+    const history = await f.t.withIdentity({ subject: "leave_player" }).query(api.wallet.listHistory, {
+      userId: f.ids.leaverId,
+    });
+    expect(history).toEqual(expect.arrayContaining([
+      expect.objectContaining({ title: "Matchhai cancellation charge", amount: 3, subtitle: expect.stringContaining("venue receives PKR 0") }),
+      expect.objectContaining({ title: "Booking contribution returned", amount: 27, subtitle: expect.stringContaining("90%") }),
+    ]));
   });
 
   test("does not refund a captured seat payment on voluntary leave", async () => {
@@ -147,5 +183,37 @@ describe("matchroom leave financial lifecycle", () => {
     expect(after.intent).toMatchObject({ heldStatus: "captured", status: "confirmed" });
     expect(after.ledger.filter((row) => row.type === "refund")).toHaveLength(0);
     expect(after.room).toMatchObject({ currentPlayers: 1, playerUids: [String(f.ids.hostId)] });
+  });
+
+  test("leaves an unfunded participant without applying a cancellation charge", async () => {
+    const f = await fixture(false, false, false);
+    await f.leave();
+    const after = await f.state();
+    expect(after.leaver).toMatchObject({ walletBalance: 100, walletHeldBalance: 0 });
+    expect(after.intent?.heldStatus).toBe("none");
+    expect(after.ledger).toHaveLength(0);
+  });
+
+  test("rejects a stale cancellation quote without changing the roster or wallet", async () => {
+    const f = await fixture();
+    const before = await f.state();
+    await expect(f.leave(false)).rejects.toThrow(/contribution changed/i);
+    expect(await f.state()).toEqual(before);
+  });
+
+  test("assigns the earliest eligible participant when the host captain leaves without transferring payment ownership", async () => {
+    const f = await fixture(false, true);
+    const actor = f.t.withIdentity({ subject: "leave_host" });
+    await actor.mutation(api.matchrooms.leave, { matchroomId: f.ids.roomId, uid: String(f.ids.hostId) });
+    const after = await f.t.run(async (ctx) => ({
+      room: await ctx.db.get(f.ids.roomId),
+      notifications: await ctx.db.query("notifications").withIndex("by_matchroomId", (q) => q.eq("matchroomId", f.ids.roomId)).collect(),
+    }));
+    expect(after.room).toMatchObject({
+      hostUid: String(f.ids.hostId),
+      captainUidA: String(f.ids.leaverId),
+      playerUids: [String(f.ids.leaverId), String(f.ids.successorId)],
+    });
+    expect(after.notifications.some((row) => row.toUid === f.ids.leaverId && row.type === "match.captain_transferred")).toBe(true);
   });
 });

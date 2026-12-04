@@ -68,6 +68,20 @@ describe("matchroom lifecycle scheduler safety", () => {
     expect(recomputeLifecycleDueAt(room, now)).toBe(start - 24 * HOUR);
   });
 
+  test("expires a full selected-venue room when the final 24-hour lock begins", () => {
+    const start = 100 * HOUR;
+    const room = fullRoom({
+      scheduledStartAt: start,
+      locationMode: "zone",
+      zoneId: "zone-1",
+      venueConfirmedAt: undefined,
+      confirmedZoneId: undefined,
+      zoneAdminApproved: false,
+    });
+    expect(getLifecycleDueAt(room, start - 25 * HOUR)).toBe(start - 24 * HOUR);
+    expect(getLifecycleDueAt(room, start - 24 * HOUR)).toBe(start - 24 * HOUR);
+  });
+
   test("broadcast idle/waiting-for-fill is one immediate dispatch, then a future expiry", () => {
     const now = 100 * HOUR;
     const idle = fullRoom({
@@ -81,7 +95,7 @@ describe("matchroom lifecycle scheduler safety", () => {
 
     const waitingForZones = {
       ...idle,
-      scheduledStartAt: now + 10 * HOUR,
+      scheduledStartAt: now + 5 * 24 * HOUR,
       broadcastRequestStatus: "waiting_for_zones",
       broadcastRequestExpiresAt: now + 30 * 60 * 1000,
     };

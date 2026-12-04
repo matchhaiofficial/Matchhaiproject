@@ -31,6 +31,7 @@ export type LifecycleRoom = {
 };
 
 import { getSafeScheduleAt, MIN_SCHEDULE_DELAY_MS } from "./schedulingSafety";
+import { getMatchroomLockAt } from "./timing";
 
 const REMINDER_WINDOWS_MS = [24 * HOUR_MS, 2 * HOUR_MS, 30 * 60 * 1000];
 
@@ -126,7 +127,7 @@ export function getLifecycleDueAt(room: LifecycleRoom, now = Date.now()): number
   }
   if (status !== "open" && status !== "locked") return undefined;
 
-  const lockAt = asTimestamp(room.lockAt) || startAt;
+  const lockAt = asTimestamp(room.lockAt) || getMatchroomLockAt(startAt) || startAt;
   if (!isFull(room)) return nextDue([isWalkIn(room) ? startAt : lockAt], now);
 
   if (room.locationMode === "broadcast" && !room.venueConfirmedAt && !room.confirmedZoneId) {
@@ -139,7 +140,7 @@ export function getLifecycleDueAt(room: LifecycleRoom, now = Date.now()): number
   const awaitingZoneApproval =
     room.locationMode === "zone" && Boolean(room.zoneId) && !room.zoneAdminApproved &&
     !room.venueConfirmedAt && !room.confirmedZoneId;
-  if (awaitingZoneApproval) return undefined;
+  if (awaitingZoneApproval) return nextDue([lockAt], now);
 
   const reminders = startAt
     ? REMINDER_WINDOWS_MS.map((windowMs) => startAt - windowMs).filter((dueAt) => dueAt > now)
