@@ -248,4 +248,29 @@ describe("matchroom leave financial lifecycle", () => {
     expect(after.room?.captainUidA).toBeUndefined();
     expect(after.resource).toMatchObject({ lifecycleStatus: "booked", matchroomId: f.ids.roomId });
   });
+
+  test("does not make the first Team B player captain when the side is captainless", async () => {
+    const f = await fixture(false, false, false);
+    await f.t.run(async (ctx) => {
+      await ctx.db.patch(f.ids.roomId, {
+        status: "completed", completedAt: Date.now(), startedWithFullRoster: true,
+        startedPlayerCount: 2, slotsA: [],
+        slotsB: [{ slotId: "B1", uid: String(f.ids.leaverId), status: "confirmed", role: "player" }],
+      });
+    });
+    const teamBPlayer = f.t.withIdentity({ subject: "leave_player" });
+    await expect(teamBPlayer.mutation(api.matchrooms.submitCaptainReport, {
+      matchroomId: f.ids.roomId, captainUid: String(f.ids.leaverId), winner: "team1",
+    })).rejects.toThrow(/assigned team captain/i);
+    const afterUnauthorized = await f.t.run((ctx) => ctx.db.get(f.ids.roomId));
+    expect(afterUnauthorized?.resultVerification).toBeUndefined();
+
+    const host = f.t.withIdentity({ subject: "leave_host" });
+    await host.mutation(api.matchrooms.submitCaptainReport, {
+      matchroomId: f.ids.roomId, captainUid: String(f.ids.hostId), winner: "team1",
+    });
+    const afterReview = await f.t.run((ctx) => ctx.db.get(f.ids.roomId));
+    expect(afterReview?.resultVerification).toMatchObject({ status: "admin_review" });
+    expect(afterReview?.resultVerification?.team2Captain).toBeUndefined();
+  });
 });

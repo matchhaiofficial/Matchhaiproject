@@ -30,6 +30,9 @@ type ReportIssueModalProps = {
   targetOptions?: Array<{ value: string; label: string; description?: string }>;
   targetValue?: string;
   onChangeTarget?: (value: string) => void;
+  evidenceFiles?: Array<{ key: string; name: string; size: number; width: number; height: number }>;
+  onAddEvidence?: () => void;
+  onRemoveEvidence?: (key: string) => void;
 };
 
 export default function ReportIssueModal({
@@ -51,6 +54,9 @@ export default function ReportIssueModal({
   targetOptions,
   targetValue,
   onChangeTarget,
+  evidenceFiles,
+  onAddEvidence,
+  onRemoveEvidence,
 }: ReportIssueModalProps) {
   const showTargetSelector = Boolean(targetLabel && targetOptions?.length && onChangeTarget);
 
@@ -142,6 +148,22 @@ export default function ReportIssueModal({
             maxLength={maxDescriptionLength}
           />
         </View>
+
+        {onAddEvidence ? (
+          <View style={styles.sectionCard}>
+            <Text style={styles.sectionLabel}>Optional photos or screenshots</Text>
+            <Text style={styles.sectionHint}>Up to 3 JPEG, PNG, or WebP images. Each image must be 5 MB or smaller and no larger than 4096 pixels per side.</Text>
+            {(evidenceFiles || []).map((file) => (
+              <View key={file.key} style={styles.evidenceRow}>
+                <Text numberOfLines={1} style={styles.evidenceName}>{file.name} · {file.width}×{file.height}</Text>
+                {onRemoveEvidence ? <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${file.name}`} onPress={() => onRemoveEvidence(file.key)} disabled={loading}>
+                  <Text style={styles.removeEvidence}>Remove</Text>
+                </Pressable> : null}
+              </View>
+            ))}
+            {(evidenceFiles?.length || 0) < 3 ? <AppButton onPress={onAddEvidence} variant="secondary" disabled={loading}>Add Photos</AppButton> : null}
+          </View>
+        ) : null}
       </AppModalBody>
 
       <AppModalFooter style={styles.footer}>
@@ -265,6 +287,9 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.interRegular,
     fontSize: 11,
   },
+  evidenceRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: SPACING.sm },
+  evidenceName: { color: COLORS.text, flex: 1, fontFamily: FONTS.interRegular, fontSize: 12 },
+  removeEvidence: { color: COLORS.error, fontFamily: FONTS.interMedium, fontSize: 12, padding: SPACING.sm },
   footer: {
     paddingHorizontal: SPACING.xl,
   },

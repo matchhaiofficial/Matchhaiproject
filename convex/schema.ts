@@ -2159,6 +2159,38 @@ export default defineSchema({
     createdAt: v.number(),
   }).index("by_ticketId_createdAt", ["ticketId", "createdAt"]),
 
+  bookingSupportEvidence: defineTable({
+    ticketId: v.id("supportTickets"),
+    storageId: v.id("_storage"),
+    uploaderId: v.id("users"),
+    mimeType: v.union(v.literal("image/jpeg"), v.literal("image/png"), v.literal("image/webp")),
+    size: v.number(),
+    width: v.number(),
+    height: v.number(),
+    createdAt: v.number(),
+  })
+    .index("by_ticketId_createdAt", ["ticketId", "createdAt"])
+    .index("by_uploaderId_createdAt", ["uploaderId", "createdAt"])
+    .index("by_storageId", ["storageId"]),
+
+  // Each case is limited to six upload reservations over its lifetime (three
+  // attachments plus bounded retry/orphan headroom). This keeps abandoned
+  // storage uploads bounded even if a client exits before linking a file.
+  bookingSupportEvidenceUploads: defineTable({
+    ticketId: v.id("supportTickets"),
+    uploaderId: v.id("users"),
+    expectedMimeType: v.union(v.literal("image/jpeg"), v.literal("image/png"), v.literal("image/webp")),
+    expectedSize: v.number(),
+    createdAt: v.number(),
+    expiresAt: v.number(),
+    status: v.union(v.literal("pending"), v.literal("attached"), v.literal("rejected")),
+    storageId: v.optional(v.id("_storage")),
+    failureCode: v.optional(v.string()),
+  })
+    .index("by_ticketId_createdAt", ["ticketId", "createdAt"])
+    .index("by_uploaderId_createdAt", ["uploaderId", "createdAt"])
+    .index("by_storageId", ["storageId"]),
+
   supportConversations: defineTable({
     userId: v.id("users"),
     module: v.union(

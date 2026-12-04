@@ -146,6 +146,28 @@ async function fixture(captureSeatBeforeFailure = false, withRejectedCounterOffe
 }
 
 describe("broadcast failure settlement", () => {
+  test("broadcast counter-offer stays pending until every captain responds", async () => {
+    const f = await fixture(false, true);
+    await f.t.run(async (ctx) => {
+      await ctx.db.patch(f.ids.roomId, { captainUidA: String(f.ids.hostId), captainUidB: String(f.ids.payerId) });
+      await ctx.db.patch(f.ids.offerId, {
+        recipientUids: [String(f.ids.hostId), String(f.ids.payerId)],
+        scheduleOptions: [{ date: "2026-12-11", time: "18:00", startAt: f.now + 7 * 24 * 60 * 60 * 1000 }],
+      });
+    });
+    const hostResponse = await f.t.withIdentity({ subject: "broadcast_host" }).mutation(api.zoneAdminBooking.respondToCounterOffer, {
+      offerId: f.ids.offerId, responderUid: String(f.ids.hostId), decision: "accepted", selectedOptionIndex: 0,
+    });
+    expect(hostResponse).toMatchObject({ status: "pending", acceptedCount: 1, requiredCount: 2, locked: false });
+    expect((await f.t.run((ctx) => ctx.db.get(f.ids.offerId)))?.status).toBe("pending");
+
+    const secondCaptainResponse = await f.t.withIdentity({ subject: "broadcast_payer" }).mutation(api.zoneAdminBooking.respondToCounterOffer, {
+      offerId: f.ids.offerId, responderUid: String(f.ids.payerId), decision: "rejected",
+    });
+    expect(secondCaptainResponse).toMatchObject({ status: "rejected", locked: false });
+    expect((await f.t.run((ctx) => ctx.db.get(f.ids.offerId)))?.status).toBe("rejected");
+  });
+
   test.each([false, true])("no-zone response settles %s captured-seat state and direct-create funds exactly once", async (captured) => {
     const f = await fixture(captured);
     await f.t.mutation(internal.matchroomBroadcast.expireBroadcastFanout, {

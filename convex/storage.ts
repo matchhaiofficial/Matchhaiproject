@@ -1,5 +1,13 @@
-import { query, mutation } from "./_generated/server";
+import { query, mutation, type MutationCtx, type QueryCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
+
+async function assertNotBookingSupportEvidence(ctx: MutationCtx | QueryCtx, storageId: Id<"_storage">) {
+  const evidence = await ctx.db.query("bookingSupportEvidence")
+    .withIndex("by_storageId", (q: any) => q.eq("storageId", storageId))
+    .first();
+  if (evidence) throw new Error("Booking Support evidence requires case authorization.");
+}
 
 // ============================================
 // FILE STORAGE
@@ -17,6 +25,7 @@ export const generateUploadUrl = mutation({
 export const getFileUrl = query({
   args: { storageId: v.id("_storage") },
   handler: async (ctx, args) => {
+    await assertNotBookingSupportEvidence(ctx, args.storageId);
     return await ctx.storage.getUrl(args.storageId);
   },
 });
@@ -25,6 +34,7 @@ export const getFileUrl = query({
 export const getFileUrls = query({
   args: { storageIds: v.array(v.id("_storage")) },
   handler: async (ctx, args) => {
+    for (const storageId of args.storageIds) await assertNotBookingSupportEvidence(ctx, storageId);
     const urls = await Promise.all(
       args.storageIds.map(async (id) => ({
         storageId: id,
@@ -39,6 +49,7 @@ export const getFileUrls = query({
 export const deleteFile = mutation({
   args: { storageId: v.id("_storage") },
   handler: async (ctx, args) => {
+    await assertNotBookingSupportEvidence(ctx, args.storageId);
     await ctx.storage.delete(args.storageId);
     return true;
   },
@@ -48,6 +59,7 @@ export const deleteFile = mutation({
 export const getFileMetadata = query({
   args: { storageId: v.id("_storage") },
   handler: async (ctx, args) => {
+    await assertNotBookingSupportEvidence(ctx, args.storageId);
     const metadata = await ctx.db.system.get(args.storageId);
     return metadata;
   },

@@ -104,8 +104,12 @@ export default function MatchResultSubmission() {
                 title: room.title,
                 team1Players: team1,
                 team2Players: team2,
-                team1Captain: room.resultVerification?.team1Captain || room.captainUidA || room.hostUid,
-                team2Captain: room.resultVerification?.team2Captain || room.captainUidB || (team2[0]?.uid || ''),
+                team1Captain: room.status === "completed" && room.resultVerification?.status === "resolved"
+                    ? room.resultVerification?.team1Captain || room.captainUidA || room.hostUid
+                    : room.captainUidA || room.hostUid,
+                team2Captain: room.status === "completed" && room.resultVerification?.status === "resolved"
+                    ? room.resultVerification?.team2Captain || room.captainUidB || ''
+                    : room.captainUidB || '',
                 resultVerification: room.resultVerification
             });
         } catch (err) {
@@ -178,6 +182,17 @@ export default function MatchResultSubmission() {
         currentUserId === matchData.team1Captain || currentUserId === matchData.team2Captain;
     const isTeam1Captain = currentUserId === matchData.team1Captain;
     const isTeam2Captain = currentUserId === matchData.team2Captain;
+
+    if (!matchData.team2Captain && matchData.resultVerification?.status !== "resolved") {
+        return (
+            <Screen style={styles.container} scroll={false}>
+                <View style={styles.errorContainer}>
+                    <AppIcon name="info-outline" size={48} color={COLORS.warning} />
+                    <Text style={styles.errorText}>Team 2 has no assigned captain. MatchHai will review the result.</Text>
+                </View>
+            </Screen>
+        );
+    }
 
     const alreadySubmitted =
         !!((isTeam1Captain && matchData.resultVerification?.captainReports?.team1Captain) ||

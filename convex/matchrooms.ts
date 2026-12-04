@@ -450,13 +450,12 @@ async function getRecentRoomsForUidCandidates(
 }
 
 function resolveResultCaptains(room: any, rv: any = {}) {
-  const team1Captain = String(rv.team1Captain || room.captainUidA || room.hostUid || "");
-  const team2Captain = String(
-    rv.team2Captain ||
-    room.captainUidB ||
-    (room.players || []).find((player: any) => String(player?.uid || "") !== team1Captain)?.uid ||
-    "",
-  );
+  const isResolvedHistory = rv.status === "resolved";
+  const team1Captain = String((isResolvedHistory ? rv.team1Captain : "") || room.captainUidA || room.hostUid || "");
+  // An old resolved record may retain its historical captain snapshot for
+  // display. An unassigned side never receives captain authority from roster
+  // order or a pending result snapshot.
+  const team2Captain = String((isResolvedHistory ? rv.team2Captain : "") || room.captainUidB || "");
   return { team1Captain, team2Captain };
 }
 
@@ -5607,6 +5606,8 @@ export const submitCaptainReport = mutation({
     const actor = await requireVerifiedActor(ctx, args.captainUid);
     if (String(actor.convexUser._id) !== String(args.captainUid)) throw new Error("You can only submit your own captain report.");
     if (room.status !== "completed") throw new Error("Results can only be submitted after match completion");
+    const assignedCaptains = [String(room.captainUidA || room.hostUid || ""), String(room.captainUidB || "")].filter(Boolean);
+    if (!assignedCaptains.includes(String(actor.convexUser._id))) throw new Error("Only an assigned team captain can submit a match result.");
     const verificationValidation = canEnterResultVerification(room);
     if (!verificationValidation.ok) {
       return await markInvalidResultVerificationForAdminReview(
@@ -6351,8 +6352,7 @@ async function processMatchroomLifecycle(ctx: any, matchroomId: Id<"matchrooms">
     return { changed: true };
   }
   if (completeValidation.ok) {
-    const teamTwoCaptain = refreshedRoom.captainUidB
-      || refreshedRoom.players?.find((player: any) => player.uid !== refreshedRoom.hostUid)?.uid;
+    const teamTwoCaptain = refreshedRoom.captainUidB;
     if ((!refreshedRoom.captainUidA && !refreshedRoom.hostUid) || !teamTwoCaptain) {
       await markInvalidResultVerificationForAdminReview(ctx, matchroomId, refreshedRoom, "missing_result_captains");
       return { changed: true, status: "admin_review" as const };

@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import Animated from "react-native-reanimated";
 import { useMutation, useQuery } from "convex/react";
+import * as ImagePicker from "expo-image-picker";
 import { api } from "../../convex/_generated/api";
 import { formatVenueClock } from "../../src/utils/matchroomTime";
 import type { Id } from "../../convex/_generated/dataModel";
@@ -40,6 +41,7 @@ import { usePlayerBlockAction } from "../../src/hooks/usePlayerBlockAction";
 import { useEntrance } from "../../src/motion/useEntrance";
 import { usePressScale } from "../../src/motion/usePressScale";
 import { submitUserReport } from "../../src/services/convex/reportService";
+import { uploadBookingSupportEvidence } from "../../src/services/convex/storageService";
 import { COLORS, SPACING } from "../../src/theme";
 import Logger from "../../src/utils/logger";
 import { canSubmitComplain } from "../../src/utils/matchroomLifecycle";
@@ -132,8 +134,10 @@ export default function MatchroomDetails() {
   const { showToast } = useToast();
   const [showJoinTeamSheet, setShowJoinTeamSheet] = useState(false);
   const [showIssueChoices, setShowIssueChoices] = useState(false);
+  const [supportEligibilityRefreshKey, setSupportEligibilityRefreshKey] = useState(0);
   const [issueWorkflow, setIssueWorkflow] = useState<"report" | "booking_support">("report");
   const [reportedPlayer, setReportedPlayer] = useState<{ uid: string; name: string } | null>(null);
+  const [bookingEvidence, setBookingEvidence] = useState<Array<{ asset: ImagePicker.ImagePickerAsset; size: number }>>([]);
   const { confirmBlock: confirmPlayerBlock } = usePlayerBlockAction();
   const footerHitSlop = { top: 12, bottom: 12, left: 12, right: 12 };
   const touchDebugEnabled =
@@ -174,6 +178,41 @@ export default function MatchroomDetails() {
     room?._id && user?._id ? { matchroomId: room._id as Id<"matchrooms"> } : "skip",
   ) || 0;
   const createBookingSupportCase = useMutation(api.support.createBookingSupportCase);
+
+  const addBookingEvidence = useCallback(async () => {
+    if (bookingEvidence.length >= 3) return;
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      showToast({ title: "Photo access needed", message: "Allow photo library access to attach optional evidence.", type: "warning" });
+      return;
+    }
+    const selection = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsMultipleSelection: true, selectionLimit: 3 - bookingEvidence.length, quality: 0.8 });
+    if (selection.canceled) return;
+    const next: Array<{ asset: ImagePicker.ImagePickerAsset; size: number }> = [];
+    for (const asset of selection.assets) {
+      const mimeType = String(asset.mimeType || "").toLowerCase();
+      if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
+        showToast({ title: "Unsupported image", message: "Choose a JPEG, PNG, or WebP photo.", type: "warning" });
+        continue;
+      }
+      if (!asset.width || !asset.height || asset.width > 4096 || asset.height > 4096 || asset.width * asset.height > 16_777_216) {
+        showToast({ title: "Image is too large", message: "Images must be no larger than 4096 pixels per side.", type: "warning" });
+        continue;
+      }
+      try {
+        const response = await fetch(asset.uri);
+        const blob = await response.blob();
+        if (!response.ok || blob.size <= 0 || blob.size > 5 * 1024 * 1024) {
+          showToast({ title: "Image is too large", message: "Each image must be 5 MB or smaller.", type: "warning" });
+          continue;
+        }
+        next.push({ asset, size: blob.size });
+      } catch {
+        showToast({ title: "Unable to read image", message: "Choose another image and try again.", type: "error" });
+      }
+    }
+    setBookingEvidence((current) => [...current, ...next].slice(0, 3));
+  }, [bookingEvidence.length, showToast]);
 
   useRouteLogger("MatchroomDetailsScreen", {
     matchroomId: id,
@@ -278,8 +317,19 @@ export default function MatchroomDetails() {
   });
   const activeBookingSupportCase = useQuery(
     api.support.getActiveMyBookingSupportCase,
-    room?._id && isJoined ? { matchroomId: room._id as Id<"matchrooms"> } : "skip",
+    room?._id && isJoined ? { matchroomId: room._id as Id<"matchrooms">, eligibilityRefreshKey: supportEligibilityRefreshKey } : "skip",
   );
+  useEffect(() => {
+    const startAt = Number(room?.scheduledStartAt || 0);
+    const durationMs = Number(room?.durationMinutes || (Number(room?.durationHours || 0) * 60)) * 60_000;
+    if (!startAt || !Number.isFinite(durationMs) || durationMs <= 0) return;
+    const closeAt = startAt + durationMs + 48 * 60 * 60_000;
+    const now = Date.now();
+    const nextBoundary = now < startAt ? startAt : now < closeAt ? closeAt : null;
+    if (!nextBoundary) return;
+    const timer = setTimeout(() => setSupportEligibilityRefreshKey((key) => key + 1), Math.min(2_147_000_000, Math.max(1, nextBoundary - now)));
+    return () => clearTimeout(timer);
+  }, [room?.scheduledStartAt, room?.durationMinutes, room?.durationHours]);
 
   // QR + check-in code visibility. The backend (getById) returns a zone-scoped,
   // authoritative `canViewCheckIn` flag and strips the real matchCode for
@@ -410,14 +460,14 @@ export default function MatchroomDetails() {
     }
     setReportedPlayer(null);
     const canReport = !!room && canSubmitComplain(room);
-    const canSupport = !!room?.venueConfirmedAt && isJoined && !!user?._id;
+    const canSupport = Boolean(activeBookingSupportCase?.canSubmit);
     if (canReport && canSupport) {
       setShowIssueChoices(true);
       return;
     }
     setIssueWorkflow(canSupport ? "booking_support" : "report");
     setShowComplainModal(true);
-  }, [activeBookingSupportCase?.ticketId, isJoined, room, router, setShowComplainModal, user?._id]);
+  }, [activeBookingSupportCase?.canSubmit, activeBookingSupportCase?.ticketId, isJoined, room, router, setShowComplainModal]);
   const handleReportSubmit = useCallback(async () => {
     if (!reportedPlayer && issueWorkflow === "booking_support") {
       if (!complainReason || !room?._id) {
@@ -432,9 +482,23 @@ export default function MatchroomDetails() {
           "Attendance disagreement": "attendance_disagreement", Other: "other",
         };
         const result = await createBookingSupportCase({ matchroomId: room._id as Id<"matchrooms">, category: categories[complainReason] || "other", details: complainDescription });
+        let evidenceFailed = false;
+        for (const { asset, size } of bookingEvidence) {
+          try {
+            await uploadBookingSupportEvidence({
+              ticketId: result.ticketId,
+              uri: asset.uri,
+              mimeType: String(asset.mimeType || ""),
+              size,
+            });
+          } catch {
+            evidenceFailed = true;
+            break;
+          }
+        }
         setShowComplainModal(false);
-        setComplainReason(""); setComplainDescription("");
-        showToast({ message: `Case ${result.reference} was submitted.`, title: "Booking Support", type: "success" });
+        setComplainReason(""); setComplainDescription(""); setBookingEvidence([]);
+        showToast({ message: evidenceFailed ? `Case ${result.reference} was submitted. An image could not be attached; you can retry from the case details.` : `Case ${result.reference} was submitted.`, title: "Booking Support", type: evidenceFailed ? "warning" : "success" });
         router.push(`/support-cases/${String(result.ticketId)}` as any);
       } catch (error: any) {
         showToast({ message: error?.message || "Unable to submit Booking Support case.", title: "Submission failed", type: "error" });
@@ -484,6 +548,7 @@ export default function MatchroomDetails() {
     complainDescription,
     complainReason,
     createBookingSupportCase,
+    bookingEvidence,
     handleComplainAction,
     reportedPlayer,
     issueWorkflow,
@@ -1252,9 +1317,9 @@ export default function MatchroomDetails() {
           <AppButton variant="secondary" size="lg" onPress={() => { setIssueWorkflow("report"); setShowIssueChoices(false); setShowComplainModal(true); }}>
             <Text>Report Matchroom</Text>
           </AppButton>
-          <AppButton variant="secondary" size="lg" onPress={() => { setIssueWorkflow("booking_support"); setShowIssueChoices(false); setComplainReason(""); setComplainDescription(""); setShowComplainModal(true); }}>
+          {activeBookingSupportCase?.canSubmit ? <AppButton variant="secondary" size="lg" onPress={() => { setIssueWorkflow("booking_support"); setShowIssueChoices(false); setComplainReason(""); setComplainDescription(""); setBookingEvidence([]); setShowComplainModal(true); }}>
             <Text>Booking Support</Text>
-          </AppButton>
+          </AppButton> : null}
         </AppModalBody>
       </AppBottomSheet>
       <ReportIssueModal
@@ -1269,10 +1334,19 @@ export default function MatchroomDetails() {
         onSubmit={handleReportSubmit}
         onClose={() => {
           setReportedPlayer(null);
+          setBookingEvidence([]);
           setShowComplainModal(false);
         }}
         loading={submittingComplain}
-        submitLabel="Submit Report"
+        submitLabel={issueWorkflow === "booking_support" ? "Submit Complaint" : "Submit Report"}
+        maxDescriptionLength={issueWorkflow === "booking_support" ? 3000 : 1000}
+        descriptionPlaceholder={issueWorkflow === "booking_support" ? "Describe the booking or venue issue" : undefined}
+        evidenceFiles={issueWorkflow === "booking_support" ? bookingEvidence.map(({ asset, size }) => ({
+          key: asset.assetId || asset.uri, name: asset.fileName || "Selected image", size,
+          width: asset.width, height: asset.height,
+        })) : undefined}
+        onAddEvidence={issueWorkflow === "booking_support" ? addBookingEvidence : undefined}
+        onRemoveEvidence={issueWorkflow === "booking_support" ? (key) => setBookingEvidence((current) => current.filter(({ asset }) => (asset.assetId || asset.uri) !== key)) : undefined}
       />
 
       {setupModal}

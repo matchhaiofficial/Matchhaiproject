@@ -1,10 +1,11 @@
 import { v } from "convex/values";
 
-import { httpAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { action, httpAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { authComponent } from "./auth";
 import { Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { listSuperAdminNotificationRecipients } from "./superAdminAccess";
+import { inspectBookingSupportEvidence } from "./bookingSupportEvidenceValidation";
 
 const SUPPORT_AGENT_TOKEN_TTL_MS = 5 * 60 * 1000;
 const SUPPORT_AGENT_MAX_MESSAGE_CHARS = 2000;
@@ -1560,6 +1561,107 @@ const bookingCaseCategoryValidator = v.union(
   v.literal("venue_closed_or_refused"), v.literal("payment_or_additional_charge"),
   v.literal("attendance_disagreement"), v.literal("other"),
 );
+const bookingEvidenceMimeValidator = v.union(v.literal("image/jpeg"), v.literal("image/png"), v.literal("image/webp"));
+const BOOKING_EVIDENCE_MAX_BYTES = 5 * 1024 * 1024;
+const BOOKING_EVIDENCE_MAX_FILES = 3;
+const BOOKING_EVIDENCE_MAX_UPLOAD_ATTEMPTS = 6;
+const BOOKING_EVIDENCE_MAX_UPLOAD_ATTEMPTS_PER_USER = 100;
+const BOOKING_EVIDENCE_UPLOAD_TTL_MS = 60 * 60 * 1000;
+
+export const beginBookingSupportEvidenceUpload = mutation({
+  args: { ticketId: v.id("supportTickets"), mimeType: bookingEvidenceMimeValidator, size: v.number() },
+  handler: async (ctx, args) => {
+    const user = await getAuthenticatedProfile(ctx);
+    const ticket = await ctx.db.get(args.ticketId);
+    if (!ticket || ticket.caseType !== "booking_support" || String(ticket.userId) !== String(user._id)) throw new Error("Support case not found.");
+    if (!Number.isSafeInteger(args.size) || args.size <= 0 || args.size > BOOKING_EVIDENCE_MAX_BYTES) throw new Error("Images must be 5 MB or smaller.");
+    const existing = await ctx.db.query("bookingSupportEvidence").withIndex("by_ticketId_createdAt", (q: any) => q.eq("ticketId", args.ticketId)).take(BOOKING_EVIDENCE_MAX_FILES + 1);
+    if (existing.length >= BOOKING_EVIDENCE_MAX_FILES) throw new Error("A case can include up to 3 images.");
+    const attempts = await ctx.db.query("bookingSupportEvidenceUploads").withIndex("by_ticketId_createdAt", (q: any) => q.eq("ticketId", args.ticketId)).take(BOOKING_EVIDENCE_MAX_UPLOAD_ATTEMPTS);
+    if (attempts.length >= BOOKING_EVIDENCE_MAX_UPLOAD_ATTEMPTS) throw new Error("This case has reached its image upload retry limit.");
+    const userAttempts = await ctx.db.query("bookingSupportEvidenceUploads").withIndex("by_uploaderId_createdAt", (q: any) => q.eq("uploaderId", user._id)).take(BOOKING_EVIDENCE_MAX_UPLOAD_ATTEMPTS_PER_USER);
+    if (userAttempts.length >= BOOKING_EVIDENCE_MAX_UPLOAD_ATTEMPTS_PER_USER) throw new Error("This account has reached its lifetime image upload limit for Booking Support.");
+    const now = Date.now();
+    const uploadId = await ctx.db.insert("bookingSupportEvidenceUploads", {
+      ticketId: args.ticketId, uploaderId: user._id, expectedMimeType: args.mimeType, expectedSize: args.size,
+      createdAt: now, expiresAt: now + BOOKING_EVIDENCE_UPLOAD_TTL_MS, status: "pending",
+    });
+    return { uploadId, uploadUrl: await ctx.storage.generateUploadUrl() };
+  },
+});
+
+export const authorizeBookingSupportEvidenceUpload = internalQuery({
+  args: { ticketId: v.id("supportTickets"), uploadId: v.id("bookingSupportEvidenceUploads"), authIds: v.array(v.string()) },
+  handler: async (ctx, args) => {
+    const user = (await Promise.all(args.authIds.map((authId) => ctx.db.query("users").withIndex("by_authId", (q: any) => q.eq("authId", authId)).unique()))).find(Boolean);
+    const session = await ctx.db.get(args.uploadId);
+    const ticket = await ctx.db.get(args.ticketId);
+    if (!user || !session || !ticket || session.status !== "pending" || session.expiresAt < Date.now()
+      || String(session.ticketId) !== String(ticket._id) || String(session.uploaderId) !== String(user._id)
+      || ticket.caseType !== "booking_support" || String(ticket.userId) !== String(user._id)) throw new Error("Evidence upload is no longer authorized.");
+    return { uploaderId: user._id, expectedMimeType: session.expectedMimeType, expectedSize: session.expectedSize };
+  },
+});
+
+export const recordRejectedBookingSupportEvidenceUpload = internalMutation({
+  args: { uploadId: v.id("bookingSupportEvidenceUploads"), failureCode: v.string(), storageId: v.optional(v.id("_storage")) },
+  handler: async (ctx, args) => {
+    const session = await ctx.db.get(args.uploadId);
+    if (session && session.status === "pending") await ctx.db.patch(args.uploadId, { status: "rejected", failureCode: args.failureCode, storageId: args.storageId });
+    return null;
+  },
+});
+
+export const attachBookingSupportEvidence = internalMutation({
+  args: { ticketId: v.id("supportTickets"), uploadId: v.id("bookingSupportEvidenceUploads"), uploaderId: v.id("users"), storageId: v.id("_storage"), mimeType: bookingEvidenceMimeValidator, size: v.number(), width: v.number(), height: v.number() },
+  handler: async (ctx, args) => {
+    const ticket = await ctx.db.get(args.ticketId);
+    const session = await ctx.db.get(args.uploadId);
+    const metadata = await ctx.db.system.get(args.storageId);
+    const attached = await ctx.db.query("bookingSupportEvidence").withIndex("by_storageId", (q: any) => q.eq("storageId", args.storageId)).first();
+    if (!ticket || ticket.caseType !== "booking_support" || !session || session.status !== "pending"
+      || String(session.ticketId) !== String(args.ticketId) || String(session.uploaderId) !== String(args.uploaderId)
+      || String(ticket.userId) !== String(args.uploaderId) || session.expiresAt < Date.now()
+      || !metadata || metadata.size !== args.size || args.size !== session.expectedSize || args.size > BOOKING_EVIDENCE_MAX_BYTES
+      || args.mimeType !== session.expectedMimeType || !Number.isSafeInteger(args.width) || !Number.isSafeInteger(args.height)
+      || args.width <= 0 || args.height <= 0 || args.width > 4096 || args.height > 4096 || args.width * args.height > 16_777_216
+      || metadata._creationTime < session.createdAt || attached) throw new Error("Evidence file failed its ownership or image validation checks.");
+    const existing = await ctx.db.query("bookingSupportEvidence").withIndex("by_ticketId_createdAt", (q: any) => q.eq("ticketId", args.ticketId)).take(BOOKING_EVIDENCE_MAX_FILES + 1);
+    if (existing.length >= BOOKING_EVIDENCE_MAX_FILES) throw new Error("A case can include up to 3 images.");
+    const now = Date.now();
+    await ctx.db.insert("bookingSupportEvidence", { ticketId: args.ticketId, storageId: args.storageId, uploaderId: args.uploaderId, mimeType: args.mimeType, size: args.size, width: args.width, height: args.height, createdAt: now });
+    await ctx.db.patch(args.uploadId, { status: "attached", storageId: args.storageId });
+    await ctx.db.insert("bookingSupportEvents", { ticketId: args.ticketId, actorId: args.uploaderId, visibility: "public", eventType: "evidence_added", message: "Supporting image added.", createdAt: now });
+    await ctx.db.patch(args.ticketId, { updatedAt: now, lastUserResponseAt: now });
+    return { ok: true };
+  },
+});
+
+export const finalizeBookingSupportEvidenceUpload = action({
+  args: { ticketId: v.id("supportTickets"), uploadId: v.id("bookingSupportEvidenceUploads"), storageId: v.id("_storage") },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated.");
+    const authIds = [...new Set([identity.tokenIdentifier, identity.subject].filter(Boolean))];
+    const permission: { uploaderId: Id<"users">; expectedMimeType: "image/jpeg" | "image/png" | "image/webp"; expectedSize: number } = await ctx.runQuery(internal.support.authorizeBookingSupportEvidenceUpload, { ticketId: args.ticketId, uploadId: args.uploadId, authIds });
+    const blob = await ctx.storage.get(args.storageId);
+    if (!blob || blob.size !== permission.expectedSize || blob.size > BOOKING_EVIDENCE_MAX_BYTES) {
+      await ctx.runMutation(internal.support.recordRejectedBookingSupportEvidenceUpload, { uploadId: args.uploadId, failureCode: "size_or_missing_file", storageId: args.storageId });
+      if (blob) await ctx.storage.delete(args.storageId);
+      throw new Error("Image is missing or exceeds the 5 MB limit.");
+    }
+    const inspected = inspectBookingSupportEvidence(new Uint8Array(await blob.arrayBuffer()));
+    if (!inspected || inspected.mimeType !== permission.expectedMimeType) {
+      await ctx.runMutation(internal.support.recordRejectedBookingSupportEvidenceUpload, { uploadId: args.uploadId, failureCode: "invalid_image", storageId: args.storageId });
+      await ctx.storage.delete(args.storageId);
+      throw new Error("Upload a valid JPEG, PNG, or WebP image no larger than 4096 pixels per side.");
+    }
+    return await ctx.runMutation(internal.support.attachBookingSupportEvidence, {
+      ticketId: args.ticketId, uploadId: args.uploadId, uploaderId: permission.uploaderId,
+      storageId: args.storageId, mimeType: inspected.mimeType, size: blob.size, width: inspected.width, height: inspected.height,
+    });
+  },
+});
 
 // Booking Support is a distinct case type on the existing support queue. The
 // booking, participant, time window, and contribution are all derived here.
@@ -1584,7 +1686,7 @@ export const createBookingSupportCase = mutation({
     if (!Number.isFinite(durationMs) || durationMs <= 0) throw new Error("This booking has no verified scheduled end time.");
     const windowEndsAt = Number(room.scheduledStartAt) + durationMs + 48 * 60 * 60_000;
     const now = Date.now();
-    if (now < Number(room.scheduledStartAt) || now > windowEndsAt) throw new Error("Booking Support can be opened from the scheduled kickoff until 48 hours after the scheduled end.");
+    if (now < Number(room.scheduledStartAt) || now >= windowEndsAt) throw new Error("Booking Support can be opened from the scheduled kickoff until 48 hours after the scheduled end.");
     const tickets = await ctx.db.query("supportTickets").withIndex("by_userId", (q: any) => q.eq("userId", user._id)).take(100);
     const existing = tickets.find((ticket: any) => ticket.caseType === "booking_support" && String(ticket.relatedMatchroomId) === String(room._id) && !["resolved_no_refund", "refund_complete", "rejected"].includes(String(ticket.bookingCaseStatus || "")));
     if (existing) return { ticketId: existing._id, reference: existing.reference, alreadyExists: true };
@@ -1629,12 +1731,29 @@ export const listMyBookingSupportCases = query({
 });
 
 export const getActiveMyBookingSupportCase = query({
-  args: { matchroomId: v.id("matchrooms") },
+  args: { matchroomId: v.id("matchrooms"), eligibilityRefreshKey: v.optional(v.number()) },
   handler: async (ctx, args) => {
     const user = await getAuthenticatedProfile(ctx);
+    const room = await ctx.db.get(args.matchroomId);
     const tickets = await ctx.db.query("supportTickets").withIndex("by_userId", (q: any) => q.eq("userId", user._id)).order("desc").take(100);
     const ticket = tickets.find((row: any) => row.caseType === "booking_support" && String(row.relatedMatchroomId) === String(args.matchroomId) && !["resolved_no_refund", "refund_complete", "rejected"].includes(String(row.bookingCaseStatus || "")));
-    return ticket ? { ticketId: ticket._id, reference: ticket.reference, status: ticket.bookingCaseStatus || "submitted" } : null;
+    const intents = await ctx.db.query("bookingIntents")
+      .withIndex("by_createdByUid_matchroomId", (q: any) => q.eq("createdByUid", user._id).eq("matchroomId", args.matchroomId))
+      .take(20);
+    const isConfirmedParticipant = Boolean(room && (String(room.hostUid || "") === String(user._id)
+      || intents.some((row: any) => row.status === "confirmed" && ["held", "captured", "refunded"].includes(String(row.heldStatus || "")))));
+    const durationMs = Number(room?.durationMinutes || (Number(room?.durationHours || 0) * 60)) * 60_000;
+    const windowEndsAt = Number(room?.scheduledStartAt || 0) + durationMs + 48 * 60 * 60_000;
+    const confirmedBooking = Boolean(room && (room.venueConfirmedAt || room.confirmedZoneId || room.zoneAdminApproved === true));
+    const now = Date.now();
+    const canSubmit = !ticket && confirmedBooking && isConfirmedParticipant && Number.isFinite(durationMs) && durationMs > 0
+      && now >= Number(room?.scheduledStartAt || 0) && now < windowEndsAt;
+    return {
+      ticketId: ticket?._id || null,
+      reference: ticket?.reference || null,
+      status: ticket?.bookingCaseStatus || null,
+      canSubmit,
+    };
   },
 });
 
@@ -1645,11 +1764,16 @@ export const getMyBookingSupportCase = query({
     const ticket = await ctx.db.get(args.ticketId);
     if (!ticket || ticket.caseType !== "booking_support" || String(ticket.userId) !== String(user._id)) return null;
     const events = await ctx.db.query("bookingSupportEvents").withIndex("by_ticketId_createdAt", (q: any) => q.eq("ticketId", args.ticketId)).order("asc").take(100);
+    const evidence = await ctx.db.query("bookingSupportEvidence").withIndex("by_ticketId_createdAt", (q: any) => q.eq("ticketId", args.ticketId)).order("asc").take(BOOKING_EVIDENCE_MAX_FILES);
     return {
       _id: ticket._id, reference: ticket.reference, relatedMatchroomId: ticket.relatedMatchroomId,
       category: ticket.bookingCaseCategory, status: ticket.bookingCaseStatus || "submitted",
       issueSummary: ticket.issueSummary, createdAt: ticket.createdAt, windowEndsAt: ticket.bookingCaseWindowEndsAt,
       events: events.filter((event: any) => event.visibility === "public").map((event: any) => ({ eventType: event.eventType, message: event.message, createdAt: event.createdAt })),
+      evidence: (await Promise.all(evidence.map(async (file: any) => ({
+        url: await ctx.storage.getUrl(file.storageId), mimeType: file.mimeType,
+        size: file.size, width: file.width, height: file.height, createdAt: file.createdAt,
+      })))).filter((file: any) => Boolean(file.url)),
     };
   },
 });

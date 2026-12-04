@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import AppHeader from "../../../src/components/AppHeader";
 import { AdminInfoLine } from "../../../src/components/AdminSurface";
@@ -391,6 +391,11 @@ export default function SuperAdminSupportTicketDetail() {
               <Text style={styles.metadataText}>{formatDate(event.createdAt)} · {event.visibility === "internal" ? "Internal" : "User visible"} · {formatValue(event.eventType)}</Text>
               <Text style={styles.messageText}>{event.message}</Text>
             </View>)}
+            <Text style={styles.contextLabel}>Private supporting evidence</Text>
+            {ticket.bookingEvidence?.length ? ticket.bookingEvidence.map((file, index) => <View key={`${file.createdAt}-${index}`} style={styles.metadataItem}>
+              <Image source={{ uri: file.url }} resizeMode="contain" style={{ width: "100%", height: 260, borderRadius: 12, backgroundColor: COLORS.backgroundDark }} />
+              <Text style={styles.metadataText}>{file.mimeType} · {file.width} × {file.height} · {(file.size / (1024 * 1024)).toFixed(1)} MB</Text>
+            </View>) : <Text style={styles.emptyText}>No supporting images were submitted.</Text>}
             <View style={styles.inputGroup}>
               <Text style={styles.contextLabel}>Private internal note</Text>
               <TextInput value={noteText} onChangeText={setNoteText} placeholder="Add an admin only note" placeholderTextColor={COLORS.textSecondary} multiline style={styles.textArea} />
@@ -402,7 +407,7 @@ export default function SuperAdminSupportTicketDetail() {
               <Text style={styles.metadataText}>Internal note · {formatDate(note.createdAt)}</Text>
               <Text style={styles.messageText}>{note.text}</Text>
             </View>)}
-            <Text style={styles.helperText}>Manual refunds require an individually attributed captured booking contribution and must execute before venue payout. After payout, the case moves to financial review without changing either wallet. Approval and wallet execution are separate audited actions.</Text>
+            <Text style={styles.helperText}>Manual refunds require an individually attributed captured booking contribution. After payout, execution requires exact payout and commission evidence and sufficient venue funds; venue recovery and player credit are atomic. Otherwise the case moves to financial review without money movement. Approval and execution are separate audited actions.</Text>
             <View style={styles.inputGroup}>
               <Text style={styles.contextLabel}>Reason / update</Text>
               <TextInput value={resolutionText} onChangeText={setResolutionText} placeholder="Document investigation reason, venue response, or decision basis" placeholderTextColor={COLORS.textSecondary} multiline style={styles.textArea} />

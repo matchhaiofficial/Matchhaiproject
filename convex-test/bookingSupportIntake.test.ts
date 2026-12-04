@@ -64,14 +64,20 @@ describe("Booking Support intake window and ownership", () => {
     expect(retry).toMatchObject({ ticketId: result.ticketId, reference: result.reference, alreadyExists: true });
   });
 
-  test("accepts through end plus 48 hours and rejects immediately afterward", async () => {
+  test("opens at kickoff, stays open immediately before the deadline, and closes at the exact boundary", async () => {
     const f = await setup();
     const owner = f.t.withIdentity({ subject: "booking-support-player" });
-    vi.setSystemTime(f.now + 60 * 60_000 + 48 * 60 * 60_000);
-    await owner.mutation(api.support.createBookingSupportCase, { matchroomId: f.ids.roomId, category: "other", details: "Within the inclusive close boundary." });
+    vi.setSystemTime(f.now + 60 * 60_000 + 48 * 60 * 60_000 - 1);
+    await owner.mutation(api.support.createBookingSupportCase, { matchroomId: f.ids.roomId, category: "other", details: "Immediately before the close boundary." });
     const late = await setup();
-    vi.setSystemTime(late.now + 60 * 60_000 + 48 * 60 * 60_000 + 1);
+    vi.setSystemTime(late.now + 60 * 60_000 + 48 * 60 * 60_000);
     await expect(late.t.withIdentity({ subject: "booking-support-player" }).mutation(api.support.createBookingSupportCase, { matchroomId: late.ids.roomId, category: "other", details: "Too late." })).rejects.toThrow(/48 hours after the scheduled end/i);
+    const beforeKickoff = await setup(1_000);
+    const beforeKickoffOwner = beforeKickoff.t.withIdentity({ subject: "booking-support-player" });
+    await expect(beforeKickoffOwner.query(api.support.getActiveMyBookingSupportCase, { matchroomId: beforeKickoff.ids.roomId })).resolves.toMatchObject({ canSubmit: false });
+    await expect(beforeKickoffOwner.mutation(api.support.createBookingSupportCase, { matchroomId: beforeKickoff.ids.roomId, category: "other", details: "Too early." })).rejects.toThrow(/from the scheduled kickoff/i);
+    const kickoff = await setup();
+    await expect(kickoff.t.withIdentity({ subject: "booking-support-player" }).query(api.support.getActiveMyBookingSupportCase, { matchroomId: kickoff.ids.roomId })).resolves.toMatchObject({ canSubmit: true });
   });
 
   test("does not let another user open a participant's booking case", async () => {

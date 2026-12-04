@@ -784,6 +784,9 @@ async function serializeSupportTicket(ctx: any, ticket: any, includeDetail = fal
   const bookingEvents = ticket.caseType === "booking_support"
     ? await ctx.db.query("bookingSupportEvents").withIndex("by_ticketId_createdAt", (q: any) => q.eq("ticketId", ticket._id)).order("asc").take(100)
     : [];
+  const bookingEvidence = ticket.caseType === "booking_support"
+    ? await ctx.db.query("bookingSupportEvidence").withIndex("by_ticketId_createdAt", (q: any) => q.eq("ticketId", ticket._id)).order("asc").take(3)
+    : [];
 
   return {
     ...base,
@@ -806,6 +809,10 @@ async function serializeSupportTicket(ctx: any, ticket: any, includeDetail = fal
       id: String(event._id), actorId: event.actorId ? String(event.actorId) : undefined,
       visibility: event.visibility, eventType: event.eventType, message: event.message, createdAt: event.createdAt,
     })),
+    bookingEvidence: (await Promise.all(bookingEvidence.map(async (file: any) => ({
+      url: await ctx.storage.getUrl(file.storageId), mimeType: file.mimeType,
+      size: file.size, width: file.width, height: file.height, createdAt: file.createdAt,
+    })))).filter((file: any) => Boolean(file.url)),
     metadataSummary: summarizeSupportTicketMetadata(ticket.metadata),
   };
 }

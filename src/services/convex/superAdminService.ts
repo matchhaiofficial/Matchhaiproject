@@ -166,6 +166,7 @@ export type SuperAdminSupportTicket = {
   bookingCaseRefundAmount?: number;
   bookingCaseContribution?: { intentId?: string; amount: number; currency: string; heldStatus: string; heldReference?: string };
   bookingEvents?: Array<{ id: string; actorId?: string; visibility: "public" | "internal"; eventType: string; message: string; createdAt: number }>;
+  bookingEvidence?: Array<{ url: string; mimeType: string; size: number; width: number; height: number; createdAt: number }>;
   userRole?: string;
   category?: string;
   subcategory?: string;
