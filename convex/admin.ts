@@ -8,12 +8,12 @@ import { authComponent } from "./auth";
 import { migrateZoneBranchesInternal } from "./zoneBranchMigration";
 import { notifyKycStatusUpdated } from "./kycNotifications";
 import { notifyZoneAdminWithdrawalDecision } from "./withdrawalNotifications";
-import { performAdminCancel } from "./matchrooms";
+import { performAdminCancel, resolveUserByAnyId } from "./matchrooms";
 import {
   accountDeletionLocksReactivation,
   isAccountSuspensionActive,
 } from "./accountStatusPolicy";
-import { interruptAccountDeletionForIncomingFunds, refundFundsInTransaction } from "./wallet";
+import { deductWalletFunds, interruptAccountDeletionForIncomingFunds, refundFundsInTransaction } from "./wallet";
 import { checkedMinorUnits, walletSum } from "./walletMoney";
 import { safeProviderStatus, safePaymentMethod, safePaymentError, safeProviderDescription, safeProviderContext, safeProviderAnomaly } from "./paymentDiagnosticProjection";
 import { getSafeScheduleAt } from "./schedulingSafety";
@@ -4301,26 +4301,79 @@ export const updateBookingSupportCase = mutation({
       const amount = Number(ticket.bookingCaseRefundAmount || 0);
       if (!intent || !room || String(intent.createdByUid) !== String(ticket.userId) || String(intent.matchroomId) !== String(room._id) || intent.status !== "confirmed" || intent.heldStatus !== "captured") throw new Error("Individual captured payment evidence is unavailable; send this case to financial review.");
       const payoutEvidence = await ctx.db.query("walletTransactions").withIndex("by_reference", (q: any) => q.eq("reference", `venue_payout:${String(room._id)}`)).take(2);
-      if (room.venuePayoutStatus === "paid" || payoutEvidence.length > 0) {
-        await ctx.db.patch(args.ticketId, { bookingCaseStatus: "financial_review", bookingCaseRefundStatus: "financial_review", bookingCaseDecisionBy: admin.profile._id, bookingCaseDecisionAt: now, bookingCaseDecisionReason: "Venue payout has completed; exact per-participant venue recovery is not available through this safe path.", updatedAt: now });
-        await ctx.db.insert("bookingSupportEvents", { ticketId: args.ticketId, actorId: admin.profile._id, visibility: "public", eventType: "financial_review", message: "The approved refund needs a manual financial review because venue payout has completed.", createdAt: now });
-        await insertSuperAdminAuditLog(ctx, admin, { action: "booking_support_refund_financial_review", module: "support", targetType: "supportTicket", targetId: String(args.ticketId), status: "success", reason, metadataSafe: { reference: ticket.reference, reason: "venue_already_paid" } });
-        await ctx.runMutation(internal.notifications.createCanonicalFromServer, { type: "support.booking_case_update", toUid: ticket.userId, fromUid: admin.profile._id, fromUsername: admin.profile.fullName || admin.profile.username || "MatchHai Support", status: "pending", dedupeKey: `support.booking_case_update:${String(args.ticketId)}:${now}`, dedupePolicy: "replace_active", route: `/support-cases/${String(args.ticketId)}`, title: "Booking Support needs financial review", body: `Case ${ticket.reference} requires additional financial review.`, data: { ticketId: String(args.ticketId), ticketReference: ticket.reference } });
-        return { ok: true, caseStatus: "financial_review" };
-      }
       const maxAmount = Number(intent.heldAmount || intent.pricing?.totalCost || 0) - Number(intent.bookingSupportRefundedAmount || 0);
       if (!Number.isSafeInteger(amount) || amount <= 0 || amount > maxAmount) throw new Error("Refund exceeds the remaining amount attributed to this booking.");
+      const recordRecoveryReview = async (reviewReason: string, publicUpdate: string, safeCode: string) => {
+        await ctx.db.patch(args.ticketId, { bookingCaseStatus: "financial_review", bookingCaseRefundStatus: "financial_review", bookingCaseDecisionBy: admin.profile._id, bookingCaseDecisionAt: now, bookingCaseDecisionReason: reviewReason, updatedAt: now });
+        await ctx.db.insert("bookingSupportEvents", { ticketId: args.ticketId, actorId: admin.profile._id, visibility: "public", eventType: "financial_review", message: publicUpdate, createdAt: now });
+        await insertSuperAdminAuditLog(ctx, admin, { action: "booking_support_refund_financial_review", module: "support", targetType: "supportTicket", targetId: String(args.ticketId), status: "failed", reason: reviewReason, metadataSafe: { reference: ticket.reference, reason: safeCode, refundAmount: amount, currency: "PKR" } });
+        await ctx.runMutation(internal.notifications.createCanonicalFromServer, { type: "support.booking_case_update", toUid: ticket.userId, fromUid: admin.profile._id, fromUsername: admin.profile.fullName || admin.profile.username || "MatchHai Support", status: "pending", dedupeKey: `support.booking_case_update:${String(args.ticketId)}:${now}`, dedupePolicy: "replace_active", route: `/support-cases/${String(args.ticketId)}`, title: "Booking Support needs financial review", body: `Case ${ticket.reference} requires additional financial review.`, data: { ticketId: String(args.ticketId), ticketReference: ticket.reference } });
+        return { ok: true, caseStatus: "financial_review" as const };
+      };
+
+      const payoutWasApplied = room.venuePayoutStatus === "paid" || payoutEvidence.length > 0;
+      let venueRecovery: { ownerId: Id<"users">; amount: number; payoutReference: string; payoutRate: number; grossAmount: number; platformShareAmount: number } | null = null;
+      if (payoutWasApplied) {
+        const payoutReference = String(room.venuePayoutReference || `venue_payout:${String(room._id)}`);
+        const payoutRows = await ctx.db.query("walletTransactions").withIndex("by_reference", (q: any) => q.eq("reference", payoutReference)).take(2);
+        const owner = room.zoneOwnerUid ? await resolveUserByAnyId(ctx, String(room.zoneOwnerUid)) : null;
+        const payout = payoutRows[0];
+        const grossAmount = Number(payout?.metadata?.grossAmount);
+        const platformShareAmount = Number(payout?.metadata?.platformShareAmount);
+        const payoutAmount = Number(payout?.amount);
+        const payoutRate = Number(payout?.metadata?.payoutRate);
+        const validPayout = payoutRows.length === 1 && !!payout && !!owner && payout.userId === owner._id && payout.type === "deposit"
+          && Number.isFinite(grossAmount) && grossAmount > 0
+          && Number.isFinite(platformShareAmount) && platformShareAmount >= 0
+          && Number.isFinite(payoutAmount) && payoutAmount > 0
+          && payoutAmount === Number(room.venuePayoutAmount)
+          && Number.isFinite(payoutRate) && payoutRate > 0 && payoutRate <= 1
+          && Math.round(grossAmount * payoutRate * 100) / 100 === payoutAmount
+          && Math.round((grossAmount - payoutAmount) * 100) / 100 === platformShareAmount;
+        if (!validPayout || !owner || !payout) {
+          return await recordRecoveryReview("Original venue payout or commission evidence is missing or inconsistent.", "The approved refund needs financial review because the original venue payout could not be verified.", "payout_evidence_invalid");
+        }
+        const venueRecoveryAmount = Math.round(amount * payoutRate * 100) / 100;
+        if (!Number.isSafeInteger(venueRecoveryAmount) || venueRecoveryAmount <= 0 || venueRecoveryAmount > Number(owner.walletBalance || 0)) {
+          return await recordRecoveryReview("Venue funds are insufficient or payout allocation is invalid.", "The approved refund needs financial review because the venue share cannot be safely recovered.", "venue_balance_insufficient_or_allocation_invalid");
+        }
+        venueRecovery = { ownerId: owner._id, amount: venueRecoveryAmount, payoutReference, payoutRate, grossAmount, platformShareAmount };
+      }
+
+      if (venueRecovery) {
+        try {
+          await deductWalletFunds(ctx, {
+            userId: venueRecovery.ownerId,
+            amount: venueRecovery.amount,
+            reference: `venue_payout_recovery:${String(room._id)}:booking_support:${String(ticket._id)}`,
+            metadata: {
+              source: "booking_support_individual_payout_recovery",
+              matchroomId: String(room._id), intentId: String(intent._id), caseId: String(ticket._id), caseReference: ticket.reference,
+              originalPayoutReference: venueRecovery.payoutReference, originalGrossAmount: venueRecovery.grossAmount,
+              originalPlatformShareAmount: venueRecovery.platformShareAmount, exactPayoutRate: venueRecovery.payoutRate,
+              playerRefundAmount: amount, venueRecoveryAmount: venueRecovery.amount,
+              platformShareAllocatedToRefund: Math.round((amount - venueRecovery.amount) * 100) / 100,
+              adminUid: String(admin.profile._id), reason, financialTreatment: "venue_share_recovered_from_original_payout_rate_and_platform_share_allocated_to_player_refund",
+            },
+          }, { allowInternalUserId: true });
+        } catch (error: any) {
+          if (/insufficient wallet balance/i.test(String(error?.message || error))) {
+            return await recordRecoveryReview("Venue funds became insufficient before recovery could execute.", "The approved refund needs financial review because the venue share could not be recovered.", "venue_balance_insufficient");
+          }
+          throw error;
+        }
+      }
       const result = await refundFundsInTransaction(ctx, {
         userId: ticket.userId, amount, reference: `booking_support_refund:${String(ticket._id)}`,
         metadata: { source: "booking_support_manual_refund", caseId: String(ticket._id), caseReference: ticket.reference, intentId: String(intent._id), matchroomId: String(room._id), originalHoldReference: intent.heldReference || null, originalCaptureReference: `capture:booking_intent:${String(intent._id)}`, currency: "PKR" },
       });
       if (result.alreadyApplied) throw new Error("This case refund was already applied; refresh the case history.");
       await ctx.db.patch(intent._id, { bookingSupportRefundedAmount: Number(intent.bookingSupportRefundedAmount || 0) + amount, updatedAt: now });
-      if (typeof room.merchantSettlementAmount === "number") await ctx.db.patch(room._id, { merchantSettlementAmount: Math.max(0, room.merchantSettlementAmount - amount), updatedAt: now });
+      if (!venueRecovery && typeof room.merchantSettlementAmount === "number") await ctx.db.patch(room._id, { merchantSettlementAmount: Math.max(0, room.merchantSettlementAmount - amount), updatedAt: now });
       caseStatus = "refund_complete";
       await ctx.db.patch(args.ticketId, { bookingCaseStatus: caseStatus, bookingCaseRefundStatus: "complete", bookingCaseDecisionBy: admin.profile._id, bookingCaseDecisionAt: now, bookingCaseDecisionReason: reason, status: "resolved", updatedAt: now });
       await ctx.db.insert("bookingSupportEvents", { ticketId: args.ticketId, actorId: admin.profile._id, visibility: "public", eventType, message: `Refund completed: ${amount} ${contribution?.currency || "PKR"}. It has been credited to your MatchHai wallet.`, createdAt: now });
-      await insertSuperAdminAuditLog(ctx, admin, { action: "booking_support_execute_refund", module: "support", targetType: "supportTicket", targetId: String(args.ticketId), status: "success", reason, metadataSafe: { reference: ticket.reference, refundAmount: amount, currency: "PKR", walletBalanceAfter: result.newBalance } });
+      await insertSuperAdminAuditLog(ctx, admin, { action: "booking_support_execute_refund", module: "support", targetType: "supportTicket", targetId: String(args.ticketId), status: "success", reason, metadataSafe: { reference: ticket.reference, refundAmount: amount, currency: "PKR", walletBalanceAfter: result.newBalance, venueRecoveryAmount: venueRecovery?.amount || 0, originalPayoutReference: venueRecovery?.payoutReference || null, platformShareAllocatedToRefund: venueRecovery ? Math.round((amount - venueRecovery.amount) * 100) / 100 : 0 } });
       await ctx.runMutation(internal.notifications.createCanonicalFromServer, { type: "support.booking_case_update", toUid: ticket.userId, fromUid: admin.profile._id, fromUsername: admin.profile.fullName || admin.profile.username || "MatchHai Support", status: "pending", dedupeKey: `support.booking_case_update:${String(args.ticketId)}:${now}`, dedupePolicy: "replace_active", route: `/support-cases/${String(args.ticketId)}`, title: "Refund sent to your MatchHai wallet", body: `A refund for case ${ticket.reference} has been credited to your MatchHai wallet.`, data: { ticketId: String(args.ticketId), ticketReference: ticket.reference } });
       return { ok: true, caseStatus };
     }

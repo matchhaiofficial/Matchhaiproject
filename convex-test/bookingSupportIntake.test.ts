@@ -18,6 +18,11 @@ async function setup(kickoffOffset = 0) {
       username: "booking_support_player", usernameLower: "booking_support_player", accountType: "player", isOnline: false,
       walletBalance: 0, walletHeldBalance: 0, createdAt: now, updatedAt: now,
     });
+    const venueOwnerId = await ctx.db.insert("users", {
+      authId: "booking-support-venue", email: "booking-support-venue@example.test", fullName: "Support Venue",
+      username: "booking_support_venue", usernameLower: "booking_support_venue", accountType: "zone", isOnline: false,
+      walletBalance: 450, walletHeldBalance: 0, createdAt: now, updatedAt: now,
+    });
     await ctx.db.insert("users", {
       authId: "unrelated-player", email: "unrelated-player@example.test", fullName: "Unrelated Player",
       username: "unrelated_player", usernameLower: "unrelated_player", accountType: "player", isOnline: false,
@@ -29,7 +34,7 @@ async function setup(kickoffOffset = 0) {
       playerUids: [String(userId)], locationMode: "zone", venueConfirmedAt: now - 1_000,
       scheduledStartAt: now + kickoffOffset, durationMinutes: 60, pricing: { perPlayer: 50, currency: "PKR" },
       slotsA: [{ slotId: "a1", uid: String(userId), status: "confirmed" }], slotsB: [],
-      createdAt: now - 10_000, updatedAt: now - 1_000,
+      zoneOwnerUid: String(venueOwnerId), createdAt: now - 10_000, updatedAt: now - 1_000,
     });
     const intentId = await ctx.db.insert("bookingIntents", {
       matchroomId: roomId, createdByUid: userId, side: "A", selectedSlots: [0], status: "confirmed",
@@ -40,7 +45,7 @@ async function setup(kickoffOffset = 0) {
       userId, type: "hold_capture", amount: 50, status: "completed", reference: `capture:booking_intent:${String(intentId)}`,
       metadata: { originalHoldReference: `hold:${String(roomId)}` }, createdAt: now - 1_000,
     });
-    return { userId, roomId, intentId };
+    return { userId, venueOwnerId, roomId, intentId };
   });
   return { t, ids, now };
 }
@@ -102,12 +107,32 @@ describe("Booking Support intake window and ownership", () => {
     expect(state.refunds.filter((row) => row.type === "refund" && row.reference === `booking_support_refund:${String(result.ticketId)}`)).toHaveLength(1);
 
     const postPayoutCase = await player.mutation(api.support.createBookingSupportCase, { matchroomId: f.ids.roomId, category: "other", details: "A second independently reviewed issue." });
-    await f.t.run((ctx) => ctx.db.patch(f.ids.roomId, { venuePayoutStatus: "paid" }));
+    await f.t.run(async (ctx) => {
+      await ctx.db.patch(f.ids.roomId, { venuePayoutStatus: "paid", venuePayoutAmount: 450, venuePayoutReference: `venue_payout:${String(f.ids.roomId)}` });
+      await ctx.db.insert("walletTransactions", {
+        userId: f.ids.venueOwnerId, type: "deposit", amount: 450, status: "completed", reference: `venue_payout:${String(f.ids.roomId)}`,
+        metadata: { grossAmount: 500, platformShareAmount: 50, payoutRate: 0.9 }, createdAt: f.now,
+      });
+    });
     await f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: postPayoutCase.ticketId, action: "approve_refund", refundAmount: 10, reason: "Approved pending the payout recovery check." });
-    await f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: postPayoutCase.ticketId, action: "execute_refund", reason: "Payout evidence requires financial review." });
-    const reviewed = await f.t.run(async (ctx) => ({ ticket: await ctx.db.get(postPayoutCase.ticketId), user: await ctx.db.get(f.ids.userId), refunds: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", f.ids.userId)).collect() }));
+    await f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: postPayoutCase.ticketId, action: "execute_refund", reason: "Recover the venue share at the recorded payout rate." });
+    const recovered = await f.t.run(async (ctx) => ({ ticket: await ctx.db.get(postPayoutCase.ticketId), user: await ctx.db.get(f.ids.userId), venue: await ctx.db.get(f.ids.venueOwnerId), room: await ctx.db.get(f.ids.roomId), refunds: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", f.ids.userId)).collect(), debits: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", f.ids.venueOwnerId)).collect() }));
+    expect(recovered.ticket).toMatchObject({ bookingCaseStatus: "refund_complete", bookingCaseRefundStatus: "complete" });
+    expect(recovered.user?.walletBalance).toBe(30);
+    expect(recovered.venue?.walletBalance).toBe(441);
+    expect(recovered.room?.merchantSettlementAmount).toBe(30);
+    expect(recovered.refunds.filter((row) => row.type === "refund")).toHaveLength(2);
+    expect(recovered.debits.find((row) => row.reference === `venue_payout_recovery:${String(f.ids.roomId)}:booking_support:${String(postPayoutCase.ticketId)}`)?.amount).toBe(9);
+
+    const insufficientCase = await player.mutation(api.support.createBookingSupportCase, { matchroomId: f.ids.roomId, category: "other", details: "A third independently reviewed issue." });
+    await f.t.run((ctx) => ctx.db.patch(f.ids.venueOwnerId, { walletBalance: 5 }));
+    await f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: insufficientCase.ticketId, action: "approve_refund", refundAmount: 10, reason: "Approved subject to available venue recovery funds." });
+    await f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: insufficientCase.ticketId, action: "execute_refund", reason: "Venue balance is insufficient for the recorded payout share." });
+    const reviewed = await f.t.run(async (ctx) => ({ ticket: await ctx.db.get(insufficientCase.ticketId), user: await ctx.db.get(f.ids.userId), venue: await ctx.db.get(f.ids.venueOwnerId), refunds: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", f.ids.userId)).collect(), debits: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", f.ids.venueOwnerId)).collect() }));
     expect(reviewed.ticket).toMatchObject({ bookingCaseStatus: "financial_review", bookingCaseRefundStatus: "financial_review" });
-    expect(reviewed.user?.walletBalance).toBe(20);
-    expect(reviewed.refunds.filter((row) => row.type === "refund")).toHaveLength(1);
+    expect(reviewed.user?.walletBalance).toBe(30);
+    expect(reviewed.venue?.walletBalance).toBe(5);
+    expect(reviewed.refunds.filter((row) => row.type === "refund")).toHaveLength(2);
+    expect(reviewed.debits.filter((row) => row.reference?.startsWith("venue_payout_recovery:")).map((row) => row.amount)).toEqual([9]);
   });
 });
