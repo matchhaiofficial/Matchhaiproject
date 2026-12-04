@@ -399,10 +399,13 @@ export default function BookingStatusScreen() {
     );
     const showPayAction = isApproved && !isGatewayPending && !isPaidAwaitingBooking;
     const showDashboardAction = !showRefreshPaymentAction && !showPayAction && !isCompleted;
+    const supportRefundedAmount = Number((intent as any).bookingSupportRefundedAmount || 0);
+    const intentContributionAmount = Number(intent.heldAmount ?? intent.pricing?.totalCost ?? 0);
+    const supportFullyRefunded = supportRefundedAmount >= intentContributionAmount && supportRefundedAmount > 0;
     const financialState = intent.heldStatus === "held"
         ? "Reserved in MatchHai Wallet"
         : intent.heldStatus === "captured"
-            ? "Captured"
+            ? supportRefundedAmount > 0 ? "Captured · partial refund returned to Wallet" : "Captured"
             : intent.heldStatus === "released"
                 ? "Released to MatchHai Wallet"
                 : intent.heldStatus === "refunded"
@@ -433,11 +436,12 @@ export default function BookingStatusScreen() {
             const amountValue = Number(intent.heldAmount ?? intent.pricing?.totalCost ?? 0);
             const amount = `${String(intent.pricing?.currency || roomData?.paymentCurrency || "PKR")} ${new Intl.NumberFormat("en-PK", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amountValue)}`;
             const isReleased = intent.heldStatus === "released";
-            const isRefunded = intent.heldStatus === "refunded";
+            const isRefunded = intent.heldStatus === "refunded" || supportFullyRefunded;
             const isCaptured = intent.heldStatus === "captured";
+            const refundedAmount = Number((intent as any).bookingSupportRefundedAmount || 0);
             const isRoomTerminal = ["completed", "cancelled", "expired"].includes(String(roomData?.status || "").toLowerCase())
                 || isCancelled || isExpired || isReleased || isRefunded;
-            const documentTitle = isRefunded ? "Refund Receipt" : isReleased ? "Reservation Release Confirmation" : isCaptured ? "Payment Receipt" : "Booking Reservation";
+            const documentTitle = isRefunded ? "Refund Receipt" : isReleased ? "Reservation Release Confirmation" : isCaptured && refundedAmount > 0 ? "Payment and Partial Refund Receipt" : isCaptured ? "Payment Receipt" : "Booking Reservation";
             const reference = String((intent as any).publicReference || intent.id || intent._id || intentId);
             const issuedAt = new Date();
             const issuedToken = issuedAt.toISOString().slice(0, 19).replace(/[-:T]/g, "");
@@ -489,7 +493,9 @@ export default function BookingStatusScreen() {
                     : isRefunded
                         ? "The booking payment was refunded to the MatchHai Wallet. This document confirms the refund state shown above."
                         : isCaptured
-                            ? "This receipt reflects funds captured for the booking at the time it was generated."
+                            ? refundedAmount > 0
+                                ? `This receipt reflects ${amount} captured for the booking. A partial refund of ${String(intent.pricing?.currency || "PKR")} ${new Intl.NumberFormat("en-PK", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(refundedAmount)} was credited to your MatchHai Wallet.`
+                                : "This receipt reflects funds captured for the booking at the time it was generated."
                             : "This document confirms a wallet reservation. Reserved funds are held in the MatchHai Wallet and are not a completed payment.",
             });
             const file = await Print.printToFileAsync({ html, base64: false });
@@ -653,6 +659,10 @@ export default function BookingStatusScreen() {
                         last
                         valueStyle={styles.totalAmount}
                     />
+                    {supportRefundedAmount > 0 ? <>
+                        <DetailKeyValueRow label="Refund credited to MatchHai Wallet" value={`${(intent.pricing as any)?.currency || "PKR"} ${supportRefundedAmount}`} valueTone="success" />
+                        <DetailKeyValueRow label="Net booking contribution" value={`${(intent.pricing as any)?.currency || "PKR"} ${Math.max(0, Number(intent.heldAmount ?? intent.pricing?.totalCost ?? 0) - supportRefundedAmount)}`} valueTone="accent" />
+                    </> : null}
                     <DetailKeyValueRow label="Payment method" value={activeOrderRefNum ? "Easypaisa" : "MatchHai Wallet"} />
                     <DetailKeyValueRow label="Funds" value={financialState} last />
                     {settlementSummary ? <DetailKeyValueRow label="Venue payout" value={settlementSummary.venuePayoutStatus === "paid" ? "Paid" : "After match completion"} last /> : null}

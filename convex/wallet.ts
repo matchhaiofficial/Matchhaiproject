@@ -1116,15 +1116,12 @@ export const captureHeldFunds = internalMutation({
   },
 });
 
-export const refundFunds = internalMutation({
-  args: {
-    amount: v.number(),
-    userId: v.optional(v.id("users")),
-    reference: v.string(),
-    metadata: v.optional(v.any()),
-  },
-  returns: v.object({ newBalance: v.number(), heldBalance: v.number(), alreadyApplied: v.boolean() }),
-  handler: async (ctx, args) => {
+export async function refundFundsInTransaction(ctx: MutationCtx, args: {
+  amount: number;
+  userId?: Id<"users">;
+  reference: string;
+  metadata?: any;
+}) {
     checkedMinorUnits(args.amount);
 
     const user = await getWalletUserRecord(ctx, args.userId, { allowInternalUserId: true });
@@ -1163,7 +1160,17 @@ export const refundFunds = internalMutation({
       heldBalance: Number(user.walletHeldBalance || 0),
       alreadyApplied: false,
     };
+}
+
+export const refundFunds = internalMutation({
+  args: {
+    amount: v.number(),
+    userId: v.optional(v.id("users")),
+    reference: v.string(),
+    metadata: v.optional(v.any()),
   },
+  returns: v.object({ newBalance: v.number(), heldBalance: v.number(), alreadyApplied: v.boolean() }),
+  handler: async (ctx, args) => refundFundsInTransaction(ctx, args),
 });
 
 const deductFundsArgs = {

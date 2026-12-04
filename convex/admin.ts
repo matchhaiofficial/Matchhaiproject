@@ -13,7 +13,7 @@ import {
   accountDeletionLocksReactivation,
   isAccountSuspensionActive,
 } from "./accountStatusPolicy";
-import { interruptAccountDeletionForIncomingFunds } from "./wallet";
+import { interruptAccountDeletionForIncomingFunds, refundFundsInTransaction } from "./wallet";
 import { checkedMinorUnits, walletSum } from "./walletMoney";
 import { safeProviderStatus, safePaymentMethod, safePaymentError, safeProviderDescription, safeProviderContext, safeProviderAnomaly } from "./paymentDiagnosticProjection";
 import { getSafeScheduleAt } from "./schedulingSafety";
@@ -715,6 +715,19 @@ async function serializeSupportTicket(ctx: any, ticket: any, includeDetail = fal
     id: ticket._id,
     _id: ticket._id,
     reference: ticket.reference,
+    caseType: ticket.caseType,
+    bookingCaseStatus: ticket.bookingCaseStatus,
+    bookingCaseCategory: ticket.bookingCaseCategory,
+    bookingCaseWindowEndsAt: ticket.bookingCaseWindowEndsAt,
+    bookingCaseDecisionBy: ticket.bookingCaseDecisionBy ? String(ticket.bookingCaseDecisionBy) : undefined,
+    bookingCaseDecisionAt: ticket.bookingCaseDecisionAt,
+    bookingCaseDecisionReason: ticket.bookingCaseDecisionReason,
+    bookingCaseRefundAmount: ticket.bookingCaseRefundAmount,
+    bookingCaseRefundStatus: ticket.bookingCaseRefundStatus,
+    bookingCaseContribution: ticket.caseType === "booking_support" && ticket.bookingCaseContribution ? {
+      ...ticket.bookingCaseContribution,
+      intentId: ticket.bookingCaseContribution.intentId ? String(ticket.bookingCaseContribution.intentId) : undefined,
+    } : undefined,
     userRole: ticket.userRole,
     category: ticket.category,
     subcategory: ticket.subcategory,
@@ -768,6 +781,9 @@ async function serializeSupportTicket(ctx: any, ticket: any, includeDetail = fal
           .take(80)
       : Promise.resolve([]),
   ]);
+  const bookingEvents = ticket.caseType === "booking_support"
+    ? await ctx.db.query("bookingSupportEvents").withIndex("by_ticketId_createdAt", (q: any) => q.eq("ticketId", ticket._id)).order("asc").take(100)
+    : [];
 
   return {
     ...base,
@@ -785,6 +801,10 @@ async function serializeSupportTicket(ctx: any, ticket: any, includeDetail = fal
       text: message.textRedacted,
       createdAt: message.createdAt,
       metadata: message.metadata,
+    })),
+    bookingEvents: bookingEvents.map((event: any) => ({
+      id: String(event._id), actorId: event.actorId ? String(event.actorId) : undefined,
+      visibility: event.visibility, eventType: event.eventType, message: event.message, createdAt: event.createdAt,
     })),
     metadataSummary: summarizeSupportTicketMetadata(ticket.metadata),
   };
@@ -4002,6 +4022,7 @@ export const updateSupportTicketStatus = mutation({
     if (!ticket) {
       throw new Error("Support ticket not found.");
     }
+    if (ticket.caseType === "booking_support") throw new Error("Use the Booking Support investigation actions for booking cases.");
 
     await ctx.db.patch(args.ticketId, {
       status: args.status,
@@ -4034,7 +4055,6 @@ export const addSupportTicketInternalNote = mutation({
     const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
     const ticket = await ctx.db.get(args.ticketId);
     if (!ticket) throw new Error("Support ticket not found.");
-
     const text = String(args.note || "").trim();
     if (!text) throw new Error("Internal note is required.");
 
@@ -4069,6 +4089,7 @@ export const replyToSupportTicketUser = mutation({
     const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
     const ticket = await ctx.db.get(args.ticketId);
     if (!ticket) throw new Error("Support ticket not found.");
+    if (ticket.caseType === "booking_support") throw new Error("Use the Booking Support investigation actions for booking cases.");
     if (!ticket.conversationId) throw new Error("This ticket is not linked to a support conversation.");
 
     const conversation = await ctx.db.get(ticket.conversationId);
@@ -4213,6 +4234,7 @@ export const resolveSupportTicket = mutation({
     const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
     const ticket = await ctx.db.get(args.ticketId);
     if (!ticket) throw new Error("Support ticket not found.");
+    if (ticket.caseType === "booking_support") throw new Error("Use the Booking Support investigation actions for booking cases.");
 
     const summary = String(args.resolutionSummary || "").trim();
     if (!summary) throw new Error("Resolution summary is required.");
@@ -4237,6 +4259,104 @@ export const resolveSupportTicket = mutation({
       metadataSafe: { reference: ticket.reference },
     });
     return { ok: true };
+  },
+});
+
+export const updateBookingSupportCase = mutation({
+  args: {
+    sessionToken: v.string(),
+    ticketId: v.id("supportTickets"),
+    action: v.union(v.literal("begin_investigation"), v.literal("request_information"), v.literal("record_venue_response"), v.literal("resolve_no_refund"), v.literal("reject"), v.literal("financial_review"), v.literal("approve_refund"), v.literal("execute_refund")),
+    reason: v.string(),
+    refundAmount: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const ticket = await ctx.db.get(args.ticketId);
+    if (!ticket || ticket.caseType !== "booking_support") throw new Error("Booking Support case not found.");
+    const reason = redactSupportText(String(args.reason || "")).trim().slice(0, 1200);
+    if (!reason) throw new Error("A reason or case update is required.");
+    const now = Date.now();
+    let caseStatus = ticket.bookingCaseStatus || "submitted";
+    let visibility: "public" | "internal" = "public";
+    let eventType = args.action;
+    if (args.action === "approve_refund") {
+      if (!["submitted", "under_review", "awaiting_info", "financial_review"].includes(String(ticket.bookingCaseStatus || "submitted"))) throw new Error("This case is no longer eligible for a new refund decision.");
+      if (["refund_approved", "refund_pending", "refund_complete"].includes(String(ticket.bookingCaseStatus || ""))) throw new Error("A refund decision already exists for this case.");
+      const contribution = ticket.bookingCaseContribution;
+      const amount = Number(args.refundAmount || 0);
+      if (!contribution?.intentId || !Number.isSafeInteger(amount) || amount <= 0 || amount > contribution.amount || contribution.currency !== "PKR") throw new Error("Refund must be a positive PKR amount within the complainant’s attributed booking contribution.");
+      caseStatus = "refund_approved";
+      await ctx.db.patch(args.ticketId, { bookingCaseStatus: caseStatus, bookingCaseRefundStatus: "pending", bookingCaseRefundAmount: amount, bookingCaseDecisionBy: admin.profile._id, bookingCaseDecisionAt: now, bookingCaseDecisionReason: reason, assignedAdminId: ticket.assignedAdminId || admin.profile._id, status: "in_review", updatedAt: now });
+      await ctx.db.insert("bookingSupportEvents", { ticketId: args.ticketId, actorId: admin.profile._id, visibility: "public", eventType, message: `${reason} Approved refund: ${amount} ${contribution.currency}. The refund is not complete until it appears in your MatchHai wallet.`, createdAt: now });
+      await insertSuperAdminAuditLog(ctx, admin, { action: "booking_support_approve_refund", module: "support", targetType: "supportTicket", targetId: String(args.ticketId), status: "success", reason, metadataSafe: { reference: ticket.reference, refundAmount: amount, currency: contribution.currency } });
+      await ctx.runMutation(internal.notifications.createCanonicalFromServer, { type: "support.booking_case_update", toUid: ticket.userId, fromUid: admin.profile._id, fromUsername: admin.profile.fullName || admin.profile.username || "MatchHai Support", status: "pending", dedupeKey: `support.booking_case_update:${String(args.ticketId)}:${now}`, dedupePolicy: "replace_active", route: `/support-cases/${String(args.ticketId)}`, title: "Booking Support updated", body: `There is an update to case ${ticket.reference}.`, data: { ticketId: String(args.ticketId), ticketReference: ticket.reference } });
+      return { ok: true, caseStatus };
+    }
+    if (args.action === "execute_refund") {
+      if (ticket.bookingCaseStatus !== "refund_approved" || ticket.bookingCaseRefundStatus !== "pending") throw new Error("This case has no pending approved refund.");
+      const contribution = ticket.bookingCaseContribution;
+      const intent = contribution?.intentId ? await ctx.db.get(contribution.intentId) : null;
+      const room = ticket.relatedMatchroomId ? await ctx.db.get(ticket.relatedMatchroomId) : null;
+      const amount = Number(ticket.bookingCaseRefundAmount || 0);
+      if (!intent || !room || String(intent.createdByUid) !== String(ticket.userId) || String(intent.matchroomId) !== String(room._id) || intent.status !== "confirmed" || intent.heldStatus !== "captured") throw new Error("Individual captured payment evidence is unavailable; send this case to financial review.");
+      const payoutEvidence = await ctx.db.query("walletTransactions").withIndex("by_reference", (q: any) => q.eq("reference", `venue_payout:${String(room._id)}`)).take(2);
+      if (room.venuePayoutStatus === "paid" || payoutEvidence.length > 0) {
+        await ctx.db.patch(args.ticketId, { bookingCaseStatus: "financial_review", bookingCaseRefundStatus: "financial_review", bookingCaseDecisionBy: admin.profile._id, bookingCaseDecisionAt: now, bookingCaseDecisionReason: "Venue payout has completed; exact per-participant venue recovery is not available through this safe path.", updatedAt: now });
+        await ctx.db.insert("bookingSupportEvents", { ticketId: args.ticketId, actorId: admin.profile._id, visibility: "public", eventType: "financial_review", message: "The approved refund needs a manual financial review because venue payout has completed.", createdAt: now });
+        await insertSuperAdminAuditLog(ctx, admin, { action: "booking_support_refund_financial_review", module: "support", targetType: "supportTicket", targetId: String(args.ticketId), status: "success", reason, metadataSafe: { reference: ticket.reference, reason: "venue_already_paid" } });
+        await ctx.runMutation(internal.notifications.createCanonicalFromServer, { type: "support.booking_case_update", toUid: ticket.userId, fromUid: admin.profile._id, fromUsername: admin.profile.fullName || admin.profile.username || "MatchHai Support", status: "pending", dedupeKey: `support.booking_case_update:${String(args.ticketId)}:${now}`, dedupePolicy: "replace_active", route: `/support-cases/${String(args.ticketId)}`, title: "Booking Support needs financial review", body: `Case ${ticket.reference} requires additional financial review.`, data: { ticketId: String(args.ticketId), ticketReference: ticket.reference } });
+        return { ok: true, caseStatus: "financial_review" };
+      }
+      const maxAmount = Number(intent.heldAmount || intent.pricing?.totalCost || 0) - Number(intent.bookingSupportRefundedAmount || 0);
+      if (!Number.isSafeInteger(amount) || amount <= 0 || amount > maxAmount) throw new Error("Refund exceeds the remaining amount attributed to this booking.");
+      const result = await refundFundsInTransaction(ctx, {
+        userId: ticket.userId, amount, reference: `booking_support_refund:${String(ticket._id)}`,
+        metadata: { source: "booking_support_manual_refund", caseId: String(ticket._id), caseReference: ticket.reference, intentId: String(intent._id), matchroomId: String(room._id), originalHoldReference: intent.heldReference || null, originalCaptureReference: `capture:booking_intent:${String(intent._id)}`, currency: "PKR" },
+      });
+      if (result.alreadyApplied) throw new Error("This case refund was already applied; refresh the case history.");
+      await ctx.db.patch(intent._id, { bookingSupportRefundedAmount: Number(intent.bookingSupportRefundedAmount || 0) + amount, updatedAt: now });
+      if (typeof room.merchantSettlementAmount === "number") await ctx.db.patch(room._id, { merchantSettlementAmount: Math.max(0, room.merchantSettlementAmount - amount), updatedAt: now });
+      caseStatus = "refund_complete";
+      await ctx.db.patch(args.ticketId, { bookingCaseStatus: caseStatus, bookingCaseRefundStatus: "complete", bookingCaseDecisionBy: admin.profile._id, bookingCaseDecisionAt: now, bookingCaseDecisionReason: reason, status: "resolved", updatedAt: now });
+      await ctx.db.insert("bookingSupportEvents", { ticketId: args.ticketId, actorId: admin.profile._id, visibility: "public", eventType, message: `Refund completed: ${amount} ${contribution?.currency || "PKR"}. It has been credited to your MatchHai wallet.`, createdAt: now });
+      await insertSuperAdminAuditLog(ctx, admin, { action: "booking_support_execute_refund", module: "support", targetType: "supportTicket", targetId: String(args.ticketId), status: "success", reason, metadataSafe: { reference: ticket.reference, refundAmount: amount, currency: "PKR", walletBalanceAfter: result.newBalance } });
+      await ctx.runMutation(internal.notifications.createCanonicalFromServer, { type: "support.booking_case_update", toUid: ticket.userId, fromUid: admin.profile._id, fromUsername: admin.profile.fullName || admin.profile.username || "MatchHai Support", status: "pending", dedupeKey: `support.booking_case_update:${String(args.ticketId)}:${now}`, dedupePolicy: "replace_active", route: `/support-cases/${String(args.ticketId)}`, title: "Refund sent to your MatchHai wallet", body: `A refund for case ${ticket.reference} has been credited to your MatchHai wallet.`, data: { ticketId: String(args.ticketId), ticketReference: ticket.reference } });
+      return { ok: true, caseStatus };
+    }
+    if (args.action === "begin_investigation") caseStatus = "under_review";
+    else if (args.action === "request_information") caseStatus = "awaiting_info";
+    else if (args.action === "record_venue_response") visibility = "internal";
+    else if (args.action === "resolve_no_refund") caseStatus = "resolved_no_refund";
+    else if (args.action === "reject") caseStatus = "rejected";
+    else caseStatus = "financial_review";
+
+    await ctx.db.patch(args.ticketId, {
+      bookingCaseStatus: caseStatus,
+      status: ["resolved_no_refund", "rejected"].includes(caseStatus) ? "resolved" : "in_review",
+      bookingCaseDecisionBy: ["resolve_no_refund", "reject", "financial_review"].includes(args.action) ? admin.profile._id : ticket.bookingCaseDecisionBy,
+      bookingCaseDecisionAt: ["resolve_no_refund", "reject", "financial_review"].includes(args.action) ? now : ticket.bookingCaseDecisionAt,
+      bookingCaseDecisionReason: ["resolve_no_refund", "reject", "financial_review"].includes(args.action) ? reason : ticket.bookingCaseDecisionReason,
+      assignedAdminId: ticket.assignedAdminId || admin.profile._id,
+      updatedAt: now,
+    });
+    await ctx.db.insert("bookingSupportEvents", { ticketId: args.ticketId, actorId: admin.profile._id, visibility, eventType, message: reason, createdAt: now });
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: `booking_support_${args.action}`, module: "support", targetType: "supportTicket",
+      targetId: String(args.ticketId), status: "success", reason,
+      metadataSafe: { reference: ticket.reference, priorCaseStatus: ticket.bookingCaseStatus || "submitted", caseStatus },
+    });
+    if (visibility === "public") {
+      await ctx.runMutation(internal.notifications.createCanonicalFromServer, {
+        type: "support.booking_case_update", toUid: ticket.userId, fromUid: admin.profile._id,
+        fromUsername: admin.profile.fullName || admin.profile.username || "MatchHai Support",
+        status: "pending", dedupeKey: `support.booking_case_update:${String(args.ticketId)}:${now}`,
+        dedupePolicy: "replace_active", route: `/support-cases/${String(args.ticketId)}`,
+        title: "Booking Support updated", body: `There is an update to case ${ticket.reference}.`,
+        data: { ticketId: String(args.ticketId), ticketReference: ticket.reference },
+      });
+    }
+    return { ok: true, caseStatus, eventId: true };
   },
 });
 

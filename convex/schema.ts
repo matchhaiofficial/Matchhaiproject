@@ -983,6 +983,7 @@ export default defineSchema({
     heldAmount: v.optional(v.number()),
     heldCreatedAt: v.optional(v.number()),
     heldCapturedAt: v.optional(v.number()),
+    bookingSupportRefundedAmount: v.optional(v.number()),
     heldReleasedAt: v.optional(v.number()),
     captureScheduledAt: v.optional(v.number()),
     captureScheduledFnId: v.optional(v.string()),
@@ -2071,6 +2072,31 @@ export default defineSchema({
   // SUPPORT TICKETS
   // ============================================
   supportTickets: defineTable({
+    caseType: v.optional(v.literal("booking_support")),
+    bookingCaseStatus: v.optional(v.union(
+      v.literal("submitted"), v.literal("under_review"), v.literal("awaiting_info"),
+      v.literal("resolved_no_refund"), v.literal("refund_approved"),
+      v.literal("refund_pending"), v.literal("refund_complete"), v.literal("rejected"),
+      v.literal("financial_review")
+    )),
+    bookingCaseCategory: v.optional(v.union(
+      v.literal("resource_unavailable"), v.literal("equipment_failure"),
+      v.literal("venue_closed_or_refused"), v.literal("payment_or_additional_charge"),
+      v.literal("attendance_disagreement"), v.literal("other")
+    )),
+    bookingCaseContribution: v.optional(v.object({
+      intentId: v.optional(v.id("bookingIntents")),
+      amount: v.number(),
+      currency: v.string(),
+      heldStatus: v.string(),
+      heldReference: v.optional(v.string()),
+    })),
+    bookingCaseWindowEndsAt: v.optional(v.number()),
+    bookingCaseDecisionBy: v.optional(v.id("users")),
+    bookingCaseDecisionAt: v.optional(v.number()),
+    bookingCaseDecisionReason: v.optional(v.string()),
+    bookingCaseRefundAmount: v.optional(v.number()),
+    bookingCaseRefundStatus: v.optional(v.union(v.literal("none"), v.literal("pending"), v.literal("complete"), v.literal("financial_review"))),
     reference: v.string(),
     userId: v.id("users"),
     userRole: v.optional(v.string()),
@@ -2123,6 +2149,15 @@ export default defineSchema({
     .index("by_status_createdAt", ["status", "createdAt"])
     .index("by_priority_createdAt", ["priority", "createdAt"])
     .index("by_assignedAdminId_createdAt", ["assignedAdminId", "createdAt"]),
+
+  bookingSupportEvents: defineTable({
+    ticketId: v.id("supportTickets"),
+    actorId: v.optional(v.id("users")),
+    visibility: v.union(v.literal("public"), v.literal("internal")),
+    eventType: v.string(),
+    message: v.string(),
+    createdAt: v.number(),
+  }).index("by_ticketId_createdAt", ["ticketId", "createdAt"]),
 
   supportConversations: defineTable({
     userId: v.id("users"),

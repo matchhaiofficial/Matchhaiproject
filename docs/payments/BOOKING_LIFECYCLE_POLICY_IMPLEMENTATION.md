@@ -34,3 +34,9 @@ This record audits the booking lifecycle decisions supplied by the founder on 20
 ## Focused verification
 
 Focused commands run for this change are recorded in `FOUNDER_TEST_EXECUTION_TRACKER.md`. Comprehensive application-wide E2E and physical-device acceptance remain deferred. The existing payment migration acceptance criteria remain unchanged.
+
+## Manual no-show and Booking Support implementation addendum - 2026-12-04
+
+The approved no-show financial outcome is zero ordinary refund for a genuine no-show, but no attendance or no-show determination feature exists. No automatic inference, attendance rule, or penalty was added. Venue service-failure complaints now open a Booking Support case from Matchroom Details, separate from ordinary moderation reports. The existing support queue and case detail page hold owner-visible updates and private Super Admin investigation notes/venue responses. The case window is scheduled kickoff through scheduled end plus 48 hours; authorized owners can add information after intake closes. No attachments are supported in this implementation.
+
+Super Admin can record investigation outcomes, approve a full or partial refund, and execute it in a separate action. Execution is limited to the complainant's captured booking-intent contribution, verifies the original PKR capture reference and refund remainder, and atomically returns funds, updates the case, records the partial amount on the intent, and reduces future matchroom gross. If venue payout is already marked paid or its payout ledger entry exists, no refund or venue debit occurs; the case is moved to financial review. Existing full-matchroom payout-recovery behavior is unchanged and is not invoked for an individual complaint. Creator direct multi-seat payments do not establish personal entitlement. Focused tests and the remaining payout/evidence/manual acceptance gaps are listed in `FOUNDER_TEST_EXECUTION_TRACKER.md`.

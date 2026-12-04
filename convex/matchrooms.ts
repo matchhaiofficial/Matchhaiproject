@@ -1530,7 +1530,8 @@ async function getMatchroomGrossAmount(ctx: any, room: any) {
   const capturedSeatAmount = capturedIntents.reduce((sum: number, intent: any) => {
     if (intent?.heldStatus !== "captured") return sum;
     const amount = Number(intent.heldAmount || intent.pricing?.totalCost || 0);
-    return Number.isFinite(amount) && amount > 0 ? sum + amount : sum;
+    const refunded = Number(intent.bookingSupportRefundedAmount || 0);
+    return Number.isFinite(amount) && amount > 0 ? sum + Math.max(0, amount - (Number.isFinite(refunded) ? refunded : 0)) : sum;
   }, 0);
 
   // `paymentAmount` is the host's direct create payment for player-created
@@ -5297,6 +5298,27 @@ export const leave = mutation({
       throw new Error(MATCHROOM_LOCKED_MESSAGE);
     }
 
+    // The original host may be the only player on Team A and also its captain.
+    // In that state leaving would remove the room's last participant and the
+    // original host identity together. Keep the room/resources intact and do
+    // not reach the cancellation-charge path below.
+    const actorIsOriginalHost = String(room.hostUid || "") === String(actor.convexUser._id);
+    const actorIsTeamACaptain = String(room.captainUidA || room.hostUid || "") === String(actor.convexUser._id);
+    if (actorIsOriginalHost && actorIsTeamACaptain) {
+      const sideASlots = Array.isArray(room.slotsA) ? room.slotsA : [];
+      const confirmedSideA = sideASlots.filter((slot: any) => slot.status === "confirmed")
+        .map((slot: any) => String(slot.uid || slot.user?.uid || slot.reservedForUid || slot.reservedFor?.uid || ""))
+        .filter(Boolean);
+      const sideAPlayers = (room.players || []).filter((player: any) => {
+        const side = String(player.team || player.side || player.role || "").toUpperCase();
+        return side === "A" || side === "TEAM A" || confirmedSideA.includes(String(player.uid || ""));
+      });
+      const actorOnSideA = sideAPlayers.some((player: any) => String(player.uid || "") === String(actor.convexUser._id));
+      if (actorOnSideA && sideAPlayers.length <= 1) {
+        throw new Error("As the matchroom host and last player on your team, you can’t leave this matchroom. Please contact MatchHai Support if you need help.");
+      }
+    }
+
     const leaverIntents = await ctx.db
       .query("bookingIntents")
       .withIndex("by_createdByUid_matchroomId", (q: any) =>
@@ -5377,6 +5399,8 @@ export const leave = mutation({
     };
     if (successor && successorTeam === "A") roomPatch.captainUidA = String(successor.uid);
     if (successor && successorTeam === "B") roomPatch.captainUidB = String(successor.uid);
+    if (!successor && isCaptainA) roomPatch.captainUidA = undefined;
+    if (!successor && isCaptainB) roomPatch.captainUidB = undefined;
 
     await ctx.db.patch(args.matchroomId, withLifecycleDueAt(room, roomPatch));
 

@@ -10,7 +10,7 @@ import {
 } from "react-native";
 
 import AppHeader from "../../src/components/AppHeader";
-import { AppCard, StatusPill } from "../../src/components/AppPrimitives";
+import { AppButton, AppCard, StatusPill } from "../../src/components/AppPrimitives";
 import Screen from "../../src/components/Screen";
 import SegmentedTabs from "../../src/components/SegmentedTabs";
 import { useRouteLogger } from "../../src/hooks/useRouteLogger";
@@ -148,6 +148,10 @@ export default function PlayerReportsScreen() {
         onChange={(value) => setActiveTab(value as ReportTab)}
         style={styles.tabs}
       />
+
+      <AppButton variant="secondary" size="md" onPress={() => router.push("/support-cases" as any)} style={{ marginHorizontal: 16, marginBottom: 8 }}>
+        Booking Support Cases
+      </AppButton>
 
       {loading ? (
         <View style={styles.loaderWrap}>

@@ -50,6 +50,7 @@ export interface BookingIntent {
   paymentStatus: "unpaid" | "paid";
   heldStatus?: "held" | "captured" | "released" | "refunded" | string;
   heldAmount?: number;
+  bookingSupportRefundedAmount?: number;
   activePaymentTransactionId?: string;
   activePaymentOrderRefNum?: string;
   activePaymentExpiresAt?: number;

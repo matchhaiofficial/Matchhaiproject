@@ -216,4 +216,36 @@ describe("matchroom leave financial lifecycle", () => {
     });
     expect(after.notifications.some((row) => row.toUid === f.ids.leaverId && row.type === "match.captain_transferred")).toBe(true);
   });
+
+  test("blocks the original host and last participant on their side from leaving without side effects", async () => {
+    const f = await fixture();
+    await f.t.run(async (ctx) => ctx.db.patch(f.ids.roomId, {
+      slotsA: [{ slotId: "A1", uid: String(f.ids.hostId), status: "confirmed", role: "player" }],
+      slotsB: [{ slotId: "B1", uid: String(f.ids.leaverId), status: "confirmed", role: "player" }],
+    }));
+    const before = await f.state();
+    const host = f.t.withIdentity({ subject: "leave_host" });
+    await expect(host.mutation(api.matchrooms.leave, { matchroomId: f.ids.roomId, uid: String(f.ids.hostId) }))
+      .rejects.toThrow(/host and last player on your team/i);
+    const after = await f.state();
+    expect(after.room).toEqual(before.room);
+    expect(after.host).toEqual(before.host);
+    expect(after.ledger).toEqual(before.ledger);
+    expect(after.resource).toEqual(before.resource);
+  });
+
+  test("leaves the room active and clears captain assignment when no same-side successor exists", async () => {
+    const f = await fixture(false, false, false);
+    await f.t.run(async (ctx) => ctx.db.patch(f.ids.roomId, {
+      captainUidA: String(f.ids.leaverId),
+      slotsA: [{ slotId: "A1", uid: String(f.ids.leaverId), status: "confirmed", role: "player" }],
+      slotsB: [{ slotId: "B1", uid: String(f.ids.hostId), status: "confirmed", role: "player" }],
+    }));
+    const captain = f.t.withIdentity({ subject: "leave_player" });
+    await captain.mutation(api.matchrooms.leave, { matchroomId: f.ids.roomId, uid: String(f.ids.leaverId) });
+    const after = await f.state();
+    expect(after.room).toMatchObject({ status: "open", playerUids: [String(f.ids.hostId)], currentPlayers: 1 });
+    expect(after.room?.captainUidA).toBeUndefined();
+    expect(after.resource).toMatchObject({ lifecycleStatus: "booked", matchroomId: f.ids.roomId });
+  });
 });

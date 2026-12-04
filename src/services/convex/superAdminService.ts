@@ -157,6 +157,15 @@ export type SuperAdminSupportTicket = {
   id: string;
   _id: string;
   reference: string;
+  caseType?: "booking_support";
+  bookingCaseStatus?: string;
+  bookingCaseCategory?: string;
+  bookingCaseWindowEndsAt?: number;
+  bookingCaseDecisionReason?: string;
+  bookingCaseRefundStatus?: string;
+  bookingCaseRefundAmount?: number;
+  bookingCaseContribution?: { intentId?: string; amount: number; currency: string; heldStatus: string; heldReference?: string };
+  bookingEvents?: Array<{ id: string; actorId?: string; visibility: "public" | "internal"; eventType: string; message: string; createdAt: number }>;
   userRole?: string;
   category?: string;
   subcategory?: string;
@@ -1509,6 +1518,25 @@ export async function resolveSupportTicket(ticketId: string, resolutionSummary: 
   } catch (error: any) {
     console.error("[superAdminService] resolveSupportTicket error", error);
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to resolve support ticket.") };
+  }
+}
+
+export async function updateBookingSupportCase(
+  ticketId: string,
+  action: "begin_investigation" | "request_information" | "record_venue_response" | "resolve_no_refund" | "reject" | "financial_review" | "approve_refund" | "execute_refund",
+  reason: string,
+  refundAmount?: number,
+): Promise<BasicResult> {
+  try {
+    const sessionToken = await getRequiredSessionToken();
+    await convex.mutation(api.admin.updateBookingSupportCase, {
+      sessionToken, ticketId: ticketId as Id<"supportTickets">, action, reason, refundAmount,
+    });
+    clearSuperAdminCache();
+    return { ok: true };
+  } catch (error: any) {
+    console.error("[superAdminService] updateBookingSupportCase error", error);
+    return { ok: false, message: getUserFacingErrorMessage(error, "Failed to update Booking Support case.") };
   }
 }
 

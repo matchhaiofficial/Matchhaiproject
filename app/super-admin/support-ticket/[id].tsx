@@ -17,6 +17,7 @@ import {
   type SuperAdminSupportTicket,
   type SuperAdminSupportTicketStatus,
   updateSupportTicketStatus,
+  updateBookingSupportCase,
 } from "../../../src/services/convex/superAdminService";
 import { COLORS, FONTS, RADII, SPACING } from "../../../src/theme";
 import { formatVenueTimestamp } from "../../../src/utils/matchroomTime";
@@ -75,6 +76,7 @@ export default function SuperAdminSupportTicketDetail() {
   const [replyText, setReplyText] = useState("");
   const [noteText, setNoteText] = useState("");
   const [resolutionText, setResolutionText] = useState("");
+  const [refundAmountText, setRefundAmountText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [liveUpdateWarning, setLiveUpdateWarning] = useState<string | null>(null);
 
@@ -221,6 +223,22 @@ export default function SuperAdminSupportTicketDetail() {
     }
   };
 
+  const bookingCaseAction = async (action: "begin_investigation" | "request_information" | "record_venue_response" | "resolve_no_refund" | "reject" | "financial_review" | "approve_refund" | "execute_refund") => {
+    if (!ticket || !resolutionText.trim()) {
+      showToast({ type: "warning", title: "Reason required", message: "Add a reason or update in the case action field first." });
+      return;
+    }
+    setBusyAction(action);
+    const result = await updateBookingSupportCase(ticket.id, action, resolutionText.trim(), action === "approve_refund" ? Number(refundAmountText) : undefined);
+    setBusyAction(null);
+    if (result.ok) {
+      setResolutionText("");
+      if (action === "approve_refund") setRefundAmountText("");
+      showToast({ type: "success", title: "Case updated", message: "The Booking Support case was updated." });
+      await loadTicket();
+    } else showToast({ type: "error", title: "Case update failed", message: result.message });
+  };
+
   const processDeletion = () => {
     if (!ticket) return;
     Alert.alert(
@@ -362,7 +380,48 @@ export default function SuperAdminSupportTicketDetail() {
             <MetadataBlock title="Recent Reports" rows={ticket.metadataSummary?.recentReports} />
           </View>
 
-          <View style={styles.card}>
+          {ticket.caseType === "booking_support" ? <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Booking Support Investigation</Text>
+            <AdminInfoLine label="Case status" value={formatValue(ticket.bookingCaseStatus)} />
+            <AdminInfoLine label="Complaint category" value={formatValue(ticket.bookingCaseCategory)} />
+            <AdminInfoLine label="Intake closes" value={formatDate(ticket.bookingCaseWindowEndsAt)} />
+            {ticket.bookingCaseContribution ? <AdminInfoLine label="Attributed participant contribution" value={`${ticket.bookingCaseContribution.amount} ${ticket.bookingCaseContribution.currency} · ${ticket.bookingCaseContribution.heldStatus}`} /> : null}
+            <Text style={styles.contextLabel}>Case timeline</Text>
+            {ticket.bookingEvents?.map((event) => <View key={event.id} style={styles.metadataItem}>
+              <Text style={styles.metadataText}>{formatDate(event.createdAt)} · {event.visibility === "internal" ? "Internal" : "User visible"} · {formatValue(event.eventType)}</Text>
+              <Text style={styles.messageText}>{event.message}</Text>
+            </View>)}
+            <View style={styles.inputGroup}>
+              <Text style={styles.contextLabel}>Private internal note</Text>
+              <TextInput value={noteText} onChangeText={setNoteText} placeholder="Add an admin only note" placeholderTextColor={COLORS.textSecondary} multiline style={styles.textArea} />
+              <Pressable style={[styles.secondaryButton, !noteText.trim() && styles.disabledButton]} onPress={submitInternalNote} disabled={!noteText.trim() || busyAction !== null}>
+                {busyAction === "note" ? <ActivityIndicator color={COLORS.text} /> : <Text style={styles.secondaryButtonText}>Add Internal Note</Text>}
+              </Pressable>
+            </View>
+            {ticket.internalNotes?.map((note) => <View key={note.id} style={styles.metadataItem}>
+              <Text style={styles.metadataText}>Internal note · {formatDate(note.createdAt)}</Text>
+              <Text style={styles.messageText}>{note.text}</Text>
+            </View>)}
+            <Text style={styles.helperText}>Manual refunds require an individually attributed captured booking contribution and must execute before venue payout. After payout, the case moves to financial review without changing either wallet. Approval and wallet execution are separate audited actions.</Text>
+            <View style={styles.inputGroup}>
+              <Text style={styles.contextLabel}>Reason / update</Text>
+              <TextInput value={resolutionText} onChangeText={setResolutionText} placeholder="Document investigation reason, venue response, or decision basis" placeholderTextColor={COLORS.textSecondary} multiline style={styles.textArea} />
+            </View>
+            {ticket.bookingCaseStatus !== "refund_approved" ? <View style={styles.inputGroup}>
+              <Text style={styles.contextLabel}>Manual refund amount (PKR)</Text>
+              <TextInput value={refundAmountText} onChangeText={setRefundAmountText} keyboardType="numeric" placeholder="Positive amount within attributed contribution" placeholderTextColor={COLORS.textSecondary} style={styles.textArea} />
+            </View> : null}
+            {([
+              ["begin_investigation", "Begin Investigation"], ["request_information", "Request More Information"],
+              ["record_venue_response", "Record Venue Response (Internal)"], ["resolve_no_refund", "Resolve: No Refund"],
+              ["financial_review", "Send to Financial Review"], ["reject", "Reject Case"],
+              ...(ticket.bookingCaseStatus === "refund_approved" ? [["execute_refund", "Execute Approved Refund"] as const] : [["approve_refund", "Approve Manual Refund"] as const]),
+            ] as const).map(([action, label]) => <Pressable key={action} style={[styles.secondaryButton, (!resolutionText.trim() || busyAction !== null || (action === "approve_refund" && (!Number.isSafeInteger(Number(refundAmountText)) || Number(refundAmountText) <= 0))) && styles.disabledButton]} onPress={() => bookingCaseAction(action)} disabled={!resolutionText.trim() || busyAction !== null || (action === "approve_refund" && (!Number.isSafeInteger(Number(refundAmountText)) || Number(refundAmountText) <= 0))}>
+              {busyAction === action ? <ActivityIndicator color={COLORS.text} /> : <Text style={styles.secondaryButtonText}>{label}</Text>}
+            </Pressable>)}
+          </View> : null}
+
+          {ticket.caseType !== "booking_support" ? <View style={styles.card}>
             <Text style={styles.sectionTitle}>Ticket Actions</Text>
             <Text style={styles.helperText}>Replies are sent into the user's Help & Support conversation. Internal notes stay admin-only.</Text>
             {!ticket.assignedAdminId ? (
@@ -468,7 +527,7 @@ export default function SuperAdminSupportTicketDetail() {
                 </Pressable>
               ) : null}
             </View>
-          </View>
+          </View> : null}
         </ScrollView>
       )}
     </Screen>

@@ -18,6 +18,7 @@ import AppHeader from "../../src/components/AppHeader";
 import { AppIcon } from "../../src/components/AppIcon";
 import BottomActionBar from "../../src/components/BottomActionBar";
 import ReportIssueModal from "../../src/components/ReportIssueModal";
+import { AppBottomSheet, AppModalBody, AppModalHeader } from "../../src/components/AppModalPrimitives";
 import Screen from "../../src/components/Screen";
 import { AppButton } from "../../src/components/AppPrimitives";
 import { DetailSectionCard, DetailSectionHeader } from "../../src/components/DetailSurface";
@@ -130,6 +131,8 @@ export default function MatchroomDetails() {
   const { width } = useWindowDimensions();
   const { showToast } = useToast();
   const [showJoinTeamSheet, setShowJoinTeamSheet] = useState(false);
+  const [showIssueChoices, setShowIssueChoices] = useState(false);
+  const [issueWorkflow, setIssueWorkflow] = useState<"report" | "booking_support">("report");
   const [reportedPlayer, setReportedPlayer] = useState<{ uid: string; name: string } | null>(null);
   const { confirmBlock: confirmPlayerBlock } = usePlayerBlockAction();
   const footerHitSlop = { top: 12, bottom: 12, left: 12, right: 12 };
@@ -170,6 +173,7 @@ export default function MatchroomDetails() {
     api.chat.getUnreadCountForMatchroom,
     room?._id && user?._id ? { matchroomId: room._id as Id<"matchrooms"> } : "skip",
   ) || 0;
+  const createBookingSupportCase = useMutation(api.support.createBookingSupportCase);
 
   useRouteLogger("MatchroomDetailsScreen", {
     matchroomId: id,
@@ -272,6 +276,10 @@ export default function MatchroomDetails() {
     playerRatings,
     identityMatches,
   });
+  const activeBookingSupportCase = useQuery(
+    api.support.getActiveMyBookingSupportCase,
+    room?._id && isJoined ? { matchroomId: room._id as Id<"matchrooms"> } : "skip",
+  );
 
   // QR + check-in code visibility. The backend (getById) returns a zone-scoped,
   // authoritative `canViewCheckIn` flag and strips the real matchCode for
@@ -293,6 +301,7 @@ export default function MatchroomDetails() {
 
   const openPlayerReport = useCallback((playerUid: string, playerName: string) => {
     setReportedPlayer({ uid: playerUid, name: playerName });
+    setIssueWorkflow("report");
     setComplainReason("");
     setComplainDescription("");
     setShowComplainModal(true);
@@ -395,10 +404,43 @@ export default function MatchroomDetails() {
     handleRequestJoinAction(`Team ${team}`, String(slot.slotId));
   }, [handleRequestJoinAction, joining, openSlotsA, openSlotsB]);
   const openMatchroomReport = useCallback(() => {
+    if (activeBookingSupportCase?.ticketId) {
+      router.push(`/support-cases/${String(activeBookingSupportCase.ticketId)}` as any);
+      return;
+    }
     setReportedPlayer(null);
+    const canReport = !!room && canSubmitComplain(room);
+    const canSupport = !!room?.venueConfirmedAt && isJoined && !!user?._id;
+    if (canReport && canSupport) {
+      setShowIssueChoices(true);
+      return;
+    }
+    setIssueWorkflow(canSupport ? "booking_support" : "report");
     setShowComplainModal(true);
-  }, [setShowComplainModal]);
+  }, [activeBookingSupportCase?.ticketId, isJoined, room, router, setShowComplainModal, user?._id]);
   const handleReportSubmit = useCallback(async () => {
+    if (!reportedPlayer && issueWorkflow === "booking_support") {
+      if (!complainReason || !room?._id) {
+        showToast({ message: "Choose a complaint category and describe the issue.", title: "Details required", type: "warning" });
+        return;
+      }
+      setSubmittingComplain(true);
+      try {
+        const categories: Record<string, "resource_unavailable" | "equipment_failure" | "venue_closed_or_refused" | "payment_or_additional_charge" | "attendance_disagreement" | "other"> = {
+          "Resource unavailable": "resource_unavailable", "Equipment failure": "equipment_failure",
+          "Venue closed or refused booking": "venue_closed_or_refused", "Payment or additional charge": "payment_or_additional_charge",
+          "Attendance disagreement": "attendance_disagreement", Other: "other",
+        };
+        const result = await createBookingSupportCase({ matchroomId: room._id as Id<"matchrooms">, category: categories[complainReason] || "other", details: complainDescription });
+        setShowComplainModal(false);
+        setComplainReason(""); setComplainDescription("");
+        showToast({ message: `Case ${result.reference} was submitted.`, title: "Booking Support", type: "success" });
+        router.push(`/support-cases/${String(result.ticketId)}` as any);
+      } catch (error: any) {
+        showToast({ message: error?.message || "Unable to submit Booking Support case.", title: "Submission failed", type: "error" });
+      } finally { setSubmittingComplain(false); }
+      return;
+    }
     if (!reportedPlayer) {
       await handleComplainAction();
       return;
@@ -441,8 +483,12 @@ export default function MatchroomDetails() {
   }, [
     complainDescription,
     complainReason,
+    createBookingSupportCase,
     handleComplainAction,
     reportedPlayer,
+    issueWorkflow,
+    room,
+    router,
     setComplainDescription,
     setComplainReason,
     setShowComplainModal,
@@ -571,7 +617,7 @@ export default function MatchroomDetails() {
                 hitSlop={footerHitSlop}
               />
             )}
-            {room && (isZoneAdmin || (isJoined && canSubmitComplain(room))) && (
+            {room && (isZoneAdmin || (isJoined && (canSubmitComplain(room) || !!room.venueConfirmedAt))) && (
               <HeaderIconButton
                 icon="flag"
                 color={COLORS.error}
@@ -1027,7 +1073,7 @@ export default function MatchroomDetails() {
                 )}
 
                 {/* Complain Button (Visible for In-Progress or Completed 24h) */}
-                {room && (isJoined || isZoneAdmin) && canSubmitComplain(room) && (
+                {room && (isZoneAdmin || (isJoined && (canSubmitComplain(room) || !!room.venueConfirmedAt))) && (
                   <AppButton
                     variant="danger"
                     size="lg"
@@ -1038,7 +1084,7 @@ export default function MatchroomDetails() {
                         });
                       }
                     }}
-                    onPress={() => setShowComplainModal(true)}
+                    onPress={openMatchroomReport}
                     style={styles.complainBtn}
                   >
                     <AppIcon
@@ -1046,7 +1092,7 @@ export default function MatchroomDetails() {
                       size={20}
                       color={COLORS.error}
                     />
-                    <Text style={styles.complainBtnText}>Report Issue</Text>
+                    <Text style={styles.complainBtnText}>{activeBookingSupportCase?.ticketId ? "View Support Case" : "Report an Issue"}</Text>
                   </AppButton>
                 )}
               </View>
@@ -1200,11 +1246,22 @@ export default function MatchroomDetails() {
       />
 
       {/* Report Issue Modal */}
+      <AppBottomSheet visible={showIssueChoices} onClose={() => setShowIssueChoices(false)}>
+        <AppModalHeader title="Report an Issue" subtitle="Choose the kind of help you need." onClose={() => setShowIssueChoices(false)} />
+        <AppModalBody contentContainerStyle={{ gap: 12, paddingBottom: 24 }}>
+          <AppButton variant="secondary" size="lg" onPress={() => { setIssueWorkflow("report"); setShowIssueChoices(false); setShowComplainModal(true); }}>
+            <Text>Report Matchroom</Text>
+          </AppButton>
+          <AppButton variant="secondary" size="lg" onPress={() => { setIssueWorkflow("booking_support"); setShowIssueChoices(false); setComplainReason(""); setComplainDescription(""); setShowComplainModal(true); }}>
+            <Text>Booking Support</Text>
+          </AppButton>
+        </AppModalBody>
+      </AppBottomSheet>
       <ReportIssueModal
         visible={showComplainModal}
-        title={reportedPlayer ? `Report ${reportedPlayer.name}` : "Report Matchroom"}
-        subtitle={reportedPlayer ? "Our moderation team will review your report. Blocking is a separate action." : "Help us keep MatchHai safe."}
-        reasons={COMPLAIN_REASONS}
+        title={reportedPlayer ? `Report ${reportedPlayer.name}` : issueWorkflow === "booking_support" ? "Booking Support" : "Report Matchroom"}
+        subtitle={reportedPlayer ? "Our moderation team will review your report. Blocking is a separate action." : issueWorkflow === "booking_support" ? "Matchhai will review your complaint and may contact the gaming venue. Submitting a complaint does not guarantee a refund." : "Help us keep MatchHai safe."}
+        reasons={issueWorkflow === "booking_support" ? ["Resource unavailable", "Equipment failure", "Venue closed or refused booking", "Payment or additional charge", "Attendance disagreement", "Other"] : COMPLAIN_REASONS}
         reason={complainReason}
         description={complainDescription}
         onChangeReason={setComplainReason}

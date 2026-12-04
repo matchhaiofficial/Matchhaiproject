@@ -993,7 +993,7 @@ async function getMyRecentSupportEntities(ctx: any, identity: ReturnType<typeof 
     teams: teams.map((team: any) => ({ teamId: String(team._id), name: team.name, game: team.game, status: team.status || "active", role: "captain" })),
     teamMemberships: teamMemberships.map((member: any) => ({ teamId: String(member.teamId), role: member.role, joinedAt: member.joinedAt })),
     zoneRequests: safeContext.zones,
-    tickets: tickets.map((ticket: any) => ({ ticketId: String(ticket._id), reference: ticket.reference, status: ticket.status, category: ticket.category, priority: ticket.priority, createdAt: ticket.createdAt })),
+    tickets: tickets.filter((ticket: any) => ticket.caseType !== "booking_support").map((ticket: any) => ({ ticketId: String(ticket._id), reference: ticket.reference, status: ticket.status, category: ticket.category, priority: ticket.priority, createdAt: ticket.createdAt })),
   };
 }
 
@@ -1552,6 +1552,120 @@ export const createSupportTicket = mutation({
       status: "open" as const,
       emailSent: false,
     };
+  },
+});
+
+const bookingCaseCategoryValidator = v.union(
+  v.literal("resource_unavailable"), v.literal("equipment_failure"),
+  v.literal("venue_closed_or_refused"), v.literal("payment_or_additional_charge"),
+  v.literal("attendance_disagreement"), v.literal("other"),
+);
+
+// Booking Support is a distinct case type on the existing support queue. The
+// booking, participant, time window, and contribution are all derived here.
+export const createBookingSupportCase = mutation({
+  args: {
+    matchroomId: v.id("matchrooms"),
+    category: bookingCaseCategoryValidator,
+    details: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const user = await getAuthenticatedProfile(ctx);
+    const room = await ctx.db.get(args.matchroomId);
+    const bookingConfirmed = Boolean(room && (room.venueConfirmedAt || room.confirmedZoneId || room.zoneAdminApproved === true));
+    if (!room || !bookingConfirmed || !room.scheduledStartAt) throw new Error("Booking Support is available for confirmed bookings only.");
+    const intents = await ctx.db.query("bookingIntents")
+      .withIndex("by_createdByUid_matchroomId", (q: any) => q.eq("createdByUid", user._id).eq("matchroomId", args.matchroomId))
+      .take(20);
+    const intent = intents.find((row: any) => row.status === "confirmed" && ["held", "captured", "refunded"].includes(String(row.heldStatus || "")));
+    const hostParticipant = String(room.hostUid || "") === String(user._id);
+    if (!intent && !hostParticipant) throw new Error("Only a confirmed booking participant can open Booking Support.");
+    const durationMs = Number(room.durationMinutes || (Number(room.durationHours || 0) * 60)) * 60_000;
+    if (!Number.isFinite(durationMs) || durationMs <= 0) throw new Error("This booking has no verified scheduled end time.");
+    const windowEndsAt = Number(room.scheduledStartAt) + durationMs + 48 * 60 * 60_000;
+    const now = Date.now();
+    if (now < Number(room.scheduledStartAt) || now > windowEndsAt) throw new Error("Booking Support can be opened from the scheduled kickoff until 48 hours after the scheduled end.");
+    const tickets = await ctx.db.query("supportTickets").withIndex("by_userId", (q: any) => q.eq("userId", user._id)).take(100);
+    const existing = tickets.find((ticket: any) => ticket.caseType === "booking_support" && String(ticket.relatedMatchroomId) === String(room._id) && !["resolved_no_refund", "refund_complete", "rejected"].includes(String(ticket.bookingCaseStatus || "")));
+    if (existing) return { ticketId: existing._id, reference: existing.reference, alreadyExists: true };
+
+    const reference = `MH-CASE-${now.toString(36).toUpperCase()}-${String(user._id).slice(-4).toUpperCase()}`;
+    const safeDetails = redactTicketText(args.details).trim().slice(0, 3000);
+    if (!safeDetails) throw new Error("Please describe the issue.");
+    const amount = intent ? Number(intent.heldAmount || intent.pricing?.totalCost || 0) : 0;
+    const ticketId = await ctx.db.insert("supportTickets", {
+      reference, userId: user._id, userRole: "player", category: "booking_support",
+      subcategory: args.category, intent: "booking_support", priority: "high",
+      issueSummary: safeDetails.slice(0, 500), conversationExcerpt: [],
+      relatedMatchroomId: room._id, relatedBookingId: intent?._id,
+      caseType: "booking_support", bookingCaseStatus: "submitted", bookingCaseCategory: args.category,
+      bookingCaseWindowEndsAt: windowEndsAt,
+      bookingCaseContribution: { intentId: intent?._id, amount: Number.isSafeInteger(amount) && amount > 0 ? amount : 0, currency: String(intent?.pricing?.currency || room.pricing?.currency || "PKR"), heldStatus: String(intent?.heldStatus || "none"), heldReference: intent?.heldReference },
+      status: "open", source: "help_support_chat", createdAt: now, updatedAt: now,
+    });
+    await ctx.db.insert("bookingSupportEvents", { ticketId, actorId: user._id, visibility: "public", eventType: "submitted", message: "Your complaint was submitted. Matchhai will review your complaint and may contact the gaming venue. Submitting a complaint does not guarantee a refund.", createdAt: now });
+    await ctx.runMutation(internal.notifications.createCanonicalFromServer, {
+      type: "support.booking_case_submitted", toUid: user._id, fromUid: user._id, fromUsername: user.fullName || user.username || "Player",
+      status: "pending", dedupeKey: `support.booking_case_submitted:${String(ticketId)}`, dedupePolicy: "replace_active",
+      route: `/support-cases/${String(ticketId)}`, title: "Booking Support case submitted", body: `Case ${reference} was submitted.`,
+      data: { ticketId: String(ticketId), ticketReference: reference },
+    });
+    return { ticketId, reference, alreadyExists: false };
+  },
+});
+
+export const listMyBookingSupportCases = query({
+  args: {},
+  handler: async (ctx) => {
+    const user = await getAuthenticatedProfile(ctx);
+    const tickets = await ctx.db.query("supportTickets").withIndex("by_userId", (q: any) => q.eq("userId", user._id)).order("desc").take(100);
+    return tickets.filter((ticket: any) => ticket.caseType === "booking_support").map((ticket: any) => ({
+      _id: ticket._id, reference: ticket.reference, relatedMatchroomId: ticket.relatedMatchroomId,
+      category: ticket.bookingCaseCategory, status: ticket.bookingCaseStatus || "submitted",
+      issueSummary: ticket.issueSummary, createdAt: ticket.createdAt,
+      events: [],
+    }));
+  },
+});
+
+export const getActiveMyBookingSupportCase = query({
+  args: { matchroomId: v.id("matchrooms") },
+  handler: async (ctx, args) => {
+    const user = await getAuthenticatedProfile(ctx);
+    const tickets = await ctx.db.query("supportTickets").withIndex("by_userId", (q: any) => q.eq("userId", user._id)).order("desc").take(100);
+    const ticket = tickets.find((row: any) => row.caseType === "booking_support" && String(row.relatedMatchroomId) === String(args.matchroomId) && !["resolved_no_refund", "refund_complete", "rejected"].includes(String(row.bookingCaseStatus || "")));
+    return ticket ? { ticketId: ticket._id, reference: ticket.reference, status: ticket.bookingCaseStatus || "submitted" } : null;
+  },
+});
+
+export const getMyBookingSupportCase = query({
+  args: { ticketId: v.id("supportTickets") },
+  handler: async (ctx, args) => {
+    const user = await getAuthenticatedProfile(ctx);
+    const ticket = await ctx.db.get(args.ticketId);
+    if (!ticket || ticket.caseType !== "booking_support" || String(ticket.userId) !== String(user._id)) return null;
+    const events = await ctx.db.query("bookingSupportEvents").withIndex("by_ticketId_createdAt", (q: any) => q.eq("ticketId", args.ticketId)).order("asc").take(100);
+    return {
+      _id: ticket._id, reference: ticket.reference, relatedMatchroomId: ticket.relatedMatchroomId,
+      category: ticket.bookingCaseCategory, status: ticket.bookingCaseStatus || "submitted",
+      issueSummary: ticket.issueSummary, createdAt: ticket.createdAt, windowEndsAt: ticket.bookingCaseWindowEndsAt,
+      events: events.filter((event: any) => event.visibility === "public").map((event: any) => ({ eventType: event.eventType, message: event.message, createdAt: event.createdAt })),
+    };
+  },
+});
+
+export const addBookingSupportInformation = mutation({
+  args: { ticketId: v.id("supportTickets"), message: v.string() },
+  handler: async (ctx, args) => {
+    const user = await getAuthenticatedProfile(ctx);
+    const ticket = await ctx.db.get(args.ticketId);
+    if (!ticket || ticket.caseType !== "booking_support" || String(ticket.userId) !== String(user._id)) throw new Error("Support case not found.");
+    const message = redactTicketText(args.message).trim().slice(0, 2000);
+    if (!message) throw new Error("Please add information before submitting.");
+    const now = Date.now();
+    await ctx.db.insert("bookingSupportEvents", { ticketId: args.ticketId, actorId: user._id, visibility: "public", eventType: "user_information", message, createdAt: now });
+    await ctx.db.patch(args.ticketId, { lastUserResponseAt: now, updatedAt: now });
+    return { ok: true };
   },
 });
 

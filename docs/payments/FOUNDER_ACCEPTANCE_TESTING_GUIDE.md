@@ -409,3 +409,7 @@ These checks supplement the existing payment acceptance set; the canonical 212 p
 - No-show and venue-service-failure decisions must be exercised only through an authorized human review workflow. Do not infer attendance from app activity or issue an automatic refund from a report alone.
 
 Current physical-device acceptance remains pending; see `BOOKING_LIFECYCLE_POLICY_IMPLEMENTATION.md` for implemented source paths and unresolved operational decisions.
+
+### Booking lifecycle manual acceptance status - 2026-12-04
+
+The booking policy implementation and focused source tests do not complete founder acceptance. No physical-device or stateful disposable run was performed in this turn. Test the Selected Venue kickoff-minus-24-hour boundary, Broadcast deadline/competing acceptance, voluntary cancellation quote, captain succession, Booking Support case access, and wallet refund presentation on the verified disposable environment before founder sign-off. QA-001 native Wallet rendering and spinner behavior remain open. Manual venue failure/no-show evidence handling, optional private attachments, post-payout individual recovery, and commercial/legal wording remain operational acceptance items. Do not change or mark any of the 212 canonical migration criteria as passed from these source tests.
