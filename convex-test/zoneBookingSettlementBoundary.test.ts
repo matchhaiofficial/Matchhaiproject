@@ -283,6 +283,27 @@ test("scheduled seat capture cancels and releases funds when venue approval is s
   expect(after.ledger.map((row) => row.type)).toEqual(["hold", "hold_release"]);
 });
 
+test("scheduled seat capture proceeds for an already approved venue", async () => {
+  const f = await rejectionFixture(false);
+  await f.t.run(async (ctx) => {
+    const room = await ctx.db.get(f.ids.matchroomId);
+    if (!room) throw new Error("Synthetic room missing");
+    await ctx.db.patch(f.ids.matchroomId, {
+      zoneAdminApproved: true,
+      confirmedZoneId: String(f.ids.zoneId),
+      venueConfirmedAt: Date.now(),
+      confirmedBranchId: "settlement-branch",
+    });
+    await ctx.db.patch(f.ids.validIntentId, { captureScheduledAt: Date.now() });
+  });
+  await f.t.mutation(internal.matchrooms.captureBookingIntentHold, { intentId: f.ids.validIntentId });
+  const after = await f.readState();
+  expect(after.room).toMatchObject({ status: "open", zoneAdminApproved: true, confirmedZoneId: String(f.ids.zoneId) });
+  expect(after.validIntent?.heldStatus).toBe("captured");
+  expect(after.player).toMatchObject({ walletBalance: 75, walletHeldBalance: 0 });
+  expect(after.ledger.map((row) => row.type)).toEqual(["hold", "hold_capture"]);
+});
+
 test("public start paths reject an unapproved zone booking without capturing its hold", async () => {
   const f = await rejectionFixture(false);
   await f.t.run(async (ctx) => {

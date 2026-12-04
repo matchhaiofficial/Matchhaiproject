@@ -93,4 +93,57 @@ describe("Super Admin report moderation behavior", () => {
     await expect(denied.t.mutation(api.admin.addReportModerationNote, { sessionToken: denied.sessionToken, reportId: denied.reportId, note: "synthetic" })).rejects.toThrow(/Super admin access required/);
     await expect(denied.t.query(api.admin.getReportById, { sessionToken: denied.sessionToken, reportId: denied.reportId })).rejects.toThrow(/Super admin access required/);
   });
+
+  test("paid venue cancellation failure records a review outcome without changing room or player funds", async () => {
+    const f = await fixture();
+    const scenario = await f.t.run(async (ctx) => {
+      const ownerId = await ctx.db.insert("users", {
+        authId: "report-payout-owner", email: "report-owner@example.test", fullName: "Review Venue",
+        username: "report_owner", usernameLower: "report_owner", accountType: "zone", role: "zone_admin",
+        isOnline: false, walletBalance: 0, createdAt: 1, updatedAt: 1,
+      });
+      const roomId = await ctx.db.insert("matchrooms", {
+        hostUid: String(f.targetId), hostName: "target", game: "cs2", title: "Reported paid room",
+        status: "completed", maxPlayers: 2, currentPlayers: 2,
+        players: [{ uid: String(f.targetId), username: "target", joinedAt: 1 }],
+        playerUids: [String(f.targetId)], pricing: { perPlayer: 250, currency: "PKR" },
+        slotsA: [], slotsB: [], zoneOwnerUid: String(ownerId),
+        venuePayoutStatus: "paid", venuePayoutAmount: 450, venuePayoutReference: "venue_payout:reported",
+        merchantSettlementAmount: 500, createdAt: 1, updatedAt: 1,
+      });
+      await ctx.db.insert("walletTransactions", {
+        userId: ownerId, type: "deposit", amount: 450, status: "completed", reference: "venue_payout:reported",
+        metadata: { grossAmount: 500, platformShareAmount: 50 }, createdAt: 1,
+      });
+      await ctx.db.patch(f.reportId, { matchroomId: roomId });
+      return { roomId, ownerId };
+    });
+
+    await expect(f.t.mutation(api.admin.cancelReportedMatchroom, {
+      sessionToken: f.sessionToken,
+      reportId: f.reportId,
+      reason: "Synthetic payout recovery review",
+    })).resolves.toMatchObject({ ok: false, reviewRequired: true });
+
+    const after = await f.t.run(async (ctx) => ({
+      room: await ctx.db.get(scenario.roomId),
+      owner: await ctx.db.get(scenario.ownerId),
+      player: await ctx.db.get(f.targetId),
+      report: await ctx.db.get(f.reportId),
+      ledger: await ctx.db.query("walletTransactions").collect(),
+      audit: await ctx.db.query("superAdminAuditLogs")
+        .withIndex("by_targetType_targetId", (q) => q.eq("targetType", "matchroom").eq("targetId", String(scenario.roomId))).collect(),
+    }));
+    expect(after.room).toMatchObject({ status: "completed", venuePayoutStatus: "paid" });
+    expect(after.owner?.walletBalance).toBe(0);
+    expect(after.player?.walletBalance).toBeUndefined();
+    expect(after.report?.status).toBe("pending");
+    expect(after.report?.moderationNotes).toBeUndefined();
+    expect(after.ledger.filter((row) => row.reference?.startsWith("venue_payout_recovery:"))).toHaveLength(0);
+    expect(after.audit).toHaveLength(1);
+    expect(after.audit[0]).toMatchObject({
+      action: "venue_payout_recovery_cancel", status: "failed",
+      metadataSafe: { cancellationApplied: false, playerRefundApplied: false, venuePayoutChanged: false, commissionChanged: false, reviewRequired: true },
+    });
+  });
 });

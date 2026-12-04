@@ -5696,13 +5696,24 @@ export async function performAdminCancel(
     const owner = room.zoneOwnerUid ? await resolveUserByAnyId(ctx, String(room.zoneOwnerUid)) : null;
     if (!owner) throw new Error("Venue payout recovery requires financial review: venue owner not found.");
     const originalPayoutReference = room.venuePayoutReference || `venue_payout:${String(args.matchroomId)}`;
-    const originalPayout = await ctx.db.query("walletTransactions")
+    const originalPayoutRows = await ctx.db.query("walletTransactions")
       .withIndex("by_reference", (q: any) => q.eq("reference", originalPayoutReference))
-      .first();
-    if (!originalPayout || originalPayout.userId !== owner._id || originalPayout.type !== "deposit") {
+      .take(2);
+    const originalPayout = originalPayoutRows[0];
+    if (originalPayoutRows.length !== 1 || !originalPayout || originalPayout.userId !== owner._id || originalPayout.type !== "deposit") {
       throw new Error("Venue payout recovery requires financial review: original payout evidence is missing.");
     }
-    const grossAmount = Number(originalPayout.metadata?.grossAmount || 0);
+    const grossAmount = Number(originalPayout.metadata?.grossAmount);
+    const commissionAmount = Number(originalPayout.metadata?.platformShareAmount);
+    const payoutAmount = Number(originalPayout.amount);
+    if (
+      !Number.isFinite(grossAmount) || grossAmount <= 0 ||
+      !Number.isFinite(commissionAmount) || commissionAmount < 0 ||
+      !Number.isFinite(payoutAmount) || payoutAmount !== Number(room.venuePayoutAmount) ||
+      Math.abs(grossAmount - payoutAmount - commissionAmount) > 0.01
+    ) {
+      throw new Error("Venue payout recovery requires financial review: payout commission evidence is missing or inconsistent.");
+    }
     await deductWalletFunds(ctx, {
       userId: owner._id,
       amount: Number(room.venuePayoutAmount),
@@ -5713,7 +5724,9 @@ export async function performAdminCancel(
         originalPayoutReference,
         originalPayoutAmount: Number(room.venuePayoutAmount),
         grossAmount,
-        platformCommissionRecovery: Math.max(0, grossAmount - Number(room.venuePayoutAmount)),
+        platformShareAmount: commissionAmount,
+        platformCommissionRecovery: commissionAmount,
+        platformCommissionTreatment: "allocated_to_player_refund",
         adminUid: args.adminUid,
         reason: args.reason || "admin_cancel",
         note: args.note || "",
@@ -5750,6 +5763,12 @@ export async function performAdminCancel(
         updatedAt: cancelledAt,
       });
     }
+    const offers = await ctx.db.query("zoneOffers")
+      .withIndex("by_requestId", (q: any) => q.eq("requestId", request._id))
+      .take(100);
+    for (const offer of offers) {
+      if (offer.status === "pending") await ctx.db.patch(offer._id, { status: "expired", updatedAt: cancelledAt });
+    }
   }
   await expireBookingIntentsForMatchroom(ctx, args.matchroomId, cancellationReason);
   await releaseHeldBookingIntentsForMatchroom(ctx, args.matchroomId, cancellationReason);
@@ -5781,8 +5800,81 @@ export const adminCancel = mutation({
     note: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await requireSuperAdmin(ctx);
-    return await performAdminCancel(ctx, args);
+    const actor = await requireSuperAdmin(ctx);
+    const room = await ctx.db.get(args.matchroomId);
+    const payoutReference = room?.venuePayoutReference || `venue_payout:${String(args.matchroomId)}`;
+    const payoutRows = room?.venuePayoutStatus === "paid"
+      ? await ctx.db.query("walletTransactions")
+          .withIndex("by_reference", (q: any) => q.eq("reference", payoutReference)).take(2)
+      : [];
+    const payoutMetadata = payoutRows[0]?.metadata || {};
+    const platformShareAmount = Number(payoutMetadata.platformShareAmount);
+    const grossAmount = Number(payoutMetadata.grossAmount);
+    try {
+      const result = await performAdminCancel(ctx, args);
+      if (room?.venuePayoutStatus === "paid") {
+        const recoveryReference = `venue_payout_recovery:${String(args.matchroomId)}`;
+        await ctx.db.insert("superAdminAuditLogs", {
+          superAdminUserId: actor.user._id,
+          superAdminAuthId: String(actor.identity?.subject || actor.user.authId || ""),
+          superAdminName: String(actor.user.fullName || actor.user.username || "Super Admin"),
+          superAdminEmail: String(actor.user.email || actor.authUser?.email || ""),
+          action: "venue_payout_recovery_cancel",
+          module: "matchrooms",
+          targetType: "matchroom",
+          targetId: String(args.matchroomId),
+          status: "success",
+          reason: args.reason,
+          metadataSafe: {
+            payoutReference,
+            payoutAmount: Number(room.venuePayoutAmount || 0),
+            grossAmount: Number.isFinite(grossAmount) ? grossAmount : null,
+            platformShareAmount: Number.isFinite(platformShareAmount) ? platformShareAmount : null,
+            platformShareRecoveryAmount: Number.isFinite(platformShareAmount) ? platformShareAmount : null,
+            recoveryReference,
+            financialTreatment: "venue_payout_recovered_and_platform_share_allocated_to_player_refund",
+          },
+          createdAt: Date.now(),
+        });
+      }
+      return result;
+    } catch (error: any) {
+      const message = String(error?.message || error || "Cancellation failed.");
+      if (room?.venuePayoutStatus === "paid" && /payout recovery requires financial review|insufficient wallet balance/i.test(message)) {
+        await ctx.db.insert("superAdminAuditLogs", {
+          superAdminUserId: actor.user._id,
+          superAdminAuthId: String(actor.identity?.subject || actor.user.authId || ""),
+          superAdminName: String(actor.user.fullName || actor.user.username || "Super Admin"),
+          superAdminEmail: String(actor.user.email || actor.authUser?.email || ""),
+          action: "venue_payout_recovery_cancel",
+          module: "matchrooms",
+          targetType: "matchroom",
+          targetId: String(args.matchroomId),
+          status: "failed",
+          reason: message,
+          metadataSafe: {
+            payoutReference,
+            payoutAmount: Number(room.venuePayoutAmount || 0),
+            grossAmount: Number.isFinite(grossAmount) ? grossAmount : null,
+            platformShareAmount: Number.isFinite(platformShareAmount) ? platformShareAmount : null,
+            platformShareRecoveryAmount: Number.isFinite(platformShareAmount) ? platformShareAmount : null,
+            recoveryReference: `venue_payout_recovery:${String(args.matchroomId)}`,
+            cancellationApplied: false,
+            playerRefundApplied: false,
+            venuePayoutChanged: false,
+            commissionChanged: false,
+            reviewRequired: true,
+          },
+          createdAt: Date.now(),
+        });
+        return {
+          ok: false,
+          reviewRequired: true,
+          message: "Cancellation was not completed. The room and player funds remain unchanged; financial review is required.",
+        };
+      }
+      throw error;
+    }
   },
 });
 

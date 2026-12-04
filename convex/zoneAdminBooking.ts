@@ -2547,7 +2547,37 @@ export const rejectBookingRequest = mutation({
         now,
       });
       if (request.matchroomId) {
-        await finalizeBroadcastFailure(ctx, request.matchroomId, "counter_offer_rejected");
+        const finalization = await finalizeBroadcastFailure(ctx, request.matchroomId, "counter_offer_rejected");
+        if (!finalization.changed && ["alternatives_still_open", "still_pending"].includes(String(finalization.reason))) {
+          const room: any = await ctx.db.get(request.matchroomId);
+          const recipientIds = Array.from(new Set([
+            ...(Array.isArray(room?.playerUids) ? room.playerUids.map(String) : []),
+            String(room?.hostUid || ""),
+          ].filter(Boolean)));
+          for (const recipientId of recipientIds) {
+            const recipient = await ctx.db.get(recipientId as Id<"users">).catch(() => null);
+            if (!recipient) continue;
+            await ctx.runMutation(internal.notifications.createCanonicalFromServer, {
+              type: "operations.general",
+              toUid: recipient._id,
+              recipientRole: "player",
+              status: "pending",
+              dedupeKey: `broadcast.venue_declined:${String(request._id)}:${String(recipient._id)}`,
+              dedupePolicy: "replace_active",
+              matchroomId: request.matchroomId,
+              entity: { kind: "matchroom", id: String(request.matchroomId) },
+              route: `/matchrooms/${String(request.matchroomId)}`,
+              title: "A venue declined",
+              body: "One venue declined this request. Your broadcast venue search is continuing with other venues.",
+              data: {
+                matchroomId: String(request.matchroomId),
+                bookingRequestId: String(request._id),
+                lifecycleStatus: "broadcast_alternatives_pending",
+                href: `/matchrooms/${String(request.matchroomId)}`,
+              },
+            });
+          }
+        }
       }
     } else if (request?.matchroomId) {
       const room: any = await ctx.db.get(request.matchroomId);

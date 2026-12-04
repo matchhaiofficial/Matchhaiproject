@@ -3904,12 +3904,53 @@ export const cancelReportedMatchroom = mutation({
 
     const now = Date.now();
     const adminUid = String(admin.profile?.authId || admin.profile._id);
-    const result = await performAdminCancel(ctx, {
-      matchroomId,
-      adminUid,
-      reason,
-      note: `Cancelled from report ${String(args.reportId)} review.`,
-    });
+    const roomBefore: any = await ctx.db.get(matchroomId);
+    const payoutReference = roomBefore?.venuePayoutReference || `venue_payout:${String(matchroomId)}`;
+    const payoutEvidence = roomBefore?.venuePayoutStatus === "paid"
+      ? await ctx.db.query("walletTransactions")
+          .withIndex("by_reference", (q: any) => q.eq("reference", payoutReference)).take(2)
+      : [];
+    const payoutMetadata: any = payoutEvidence[0]?.metadata || {};
+    let result: any;
+    try {
+      result = await performAdminCancel(ctx, {
+        matchroomId,
+        adminUid,
+        reason,
+        note: `Cancelled from report ${String(args.reportId)} review.`,
+      });
+    } catch (error: any) {
+      const message = String(error?.message || error || "Cancellation failed.");
+      if (roomBefore?.venuePayoutStatus === "paid" && /payout recovery requires financial review|insufficient wallet balance/i.test(message)) {
+        await insertSuperAdminAuditLog(ctx, admin, {
+          action: "venue_payout_recovery_cancel",
+          module: "matchrooms",
+          targetType: "matchroom",
+          targetId: String(matchroomId),
+          status: "failed",
+          reason: message,
+          metadataSafe: {
+            reportId: String(args.reportId),
+            payoutReference,
+            payoutAmount: Number(roomBefore.venuePayoutAmount || 0),
+            grossAmount: Number.isFinite(Number(payoutMetadata.grossAmount)) ? Number(payoutMetadata.grossAmount) : null,
+            platformShareAmount: Number.isFinite(Number(payoutMetadata.platformShareAmount)) ? Number(payoutMetadata.platformShareAmount) : null,
+            recoveryReference: `venue_payout_recovery:${String(matchroomId)}`,
+            cancellationApplied: false,
+            playerRefundApplied: false,
+            venuePayoutChanged: false,
+            commissionChanged: false,
+            reviewRequired: true,
+          },
+        });
+        return {
+          ok: false,
+          reviewRequired: true,
+          message: "Cancellation was not completed. The room and player funds remain unchanged; financial review is required.",
+        };
+      }
+      throw error;
+    }
 
     const entry = makeModerationNote(
       admin,
@@ -3929,7 +3970,19 @@ export const cancelReportedMatchroom = mutation({
       targetId: String(matchroomId),
       status: "success",
       reason,
-      metadataSafe: { reportId: String(args.reportId), alreadyCancelled: result.alreadyCancelled },
+      metadataSafe: {
+        reportId: String(args.reportId),
+        alreadyCancelled: result.alreadyCancelled,
+        ...(roomBefore?.venuePayoutStatus === "paid" ? {
+          payoutReference,
+          payoutAmount: Number(roomBefore.venuePayoutAmount || 0),
+          grossAmount: Number(payoutMetadata.grossAmount),
+          platformShareAmount: Number(payoutMetadata.platformShareAmount),
+          platformShareRecoveryAmount: Number(payoutMetadata.platformShareAmount),
+          recoveryReference: `venue_payout_recovery:${String(matchroomId)}`,
+          financialTreatment: "venue_payout_recovered_and_platform_share_allocated_to_player_refund",
+        } : {}),
+      },
     });
 
     return { ok: true, alreadyCancelled: result.alreadyCancelled };

@@ -2174,11 +2174,14 @@ export async function markReportedMatchroomForReview(reportId: string, note?: st
 export async function cancelReportedMatchroom(reportId: string, reason: string): Promise<BasicResult> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    await convex.mutation(api.admin.cancelReportedMatchroom, {
+    const result = await convex.mutation(api.admin.cancelReportedMatchroom, {
       sessionToken,
       reportId: reportId as Id<"reports">,
       reason,
     });
+    if (result?.ok === false) {
+      return { ok: false, message: result.message || "Cancellation requires financial review." };
+    }
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {

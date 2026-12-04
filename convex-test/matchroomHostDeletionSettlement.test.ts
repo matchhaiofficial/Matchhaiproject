@@ -196,6 +196,7 @@ test("Super Admin cancellation is role-gated and releases the room resource", as
     adminUid: String(adminId),
     reason: "Synthetic administrative review",
   })).resolves.toMatchObject({ ok: true });
+
   const after = await readState();
   expect(after.room).toMatchObject({ status: "cancelled", cancelledBy: String(adminId) });
   expect(after.resource).toMatchObject({ lifecycleStatus: "available" });
@@ -330,6 +331,12 @@ test("Super Admin cancellation recovers venue payout and audits the platform com
     reason: "Synthetic exceptional review",
   })).resolves.toMatchObject({ ok: true });
 
+  await Promise.all([1, 2].map(() => admin.mutation(api.matchrooms.adminCancel, {
+    matchroomId: fixture.roomId,
+    adminUid: String(fixture.adminId),
+    reason: "Synthetic duplicate cancellation retry",
+  })));
+
   const payoutRetry = await t.mutation(internal.matchrooms.settleVenuePayoutAfterResult, {
     matchroomId: fixture.roomId,
   });
@@ -344,6 +351,8 @@ test("Super Admin cancellation recovers venue payout and audits the platform com
       .withIndex("by_reference", (q) => q.eq("reference", fixture.payoutReference)).collect(),
     recoveryTransactions: await ctx.db.query("walletTransactions")
       .withIndex("by_reference", (q) => q.eq("reference", `venue_payout_recovery:${String(fixture.roomId)}`)).collect(),
+    auditLogs: await ctx.db.query("superAdminAuditLogs")
+      .withIndex("by_targetType_targetId", (q) => q.eq("targetType", "matchroom").eq("targetId", String(fixture.roomId))).collect(),
     playerLedger: await ctx.db.query("walletTransactions")
       .withIndex("by_userId", (q) => q.eq("userId", fixture.playerId)).order("asc").collect(),
   }));
@@ -360,6 +369,14 @@ test("Super Admin cancellation recovers venue payout and audits the platform com
     metadata: { grossAmount: 500, platformShareAmount: 50 },
   });
   expect(after.recoveryTransactions).toHaveLength(1);
+  expect(after.auditLogs.length).toBeGreaterThan(0);
+  expect(after.auditLogs.every((row) => row.action === "venue_payout_recovery_cancel" && row.status === "success")).toBe(true);
+  expect(after.auditLogs[0]?.metadataSafe).toMatchObject({
+    grossAmount: 500,
+    platformShareAmount: 50,
+    platformShareRecoveryAmount: 50,
+    financialTreatment: "venue_payout_recovered_and_platform_share_allocated_to_player_refund",
+  });
   expect(after.recoveryTransactions[0]).toMatchObject({
     type: "withdrawal",
     amount: 450,
@@ -372,4 +389,104 @@ test("Super Admin cancellation recovers venue payout and audits the platform com
   });
   expect(after.playerLedger.map((row) => row.type)).toEqual(["hold", "hold_capture", "refund"]);
   expect(after.playerLedger[2]?.amount).toBe(500);
+});
+
+async function payoutRecoveryReviewFixture(input: { evidence: "missing" | "bad_commission" | "valid"; pendingWithdrawal?: boolean }) {
+  const t = convexTest(schema, modules);
+  const ids = await t.run(async (ctx) => {
+    const playerId = await ctx.db.insert("users", {
+      authId: "review-payout-player", email: "review-player@example.test", fullName: "Review Player",
+      username: "review_player", usernameLower: "review_player", accountType: "player", role: "player",
+      isOnline: false, walletBalance: 100, walletHeldBalance: 0, createdAt: 1, updatedAt: 1,
+    });
+    const ownerId = await ctx.db.insert("users", {
+      authId: "review-payout-owner", email: "review-owner@example.test", fullName: "Review Venue",
+      username: "review_owner", usernameLower: "review_owner", accountType: "zone", role: "zone_admin",
+      isOnline: false, walletBalance: 0, createdAt: 1, updatedAt: 1,
+    });
+    const adminId = await ctx.db.insert("users", {
+      authId: "review-payout-admin", email: "review-admin@example.test", fullName: "Review Admin",
+      username: "review_admin", usernameLower: "review_admin", accountType: "super_admin", role: "super_admin",
+      isOnline: false, createdAt: 1, updatedAt: 1,
+    });
+    const roomId = await ctx.db.insert("matchrooms", {
+      hostUid: String(playerId), hostName: "review_player", game: "cs2", title: "Recovery review room",
+      status: "completed", maxPlayers: 2, currentPlayers: 2,
+      players: [{ uid: String(playerId), username: "review_player", joinedAt: 1 }],
+      playerUids: [String(playerId)], zoneOwnerUid: String(ownerId),
+      pricing: { perPlayer: 250, currency: "PKR" }, slotsA: [], slotsB: [],
+      resultVerification: { status: "resolved", resolvedAt: 1 },
+      venuePayoutStatus: "paid", venuePayoutAmount: 450, venuePayoutReference: "venue_payout:review",
+      merchantSettlementAmount: 500, createdAt: 1, updatedAt: 1,
+    });
+    if (input.evidence !== "missing") {
+      await ctx.db.insert("walletTransactions", {
+        userId: ownerId, type: "deposit", amount: 450, status: "completed", reference: "venue_payout:review",
+        metadata: input.evidence === "bad_commission"
+          ? { grossAmount: 500, platformShareAmount: 80 }
+          : { grossAmount: 500, platformShareAmount: 50 },
+        createdAt: 1,
+      });
+    }
+    if (input.pendingWithdrawal) {
+      await ctx.db.insert("walletTransactions", {
+        userId: ownerId, type: "withdrawal", amount: 450, status: "pending",
+        reference: "zone_withdrawal:review", metadata: { source: "zone_admin_withdrawal_request" }, createdAt: 2,
+      });
+    }
+    return { playerId, ownerId, adminId, roomId };
+  });
+  return { t, ids, admin: t.withIdentity({ subject: "review-payout-admin" }) };
+}
+
+test.each([
+  ["missing", false, /original payout evidence is missing/i],
+  ["bad_commission", false, /commission evidence is missing or inconsistent/i],
+  ["valid", true, /insufficient wallet balance/i],
+] as const)("payout recovery review is atomic for %s evidence", async (evidence, pendingWithdrawal, expectedReason) => {
+  const f = await payoutRecoveryReviewFixture({ evidence, pendingWithdrawal });
+  const before = await f.t.run(async (ctx) => ({
+    room: await ctx.db.get(f.ids.roomId),
+    player: await ctx.db.get(f.ids.playerId),
+    owner: await ctx.db.get(f.ids.ownerId),
+    ledger: await ctx.db.query("walletTransactions").collect(),
+  }));
+
+  await expect(f.admin.mutation(api.matchrooms.adminCancel, {
+    matchroomId: f.ids.roomId,
+    adminUid: String(f.ids.adminId),
+    reason: "Synthetic recovery review",
+  })).resolves.toMatchObject({ ok: false, reviewRequired: true });
+
+  const after = await f.t.run(async (ctx) => ({
+    room: await ctx.db.get(f.ids.roomId),
+    player: await ctx.db.get(f.ids.playerId),
+    owner: await ctx.db.get(f.ids.ownerId),
+    ledger: await ctx.db.query("walletTransactions").collect(),
+    audit: await ctx.db.query("superAdminAuditLogs")
+      .withIndex("by_targetType_targetId", (q) => q.eq("targetType", "matchroom").eq("targetId", String(f.ids.roomId))).collect(),
+  }));
+  expect(after.room).toEqual(before.room);
+  expect(after.player).toEqual(before.player);
+  expect(after.owner).toEqual(before.owner);
+  expect(after.ledger).toEqual(before.ledger);
+  expect(after.audit).toHaveLength(1);
+  expect(after.audit[0]).toMatchObject({
+    action: "venue_payout_recovery_cancel", status: "failed",
+    metadataSafe: { cancellationApplied: false, playerRefundApplied: false, venuePayoutChanged: false, commissionChanged: false, reviewRequired: true },
+  });
+  expect(after.audit[0]?.reason).toMatch(expectedReason);
+});
+
+test("payout recovery failure is role gated and cannot create a review record", async () => {
+  const f = await payoutRecoveryReviewFixture({ evidence: "valid" });
+  const player = f.t.withIdentity({ subject: "review-payout-player" });
+  await expect(player.mutation(api.matchrooms.adminCancel, {
+    matchroomId: f.ids.roomId,
+    adminUid: String(f.ids.playerId),
+    reason: "Unauthorized attempt",
+  })).rejects.toThrow(/super admin/i);
+  const audit = await f.t.run((ctx) => ctx.db.query("superAdminAuditLogs")
+    .withIndex("by_targetType_targetId", (q) => q.eq("targetType", "matchroom").eq("targetId", String(f.ids.roomId))).collect());
+  expect(audit).toHaveLength(0);
 });

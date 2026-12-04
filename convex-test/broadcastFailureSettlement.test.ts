@@ -75,8 +75,9 @@ async function fixture(captureSeatBeforeFailure = false, withRejectedCounterOffe
     });
     let requestId: any;
     let offerId: any;
+    let zoneId: any;
     if (withRejectedCounterOffer) {
-      const zoneId = await ctx.db.insert("zones", {
+      zoneId = await ctx.db.insert("zones", {
         ownerUid: hostId,
         name: "Synthetic Broadcast Zone",
         status: "active",
@@ -89,6 +90,7 @@ async function fixture(captureSeatBeforeFailure = false, withRejectedCounterOffe
         userId: hostId,
         gameKey: "cs2",
         requestKind: "broadcast_fanout",
+        zoneId,
         status: "open",
         locationMode: "broadcast",
         playerCount: 2,
@@ -112,7 +114,7 @@ async function fixture(captureSeatBeforeFailure = false, withRejectedCounterOffe
         updatedAt: now,
       });
     }
-    return { hostId, payerId, roomId, intentId, requestId, offerId };
+    return { hostId, payerId, roomId, intentId, requestId, offerId, zoneId };
   });
   const holdReference = `matchroom_slot_${String(ids.roomId)}_A1_${String(ids.payerId)}`;
   await t.mutation(internal.wallet.holdFunds, {
@@ -199,5 +201,308 @@ describe("broadcast failure settlement", () => {
     });
     expect(retry).toMatchObject({ alreadyClosed: true });
     expect(await f.state()).toEqual(settled);
+  });
+
+  test("zone rejection preserves a pending broadcast alternative, then settles after the last rejection", async () => {
+    const f = await fixture(false, true);
+    const scenario = await f.t.run(async (ctx) => {
+      const request = await ctx.db.get(f.ids.requestId);
+      const room = await ctx.db.get(f.ids.roomId);
+      if (!request) throw new Error("Synthetic broadcast request missing");
+      if (!room) throw new Error("Synthetic broadcast room missing");
+      await ctx.db.patch(request._id, { lifecycleStatus: "broadcast_waiting_for_zones" });
+      await ctx.db.patch(f.ids.roomId, {
+        broadcastRequestExpiresAt: f.now + 120_000,
+        scheduledStartAt: f.now + 7 * 24 * 60 * 60 * 1000,
+      });
+      const rejectedResourceId = await ctx.db.insert("zoneResources", {
+        zoneId: f.ids.zoneId, branchId: "branch-1", kind: "pc", name: "Rejected Venue Resource",
+        assetType: "pc", tier: "standard", lifecycleStatus: "held", bookingRequestId: f.ids.requestId,
+        matchroomId: f.ids.roomId, createdAt: f.now, updatedAt: f.now,
+      });
+      await ctx.db.patch(f.ids.requestId, { allocatedResourceIds: [rejectedResourceId] });
+      const offer = await ctx.db.get(f.ids.offerId);
+      if (offer) await ctx.db.patch(offer._id, { status: "rejected" });
+      const siblingRequestId = await ctx.db.insert("bookingRequests", {
+        userId: f.ids.hostId,
+        gameKey: "cs2",
+        requestKind: "broadcast_fanout",
+        status: "open",
+        lifecycleStatus: "broadcast_waiting_for_zones",
+        locationMode: "broadcast",
+        playerCount: 2,
+        matchroomId: f.ids.roomId,
+        zoneId: f.ids.zoneId,
+        createdAt: f.now,
+        updatedAt: f.now,
+      });
+      return { siblingRequestId, rejectedResourceId };
+    });
+    const owner = f.t.withIdentity({ subject: "broadcast_host" });
+    const rejectionArgs = {
+      adminUid: String(f.ids.hostId),
+      zoneId: String(f.ids.zoneId),
+      reason: "Synthetic venue declined",
+    };
+
+    await owner.mutation(api.zoneAdminBooking.rejectBookingRequest, {
+      ...rejectionArgs, requestId: f.ids.requestId,
+    });
+    await expect(owner.mutation(api.zoneAdminBooking.rejectBookingRequest, {
+      ...rejectionArgs, requestId: f.ids.requestId,
+    })).rejects.toThrow(/can no longer be updated/i);
+    const midway = await f.state();
+    expect(midway.room?.status).toBe("open");
+    expect(midway.room?.broadcastRequestStatus).toBe("waiting_for_zones");
+    expect(midway.intent?.heldStatus).toBe("held");
+    expect(midway.payer?.walletBalance).toBe(70);
+    expect(await f.t.run((ctx) => ctx.db.get(scenario.rejectedResourceId))).toMatchObject({ lifecycleStatus: "available" });
+    const declineNotices = await f.t.run((ctx) => ctx.db.query("notifications")
+      .withIndex("by_matchroomId", (q) => q.eq("matchroomId", f.ids.roomId)).collect());
+    expect(declineNotices.filter((row) => row.title === "A venue declined")).toHaveLength(2);
+
+    await owner.mutation(api.zoneAdminBooking.rejectBookingRequest, {
+      ...rejectionArgs, requestId: scenario.siblingRequestId,
+    });
+    const final = await f.state();
+    expect(final.room?.status).toBe("expired");
+    expect(final.room?.broadcastRequestStatus).toBe("expired");
+    expect(final.intent?.heldStatus).toBe("released");
+    expect(final.payer).toMatchObject({ walletBalance: 100, walletHeldBalance: 0 });
+    expect(final.ledger.filter((row) => row.type === "hold_release")).toHaveLength(1);
+    expect(final.ledger.filter((row) => row.type === "refund")).toHaveLength(1);
+  });
+
+  test("one venue rejection leaves an already accepted broadcast venue and its room intact", async () => {
+    const f = await fixture(false, true);
+    const acceptedRequestId = await f.t.run(async (ctx) => {
+      const room = await ctx.db.get(f.ids.roomId);
+      const request = await ctx.db.get(f.ids.requestId);
+      const offer = await ctx.db.get(f.ids.offerId);
+      if (!room || !request || !offer) throw new Error("Synthetic broadcast state missing");
+      await ctx.db.patch(request._id, { lifecycleStatus: "broadcast_waiting_for_zones" });
+      await ctx.db.patch(offer._id, { status: "rejected" });
+      const winner = await ctx.db.insert("bookingRequests", {
+        userId: f.ids.hostId,
+        gameKey: "cs2",
+        requestKind: "broadcast_fanout",
+        status: "accepted",
+        lifecycleStatus: "zone_confirmed",
+        locationMode: "broadcast",
+        playerCount: 2,
+        matchroomId: f.ids.roomId,
+        zoneId: f.ids.zoneId,
+        createdAt: f.now,
+        updatedAt: f.now,
+      });
+      await ctx.db.patch(f.ids.roomId, {
+        broadcastRequestStatus: "zone_confirmed",
+        confirmedZoneId: String(f.ids.zoneId),
+        venueConfirmedAt: f.now,
+        zoneAdminApproved: true,
+        broadcastRequestExpiresAt: f.now + 120_000,
+        scheduledStartAt: f.now + 7 * 24 * 60 * 60 * 1000,
+      });
+      return winner;
+    });
+    const owner = f.t.withIdentity({ subject: "broadcast_host" });
+    await owner.mutation(api.zoneAdminBooking.rejectBookingRequest, {
+      requestId: f.ids.requestId,
+      adminUid: String(f.ids.hostId),
+      zoneId: String(f.ids.zoneId),
+      reason: "A different broadcast venue was already accepted",
+    });
+
+    const after = await f.state();
+    const winner = await f.t.run((ctx) => ctx.db.get(acceptedRequestId));
+    expect(after.room).toMatchObject({ status: "open", broadcastRequestStatus: "zone_confirmed", zoneAdminApproved: true });
+    expect(winner).toMatchObject({ status: "accepted", lifecycleStatus: "zone_confirmed" });
+    expect(after.intent?.heldStatus).toBe("held");
+    expect(after.payer).toMatchObject({ walletBalance: 70, walletHeldBalance: 30 });
+    expect(after.ledger.filter((row) => row.type === "refund" || row.type === "hold_release")).toHaveLength(0);
+  });
+
+  test("concurrent venue acceptance and a different venue rejection settle to the accepted venue", async () => {
+    const f = await fixture(false, true);
+    const contender = await f.t.run(async (ctx) => {
+      const alternateOwnerId = await ctx.db.insert("users", {
+        authId: "broadcast-alternate-owner", email: "broadcast-alternate@example.test",
+        fullName: "Alternate Venue Owner", username: "alternate_owner", usernameLower: "alternate_owner",
+        accountType: "zone", isOnline: false, kycVerificationStatus: "verified",
+        walletBalance: 0, createdAt: f.now, updatedAt: f.now,
+      });
+      const alternateZoneId = await ctx.db.insert("zones", {
+        ownerUid: alternateOwnerId, name: "Alternate Broadcast Zone", status: "active", games: ["cs2"],
+        branches: [{ id: "branch-2", name: "Branch 2" }], createdAt: f.now, updatedAt: f.now,
+      });
+      const alternateRequestId = await ctx.db.insert("bookingRequests", {
+        userId: f.ids.hostId, gameKey: "cs2", requestKind: "broadcast_fanout", zoneId: alternateZoneId,
+        status: "open", lifecycleStatus: "broadcast_waiting_for_zones", locationMode: "broadcast",
+        playerCount: 2, matchroomId: f.ids.roomId, responseExpiresAt: f.now + 120_000,
+        createdAt: f.now, updatedAt: f.now,
+      });
+      const resourceId = await ctx.db.insert("zoneResources", {
+        zoneId: f.ids.zoneId, branchId: "branch-1", kind: "pc", name: "Winner Resource",
+        assetType: "pc", tier: "standard", lifecycleStatus: "held", bookingRequestId: f.ids.requestId,
+        matchroomId: f.ids.roomId, createdAt: f.now, updatedAt: f.now,
+      });
+      await ctx.db.patch(f.ids.requestId, {
+        lifecycleStatus: "broadcast_waiting_for_zones", allocatedResourceIds: [resourceId],
+      });
+      await ctx.db.patch(f.ids.offerId, {
+        offerType: "standard_accept", zoneOwnerUid: String(f.ids.hostId), zoneName: "Winning Zone",
+        branchId: "branch-1", branchName: "Branch 1", resourceIds: [resourceId],
+      });
+      await ctx.db.patch(f.ids.roomId, {
+        broadcastRequestExpiresAt: f.now + 120_000,
+        scheduledStartAt: f.now + 7 * 24 * 60 * 60 * 1000,
+      });
+      return { alternateOwnerId, alternateZoneId, alternateRequestId, resourceId };
+    });
+
+    const results = await Promise.allSettled([
+      f.t.withIdentity({ subject: "broadcast_host" }).mutation(api.matchroomBroadcast.selectBroadcastOffer, {
+        matchroomId: f.ids.roomId,
+        offerId: f.ids.offerId,
+      }),
+      f.t.withIdentity({ subject: "broadcast-alternate-owner" }).mutation(api.zoneAdminBooking.rejectBookingRequest, {
+        requestId: contender.alternateRequestId,
+        adminUid: String(contender.alternateOwnerId),
+        zoneId: String(contender.alternateZoneId),
+        reason: "Competing venue declined",
+      }),
+    ]);
+    expect(results.some((result) => result.status === "fulfilled")).toBe(true);
+    const after = await f.state();
+    const winner = await f.t.run((ctx) => ctx.db.get(f.ids.requestId));
+    const alternate = await f.t.run((ctx) => ctx.db.get(contender.alternateRequestId));
+    const resource = await f.t.run((ctx) => ctx.db.get(contender.resourceId));
+    expect(after.room).toMatchObject({ broadcastRequestStatus: "zone_confirmed", confirmedZoneId: String(f.ids.zoneId) });
+    expect(winner).toMatchObject({ status: "accepted", lifecycleStatus: "zone_confirmed" });
+    expect(alternate?.status).toBe("cancelled");
+    expect(resource).toMatchObject({ lifecycleStatus: "booked", bookingRequestId: f.ids.requestId, matchroomId: f.ids.roomId });
+    expect(after.intent?.heldStatus).toBe("held");
+    expect(after.payer).toMatchObject({ walletBalance: 70, walletHeldBalance: 30 });
+    expect(after.ledger.filter((row) => row.type === "refund" || row.type === "hold_release")).toHaveLength(0);
+  });
+
+  test("a rejected request plus an expired final alternative terminalizes the unconfirmed room", async () => {
+    const f = await fixture(false, true);
+    const siblingRequestId = await f.t.run(async (ctx) => await ctx.db.insert("bookingRequests", {
+      userId: f.ids.hostId,
+      gameKey: "cs2",
+      requestKind: "broadcast_fanout",
+      status: "open",
+      lifecycleStatus: "broadcast_waiting_for_zones",
+      locationMode: "broadcast",
+      playerCount: 2,
+      matchroomId: f.ids.roomId,
+      zoneId: f.ids.zoneId,
+      responseExpiresAt: f.now + 120_000,
+      createdAt: f.now,
+      updatedAt: f.now,
+    }));
+    await f.t.run(async (ctx) => {
+      const request = await ctx.db.get(f.ids.requestId);
+      const offer = await ctx.db.get(f.ids.offerId);
+      const room = await ctx.db.get(f.ids.roomId);
+      if (!request || !offer) throw new Error("Synthetic counter-offer missing");
+      await ctx.db.patch(request._id, { responseExpiresAt: f.now - 1 });
+      await ctx.db.patch(offer._id, { expiresAt: f.now - 1, responseExpiresAt: f.now - 1 });
+      if (room) await ctx.db.patch(f.ids.roomId, {
+        broadcastRequestExpiresAt: f.now + 120_000,
+        scheduledStartAt: f.now + 7 * 24 * 60 * 60 * 1000,
+      });
+    });
+    await f.t.mutation(internal.matchroomBroadcast.expireBroadcastCounterOffer, { offerId: f.ids.offerId });
+    const whileAlternativeOpen = await f.state();
+    expect(whileAlternativeOpen.room?.status).toBe("open");
+    expect(whileAlternativeOpen.intent?.heldStatus).toBe("held");
+    await f.t.withIdentity({ subject: "broadcast_host" }).mutation(api.zoneAdminBooking.rejectBookingRequest, {
+      requestId: siblingRequestId,
+      adminUid: String(f.ids.hostId),
+      zoneId: String(f.ids.zoneId),
+      reason: "Last remaining zone declined",
+    });
+    const result = await f.state();
+    expect(result.room?.status).toBe("expired");
+    expect(result.room?.broadcastRequestStatus).toBe("expired");
+    expect(result.intent?.heldStatus).toBe("released");
+    expect(result.payer).toMatchObject({ walletBalance: 100, walletHeldBalance: 0 });
+    expect(result.ledger.filter((row) => row.type === "hold_release")).toHaveLength(1);
+  });
+
+  test("all pending broadcast counter-offers expire before the room is settled", async () => {
+    const f = await fixture(false, true);
+    const sibling = await f.t.run(async (ctx) => {
+      const requestId = await ctx.db.insert("bookingRequests", {
+        userId: f.ids.hostId, gameKey: "cs2", requestKind: "broadcast_fanout", zoneId: f.ids.zoneId,
+        status: "open", lifecycleStatus: "broadcast_waiting_for_zones", locationMode: "broadcast",
+        playerCount: 2, matchroomId: f.ids.roomId, responseExpiresAt: f.now + 120_000,
+        createdAt: f.now, updatedAt: f.now,
+      });
+      const offerId = await ctx.db.insert("zoneOffers", {
+        requestId, zoneId: f.ids.zoneId, status: "pending", offerType: "counter_offer",
+        requestKind: "broadcast_fanout", proposedPrice: 30, recipientUids: [String(f.ids.hostId)],
+        expiresAt: f.now + 120_000, responseExpiresAt: f.now + 120_000,
+        createdAt: f.now, updatedAt: f.now,
+      });
+      const firstRequest = await ctx.db.get(f.ids.requestId);
+      const firstOffer = await ctx.db.get(f.ids.offerId);
+      if (!firstRequest || !firstOffer) throw new Error("Synthetic broadcast offer missing");
+      await ctx.db.patch(firstRequest._id, { lifecycleStatus: "broadcast_waiting_for_zones" });
+      await ctx.db.patch(firstOffer._id, { expiresAt: f.now - 1, responseExpiresAt: f.now - 1 });
+      await ctx.db.patch(offerId, { expiresAt: f.now - 1, responseExpiresAt: f.now - 1 });
+      await ctx.db.patch(f.ids.roomId, {
+        broadcastRequestExpiresAt: f.now + 120_000,
+        scheduledStartAt: f.now + 7 * 24 * 60 * 60 * 1000,
+      });
+      return { requestId, offerId };
+    });
+
+    await f.t.mutation(internal.matchroomBroadcast.expireBroadcastCounterOffer, { offerId: f.ids.offerId });
+    expect((await f.state()).room?.status).toBe("open");
+    await f.t.mutation(internal.matchroomBroadcast.expireBroadcastCounterOffer, { offerId: sibling.offerId });
+    const after = await f.state();
+    expect(after.room?.status).toBe("expired");
+    expect(after.room?.broadcastRequestStatus).toBe("expired");
+    expect(after.intent?.heldStatus).toBe("released");
+    expect(after.payer).toMatchObject({ walletBalance: 100, walletHeldBalance: 0 });
+    expect(after.ledger.filter((row) => row.type === "hold_release")).toHaveLength(1);
+    expect(await f.t.mutation(internal.matchroomBroadcast.expireBroadcastCounterOffer, { offerId: sibling.offerId }))
+      .toMatchObject({ expired: false });
+    expect(await f.state()).toEqual(after);
+  });
+
+  test("kickoff cancellation closes pending offers and rejects late venue acceptance", async () => {
+    const f = await fixture(false, true);
+    await f.t.run(async (ctx) => {
+      await ctx.db.patch(f.ids.roomId, {
+        scheduledStartAt: Date.now() - 1,
+        startTime: Date.now() - 1,
+        broadcastRequestExpiresAt: Date.now() + 120_000,
+      });
+      await ctx.db.patch(f.ids.intentId, { captureScheduledAt: Date.now() - 1 });
+    });
+    await f.t.mutation(internal.matchrooms.captureBookingIntentHold, { intentId: f.ids.intentId });
+    await expect(f.t.withIdentity({ subject: "broadcast_host" }).mutation(api.matchroomBroadcast.selectBroadcastOffer, {
+      matchroomId: f.ids.roomId,
+      offerId: f.ids.offerId,
+    })).rejects.toThrow(/no longer available/i);
+    const after = await f.state();
+    const request: any = await f.t.run((ctx) => ctx.db.get(f.ids.requestId));
+    const offer: any = await f.t.run((ctx) => ctx.db.get(f.ids.offerId));
+    expect(after.room?.status).toBe("cancelled");
+    expect(request?.status).toBe("cancelled");
+    expect(offer?.status).toBe("expired");
+    expect(after.intent?.heldStatus).toBe("released");
+    expect(after.payer).toMatchObject({ walletBalance: 100, walletHeldBalance: 0 });
+    expect(after.ledger.filter((row) => row.type === "hold_capture")).toHaveLength(0);
+    expect(after.ledger.filter((row) => row.type === "hold_release")).toHaveLength(1);
+    expect(after.room?.venuePayoutStatus).not.toBe("paid");
+    expect(after.ledger.some((row) => String(row.reference || "").startsWith("venue_payout:"))).toBe(false);
+    const retry = await f.t.mutation(internal.matchrooms.captureBookingIntentHold, { intentId: f.ids.intentId });
+    expect(retry).toMatchObject({ captured: false, reason: "not_held" });
+    expect(await f.state()).toEqual(after);
   });
 });

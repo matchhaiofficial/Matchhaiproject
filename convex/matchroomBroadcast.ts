@@ -334,11 +334,12 @@ export async function releaseHeldResourcesForBroadcastRequest(ctx: any, request:
     if (!resource) continue;
     if (
       String(resource.bookingRequestId || "") === String(request._id) &&
-      String(resource.lifecycleStatus || "") === "held"
+      ["held", "booked"].includes(String(resource.lifecycleStatus || ""))
     ) {
       await reconcileResourceLegacyAssignment(ctx, {
         resourceId: resource._id,
         excludeBookingRequestId: String(request._id),
+        excludeMatchroomId: request.matchroomId ? String(request.matchroomId) : null,
         now,
       });
     }
@@ -828,6 +829,9 @@ export async function confirmBroadcastVenue(
 ) {
   const room = await ctx.db.get(input.matchroomId);
   if (!room) throw new Error("Matchroom not found.");
+  if (["cancelled", "expired", "completed"].includes(String(room.status || ""))) {
+    throw new Error("This matchroom is no longer available for venue confirmation.");
+  }
 
   if (room.broadcastRequestStatus === "zone_confirmed") {
     const winningRequest = await ctx.db.get(input.winningRequestId);
@@ -1046,6 +1050,8 @@ async function expireBroadcastCounterOfferInternal(ctx: any, offerId: Id<"zoneOf
     }
   }
 
+  await finalizeBroadcastFailure(ctx, request.matchroomId, "counter_offer_expired");
+
   return { expired: true };
 }
 
@@ -1092,6 +1098,9 @@ export const selectBroadcastOffer = mutation({
     const actor = await resolveAuthenticatedUser(ctx);
     const room = await ctx.db.get(args.matchroomId);
     if (!room) throw new Error("Matchroom not found.");
+    if (["cancelled", "expired", "completed"].includes(String(room.status || ""))) {
+      throw new Error("This matchroom is no longer available for venue confirmation.");
+    }
     if (!canSelectBroadcastOffer(String(actor._id), room) && !canSelectBroadcastOffer(String(actor.authId || ""), room)) {
       throw new Error("Only the host/captain can select a broadcast venue offer.");
     }
