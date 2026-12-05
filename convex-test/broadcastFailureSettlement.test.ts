@@ -1,12 +1,41 @@
-import { convexTest } from "convex-test";
+import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
+import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { modules } from "../convex/test.setup";
 
 afterEach(() => vi.unstubAllEnvs());
 
-async function fixture(captureSeatBeforeFailure = false, withRejectedCounterOffer = false) {
+type FixtureIds = {
+  hostId: Id<"users">;
+  payerId: Id<"users">;
+  roomId: Id<"matchrooms">;
+  intentId: Id<"bookingIntents">;
+};
+
+type BroadcastFixtureBase = {
+  t: TestConvex<typeof schema>;
+  now: number;
+  ids: FixtureIds;
+  state: () => Promise<{
+    room: import("../convex/_generated/dataModel").Doc<"matchrooms"> | null;
+    host: import("../convex/_generated/dataModel").Doc<"users"> | null;
+    payer: import("../convex/_generated/dataModel").Doc<"users"> | null;
+    intent: import("../convex/_generated/dataModel").Doc<"bookingIntents"> | null;
+    ledger: import("../convex/_generated/dataModel").Doc<"walletTransactions">[];
+  }>;
+};
+
+type CounterOfferIds = {
+  requestId: Id<"bookingRequests">;
+  offerId: Id<"zoneOffers">;
+  zoneId: Id<"zones">;
+};
+
+function fixture(captureSeatBeforeFailure: boolean, withRejectedCounterOffer: true): Promise<BroadcastFixtureBase & { ids: FixtureIds & CounterOfferIds }>;
+function fixture(captureSeatBeforeFailure?: boolean, withRejectedCounterOffer?: false): Promise<BroadcastFixtureBase & { ids: FixtureIds }>;
+async function fixture(captureSeatBeforeFailure = false, withRejectedCounterOffer = false): Promise<BroadcastFixtureBase & { ids: FixtureIds & Partial<CounterOfferIds> }> {
   vi.stubEnv("MATCHHAI_ENV", "test");
   vi.stubEnv("SKIP_KYC_VERIFICATION", "0");
   const t = convexTest(schema, modules);
@@ -73,9 +102,9 @@ async function fixture(captureSeatBeforeFailure = false, withRejectedCounterOffe
       createdAt: now,
       updatedAt: now,
     });
-    let requestId: any;
-    let offerId: any;
-    let zoneId: any;
+    let requestId: Id<"bookingRequests"> | undefined;
+    let offerId: Id<"zoneOffers"> | undefined;
+    let zoneId: Id<"zones"> | undefined;
     if (withRejectedCounterOffer) {
       zoneId = await ctx.db.insert("zones", {
         ownerUid: hostId,
@@ -114,7 +143,10 @@ async function fixture(captureSeatBeforeFailure = false, withRejectedCounterOffe
         updatedAt: now,
       });
     }
-    return { hostId, payerId, roomId, intentId, requestId, offerId, zoneId };
+    if (withRejectedCounterOffer && (!requestId || !offerId || !zoneId)) {
+      throw new Error("Synthetic broadcast counter-offer fixture was not created");
+    }
+    return { hostId, payerId, roomId, intentId, ...(requestId && offerId && zoneId ? { requestId, offerId, zoneId } : {}) };
   });
   const holdReference = `matchroom_slot_${String(ids.roomId)}_A1_${String(ids.payerId)}`;
   await t.mutation(internal.wallet.holdFunds, {

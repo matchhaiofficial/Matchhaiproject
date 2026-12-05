@@ -179,5 +179,22 @@ describe("Booking Support intake window and ownership", () => {
     expect(reviewed.venue?.walletBalance).toBe(5);
     expect(reviewed.refunds.filter((row) => row.type === "refund")).toHaveLength(3);
     expect(reviewed.debits.filter((row) => row.reference?.startsWith("venue_payout_recovery:")).map((row) => row.amount)).toEqual([9, 0.04]);
+
+    await f.t.run((ctx) => ctx.db.patch(f.ids.venueOwnerId, { walletBalance: 100 }));
+    await f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: insufficientCase.ticketId, action: "approve_refund", refundAmount: 19.95, reason: "Approve the full remaining attributed contribution after prior partial refunds." });
+    await f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: insufficientCase.ticketId, action: "execute_refund", reason: "Execute the remaining contribution against the verified payout." });
+    const fullyRefunded = await f.t.run(async (ctx) => ({
+      ticket: await ctx.db.get(insufficientCase.ticketId), intent: await ctx.db.get(f.ids.intentId),
+      player: await ctx.db.get(f.ids.userId), venue: await ctx.db.get(f.ids.venueOwnerId),
+      refunds: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", f.ids.userId)).collect(),
+      reversals: await ctx.db.query("matchhaiRevenueEvents").withIndex("by_matchroomId_and_eventType", (q) => q.eq("matchroomId", f.ids.roomId).eq("eventType", "commission_reversed")).collect(),
+    }));
+    expect(fullyRefunded.ticket).toMatchObject({ bookingCaseStatus: "refund_complete", bookingCaseRefundAmount: 19.95 });
+    expect(fullyRefunded.intent?.bookingSupportRefundedAmount).toBe(50);
+    expect(fullyRefunded.player?.walletBalance).toBe(50);
+    expect(fullyRefunded.venue?.walletBalance).toBe(82.04);
+    expect(fullyRefunded.refunds.filter((row) => row.type === "refund")).toHaveLength(4);
+    expect(fullyRefunded.reversals.reduce((sum, event) => sum + event.amountMinor, 0)).toBe(-300);
+    expect(50 + fullyRefunded.reversals.reduce((sum, event) => sum + event.amountMinor, 0) / 100).toBe(47);
   });
 });
