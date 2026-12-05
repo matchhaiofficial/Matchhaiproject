@@ -71,6 +71,7 @@ import type * as pushNotificationsActions from "../pushNotificationsActions.js";
 import type * as qaControlSeed from "../qaControlSeed.js";
 import type * as ratingEngine from "../ratingEngine.js";
 import type * as reports from "../reports.js";
+import type * as revenueReconciliation from "../revenueReconciliation.js";
 import type * as resourceCapacity from "../resourceCapacity.js";
 import type * as runtimeEnv from "../runtimeEnv.js";
 import type * as scheduleIndexMigration from "../scheduleIndexMigration.js";
@@ -171,6 +172,7 @@ declare const fullApi: ApiFromModules<{
   qaControlSeed: typeof qaControlSeed;
   ratingEngine: typeof ratingEngine;
   reports: typeof reports;
+  revenueReconciliation: typeof revenueReconciliation;
   resourceCapacity: typeof resourceCapacity;
   runtimeEnv: typeof runtimeEnv;
   scheduleIndexMigration: typeof scheduleIndexMigration;

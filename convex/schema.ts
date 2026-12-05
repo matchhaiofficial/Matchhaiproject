@@ -555,6 +555,18 @@ export default defineSchema({
     eventCount: v.number(),
   }).index("by_dayStartAt", ["dayStartAt"]),
 
+  matchhaiRevenueReconciliationReviews: defineTable({
+    payoutReference: v.string(),
+    walletTransactionId: v.optional(v.id("walletTransactions")),
+    reason: v.string(),
+    status: v.union(v.literal("open"), v.literal("resolved")),
+    firstSeenAt: v.number(),
+    lastSeenAt: v.number(),
+    resolvedAt: v.optional(v.number()),
+  })
+    .index("by_payoutReference", ["payoutReference"])
+    .index("by_status_and_lastSeenAt", ["status", "lastSeenAt"]),
+
   phoneVerifications: defineTable({
     userId: v.optional(v.id("users")),
     phoneHash: v.string(),

@@ -852,3 +852,15 @@ Corrected the broadcast fixture root cause: `any` IDs widened `db.get` across ta
 Convex 1.44 storage documentation and installed API were reviewed. The standard upload returns an ID only after client POST; `_storage` metadata is paginatable but has no ownership/reservation relation. No safe global sweep is possible. Current cleanup deletes known registered orphan IDs but clears an unregistered reservation without discovering or deleting its unknown file. No upload-route redesign was made; a server-mediated capability path with server-assigned correlation and bounded reconciliation is recommended for a separately verified implementation. There is no case legal/preservation-hold field/control. Both are unresolved technical defects, not closed acceptance.
 
 The detailed handover is `docs/payments/FINANCIAL_INTEGRITY_CLOSEOUT_2026-12-05.md`; DEC-053 records the type root cause and evidence limits. No physical QA, connected deployment, historical evidence deletion, source backup, or push occurred. All 212 canonical payment criteria remain unchanged; founder/device/product-legal acceptance remains pending.
+
+
+# Closeout verification and handover - 2026-12-05
+
+- Convex focused batch: 15 suites, 94 tests passed.
+- Additional post-addendum focused Convex batch: 3 suites, 12 tests passed (Booking Support intake, evidence retention, and historical revenue reconciliation).
+- Focused Jest batch: 7 suites, 56 tests passed. One expected console warning was emitted during rejected challenge-refund repair coverage.
+- npm run typecheck: passed after current Convex schema/API changes.
+- Checklist generator produced and structurally validated Markdown and DOCX. It covers 53 manual app cases plus one safety gate, 23 critical cases, all 80 existing founder manual cards, and all 212 canonical payment requirements with unchanged statuses. 62 provider-dependent requirements remain blocked.
+- No physical device, provider, persistent QA database, external service, deployment, or push was used.
+
+See [../qa/Matchhai Manual Application Testing Checklist.md](../qa/Matchhai%20Manual%20Application%20Testing%20Checklist.md) for the founder handover and the financial integrity closeout for defect-by-defect evidence. Physical role flows, native Wallet acceptance, founder sign-off, legal/commercial review, and DEF-01 remain open.

@@ -24,7 +24,7 @@ async function setup(kickoffOffset = 0) {
       username: "booking_support_venue", usernameLower: "booking_support_venue", accountType: "zone", isOnline: false,
       walletBalance: 450, walletHeldBalance: 0, createdAt: now, updatedAt: now,
     });
-    await ctx.db.insert("users", {
+    const unrelatedUserId = await ctx.db.insert("users", {
       authId: "unrelated-player", email: "unrelated-player@example.test", fullName: "Unrelated Player",
       username: "unrelated_player", usernameLower: "unrelated_player", accountType: "player", isOnline: false,
       walletBalance: 0, walletHeldBalance: 0, createdAt: now, updatedAt: now,
@@ -46,7 +46,7 @@ async function setup(kickoffOffset = 0) {
       userId, type: "hold_capture", amount: 50, status: "completed", reference: `capture:booking_intent:${String(intentId)}`,
       metadata: { originalHoldReference: `hold:${String(roomId)}` }, createdAt: now - 1_000,
     });
-    return { userId, venueOwnerId, roomId, intentId };
+    return { userId, venueOwnerId, unrelatedUserId, roomId, intentId };
   });
   return { t, ids, now };
 }
@@ -124,6 +124,54 @@ describe("Booking Support intake window and ownership", () => {
     expect(state.refunds.filter((row) => row.type === "refund")).toHaveLength(1);
   });
 
+  test("executes a single-step full post-payout refund from zero prior refunds", async () => {
+    const f = await setup();
+    const player = f.t.withIdentity({ subject: "booking-support-player" });
+    const result = await player.mutation(api.support.createBookingSupportCase, {
+      matchroomId: f.ids.roomId, category: "equipment_failure", details: "The full captured contribution is eligible for a post-payout refund.",
+    });
+    betterAuthTest.register(f.t);
+    const authUser = await f.t.mutation(components.betterAuth.adapter.create, { input: { model: "user", data: { name: "Synthetic Post-Payout Admin", email: "post-payout-admin@example.test", emailVerified: true, createdAt: f.now, updatedAt: f.now } } });
+    const sessionToken = "synthetic-booking-support-post-payout-session";
+    await f.t.mutation(components.betterAuth.adapter.create, { input: { model: "session", data: { userId: String(authUser._id), token: sessionToken, expiresAt: f.now + 60_000, createdAt: f.now, updatedAt: f.now } } });
+    await f.t.run(async (ctx) => {
+      await ctx.db.insert("users", { authId: String(authUser._id), email: "post-payout-admin@example.test", fullName: "Synthetic Post-Payout Admin", username: "post_payout_admin", usernameLower: "post_payout_admin", accountType: "player", role: "super_admin", isOnline: false, createdAt: f.now, updatedAt: f.now });
+      await ctx.db.patch(f.ids.roomId, { merchantSettlementAmount: 50, venuePayoutStatus: "paid", venuePayoutAmount: 450, venuePayoutReference: `venue_payout:${String(f.ids.roomId)}` });
+      await ctx.db.insert("walletTransactions", {
+        userId: f.ids.venueOwnerId, type: "deposit", amount: 450, status: "completed", reference: `venue_payout:${String(f.ids.roomId)}`,
+        metadata: { grossAmount: 500, platformShareAmount: 50, payoutRate: 0.9 }, createdAt: f.now,
+      });
+    });
+
+    await f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: result.ticketId, action: "approve_refund", refundAmount: 50, reason: "Approve the complete contribution against the exact recorded payout." });
+    await f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: result.ticketId, action: "execute_refund", reason: "Execute the single-step full post-payout refund." });
+    const completed = await f.t.run(async (ctx) => ({
+      ticket: await ctx.db.get(result.ticketId), intent: await ctx.db.get(f.ids.intentId), room: await ctx.db.get(f.ids.roomId),
+      player: await ctx.db.get(f.ids.userId), venue: await ctx.db.get(f.ids.venueOwnerId),
+      playerLedger: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", f.ids.userId)).collect(),
+      venueLedger: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", f.ids.venueOwnerId)).collect(),
+      unrelatedLedger: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", f.ids.unrelatedUserId)).collect(),
+      revenue: await ctx.db.query("matchhaiRevenueEvents").withIndex("by_matchroomId_and_eventType", (q) => q.eq("matchroomId", f.ids.roomId)).collect(),
+    }));
+    expect(completed.ticket).toMatchObject({ bookingCaseStatus: "refund_complete", bookingCaseRefundStatus: "complete", bookingCaseRefundAmount: 50 });
+    expect(completed.intent?.bookingSupportRefundedAmount).toBe(50);
+    expect(completed.room).toMatchObject({ status: "open", venuePayoutStatus: "paid", merchantSettlementAmount: 50, venuePayoutAmount: 450, venuePayoutReference: `venue_payout:${String(f.ids.roomId)}` });
+    expect(completed.player?.walletBalance).toBe(50);
+    expect(completed.venue?.walletBalance).toBe(405);
+    expect(completed.playerLedger.filter((row) => row.type === "refund" && row.reference === `booking_support_refund:${String(result.ticketId)}`)).toHaveLength(1);
+    expect(completed.unrelatedLedger.filter((row) => row.type === "refund")).toHaveLength(0);
+    expect(completed.venueLedger.filter((row) => row.type === "deposit" && row.reference === `venue_payout:${String(f.ids.roomId)}`)).toMatchObject([{ amount: 450, metadata: expect.objectContaining({ grossAmount: 500, platformShareAmount: 50, payoutRate: 0.9 }) }]);
+    expect(completed.venueLedger.filter((row) => row.type === "withdrawal" && row.reference === `venue_payout_recovery:${String(f.ids.roomId)}:booking_support:${String(result.ticketId)}`)).toMatchObject([{ amount: 45, metadata: expect.objectContaining({ originalPayoutReference: `venue_payout:${String(f.ids.roomId)}` }) }]);
+    expect(completed.revenue.filter((event) => event.eventType === "commission_reversed").map((event) => event.amountMinor)).toEqual([-500]);
+    expect(completed.revenue.filter((event) => event.eventType === "commission_recognized").map((event) => event.amountMinor)).toEqual([5000]);
+    await expect(f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: result.ticketId, action: "execute_refund", reason: "Duplicate execution must be rejected." })).rejects.toThrow();
+    const afterRetry = await f.t.run(async (ctx) => ({ player: await ctx.db.get(f.ids.userId), venue: await ctx.db.get(f.ids.venueOwnerId), refunds: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", f.ids.userId)).collect(), recoveries: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", f.ids.venueOwnerId)).collect() }));
+    expect(afterRetry.player?.walletBalance).toBe(50);
+    expect(afterRetry.venue?.walletBalance).toBe(405);
+    expect(afterRetry.refunds.filter((row) => row.type === "refund")).toHaveLength(1);
+    expect(afterRetry.recoveries.filter((row) => row.reference?.startsWith("venue_payout_recovery:"))).toHaveLength(1);
+  });
+
   test("requires Super Admin approval and atomically records an eligible pre-payout partial refund", async () => {
     const f = await setup();
     const player = f.t.withIdentity({ subject: "booking-support-player" });
@@ -132,10 +180,11 @@ describe("Booking Support intake window and ownership", () => {
     const authUser = await f.t.mutation(components.betterAuth.adapter.create, { input: { model: "user", data: { name: "Synthetic Super Admin", email: "support-admin@example.test", emailVerified: true, createdAt: f.now, updatedAt: f.now } } });
     const sessionToken = "synthetic-booking-support-admin-session";
     await f.t.mutation(components.betterAuth.adapter.create, { input: { model: "session", data: { userId: String(authUser._id), token: sessionToken, expiresAt: f.now + 60_000, createdAt: f.now, updatedAt: f.now } } });
-    await f.t.run(async (ctx) => {
-      await ctx.db.insert("users", { authId: String(authUser._id), email: "support-admin@example.test", fullName: "Synthetic Super Admin", username: "support_admin", usernameLower: "support_admin", accountType: "player", role: "super_admin", isOnline: false, createdAt: f.now, updatedAt: f.now });
+    const adminProfileId = await f.t.run(async (ctx) => {
+      const adminProfileId = await ctx.db.insert("users", { authId: String(authUser._id), email: "support-admin@example.test", fullName: "Synthetic Super Admin", username: "support_admin", usernameLower: "support_admin", accountType: "player", role: "super_admin", isOnline: false, createdAt: f.now, updatedAt: f.now });
       await ctx.db.insert("supportTickets", { reference: "MH-ORDINARY-QUEUE", userId: f.ids.userId, issueSummary: "Ordinary support fixture", conversationExcerpt: [], status: "open", source: "help_support_chat", createdAt: f.now + 1, updatedAt: f.now + 1 });
       await ctx.db.patch(f.ids.roomId, { merchantSettlementAmount: 50 });
+      return adminProfileId;
     });
 
     const bookingQueue = await f.t.query(api.admin.listSupportTicketsPage, { sessionToken, caseType: "booking_support", bookingCaseStatus: "submitted", status: "open", paginationOpts: { numItems: 50, cursor: null } });
@@ -145,6 +194,8 @@ describe("Booking Support intake window and ownership", () => {
     expect(ordinaryQueue.page.map((ticket) => ticket.reference)).toContain("MH-ORDINARY-QUEUE");
     expect(ordinaryQueue.page.map((ticket) => ticket.id)).not.toContain(String(result.ticketId));
 
+    await expect(f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken: "invalid-support-admin-session", ticketId: result.ticketId, action: "preservation_hold", reason: "Unauthorized hold attempt." })).rejects.toThrow();
+    await expect(f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: result.ticketId, action: "preservation_hold", reason: "  " })).rejects.toThrow(/reason or case update/i);
     await f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: result.ticketId, action: "preservation_hold", reason: "Preserve evidence for the documented review." });
     const held = await f.t.run((ctx) => ctx.db.get(result.ticketId as Id<"supportTickets">));
     expect(held?.bookingCasePreservationHold).toMatchObject({ active: true, placedAt: f.now, reason: "Preserve evidence for the documented review." });
@@ -153,6 +204,12 @@ describe("Booking Support intake window and ownership", () => {
     expect(released?.bookingCasePreservationHold).toMatchObject({ active: false, releasedAt: f.now, releaseReason: "The documented review has concluded." });
     const holdEvents = await f.t.run((ctx) => ctx.db.query("bookingSupportEvents").withIndex("by_ticketId_createdAt", (q) => q.eq("ticketId", result.ticketId)).collect());
     expect(holdEvents.filter((event) => event.eventType.startsWith("preservation_")).map((event) => event.eventType)).toEqual(["preservation_hold", "preservation_release"]);
+    const auditRows = await f.t.run(async (ctx) => ({
+      holds: await ctx.db.query("superAdminAuditLogs").withIndex("by_action_createdAt", (q) => q.eq("action", "booking_support_preservation_hold")).take(5),
+      releases: await ctx.db.query("superAdminAuditLogs").withIndex("by_action_createdAt", (q) => q.eq("action", "booking_support_preservation_release")).take(5),
+    }));
+    expect(auditRows.holds).toContainEqual(expect.objectContaining({ superAdminUserId: adminProfileId, targetId: String(result.ticketId), reason: "Preserve evidence for the documented review.", status: "success", createdAt: f.now }));
+    expect(auditRows.releases).toContainEqual(expect.objectContaining({ superAdminUserId: adminProfileId, targetId: String(result.ticketId), reason: "The documented review has concluded.", status: "success", createdAt: f.now }));
 
     await f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: result.ticketId, action: "approve_refund", refundAmount: 20, reason: "Verified service failure for an eligible participant contribution." });
     const approved = await f.t.run((ctx) => ctx.db.get(result.ticketId));

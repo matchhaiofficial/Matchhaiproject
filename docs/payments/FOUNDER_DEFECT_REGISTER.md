@@ -552,3 +552,14 @@ DEC-052 closes source gaps in authoritative commission/cancellation-fee records,
 ### Financial integrity follow-up - 2026-12-05
 
 DEC-052 closes source gaps in authoritative commission/cancellation-fee records, post-payout cumulative cent allocation, evidence retention/orphan cleanup, Super Admin case filters, and owner case pagination. It also confirms the host-leave guard requires original host + current captain + last member of that host's side, and aligns ordinary report eligibility with the backend's no-deadline behavior. Automated coverage is source evidence only; device, founder, and legal/commercial acceptance remain pending. The previously stated test totals above refer to the earlier DEC-051 checkpoint; current totals are in the tracker addendum.
+# Current defect status — 2026-12-05
+
+| Defect | Status | Evidence / remaining work |
+|---|---|---|
+| DEF-01 — upload can succeed before its storage ID is registered | Open, constrained | Registered known-ID orphans are safely cleaned; unknown-ID reservations are marked unresolved and are not guessed. The installed Convex mutation storage API does not provide an atomic `storage.store` plus database registration path. A reliable server-assigned correlation and reconciliation design is still required. |
+| DEF-02 — evidence preservation and retention controls | Implemented with focused coverage | Super Admin hold/release requires a reason, is audited, survives due cleanup, and release restores the original 90-day resolution deadline. Bytes are removed after the deadline; metadata remains. Physical and legal acceptance remain pending. |
+| DEF-03 — post-payout individual refund integrity | Implemented with focused coverage | Single-step full refund from zero prior refunds verifies PKR 50 player credit, PKR 45 venue recovery, PKR 5 commission reversal, unchanged original payout record, and retry safety. Ambiguous payout evidence and insufficient funds remain fail-closed to review. |
+| DEF-04 — historical platform commission completeness | Bounded implementation; not operationally run | Exact-evidence preview and reconciliation can process up to 50 payout references per invocation, preserve original event date, avoid wallet mutation, and create review records for unresolved cases. No persistent QA or production backfill has run. |
+| DEF-05 — revenue events and refund rounding | Implemented with focused coverage | Existing event accounting and cumulative integer-paisa allocation remain covered by the focused suites. Historical records are not rewritten. |
+
+The complete dated evidence and limitations are in [`FINANCIAL_INTEGRITY_CLOSEOUT_2026-12-05.md`](FINANCIAL_INTEGRITY_CLOSEOUT_2026-12-05.md). The canonical 212 payment requirement inventory remains unchanged.
