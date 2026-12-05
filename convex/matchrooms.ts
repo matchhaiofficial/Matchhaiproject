@@ -176,6 +176,11 @@ function getMatchroomPlayerUids(room: any): string[] {
   return Array.from(new Set([...fromPlayerUids, ...fromPlayers]));
 }
 
+function isCurrentRoomMember(room: any, uid: string): boolean {
+  const actorId = String(uid || "");
+  return Boolean(actorId && getMatchroomPlayerUids(room).some((candidate) => candidate === actorId));
+}
+
 function getMatchroomNotificationRecipientUids(room: any): string[] {
   const slotUids = getAllMatchroomSlots(room).map(getSlotUserUid).filter(Boolean);
   return Array.from(
@@ -451,11 +456,17 @@ async function getRecentRoomsForUidCandidates(
 
 function resolveResultCaptains(room: any, rv: any = {}) {
   const isResolvedHistory = rv.status === "resolved";
-  const team1Captain = String((isResolvedHistory ? rv.team1Captain : "") || room.captainUidA || room.hostUid || "");
+  const assignedTeam1 = String(room.captainUidA || room.hostUid || "");
+  const team1Captain = isResolvedHistory
+    ? String(rv.team1Captain || assignedTeam1)
+    : isCurrentRoomMember(room, assignedTeam1) ? assignedTeam1 : "";
   // An old resolved record may retain its historical captain snapshot for
   // display. An unassigned side never receives captain authority from roster
   // order or a pending result snapshot.
-  const team2Captain = String((isResolvedHistory ? rv.team2Captain : "") || room.captainUidB || "");
+  const assignedTeam2 = String(room.captainUidB || "");
+  const team2Captain = isResolvedHistory
+    ? String(rv.team2Captain || assignedTeam2)
+    : isCurrentRoomMember(room, assignedTeam2) ? assignedTeam2 : "";
   return { team1Captain, team2Captain };
 }
 
@@ -2652,7 +2663,7 @@ function getAvailableCaptainUids(room: any) {
   const captainCandidates = [
     room.captainUidA || room.hostUid,
     room.captainUidB,
-  ];
+  ].filter((uid) => isCurrentRoomMember(room, String(uid || "")));
   return Array.from(new Set(captainCandidates.map((uid) => String(uid || "")).filter(Boolean)));
 }
 
@@ -5494,7 +5505,7 @@ export const updateStatus = mutation({
     };
     const room = await ctx.db.get(args.matchroomId);
     if (!room) throw new Error("Matchroom not found");
-    await requireRoomActor(ctx, room, args.status === "cancelled" ? ["host", "captain", "zoneOwner"] : ["host", "captain"]);
+    await requireRoomActor(ctx, room, args.status === "cancelled" ? ["host", "captain", "zoneOwner"] : ["captain"]);
 
     if (args.status === "cancelled" && isLeaveLocked(room)) {
       throw new Error("Ordinary cancellation is unavailable after venue confirmation or within 24 hours of kickoff.");
@@ -5568,7 +5579,7 @@ export const startMatch = mutation({
     if (!room) throw new Error("Matchroom not found");
     const actor = await requireVerifiedActor(ctx, args.hostUid);
     if (String(actor.convexUser._id) !== String(args.hostUid)) throw new Error("You can only start as yourself.");
-    await requireRoomActor(ctx, room, ["host", "captain"]);
+    await requireRoomActor(ctx, room, ["captain"]);
     const validation = canStartMatchroom(room, Date.now());
     if (!validation.ok) {
       if (shouldExpireForNotFull(room, Date.now())) {
@@ -6107,7 +6118,7 @@ export const updateSlots = mutation({
   handler: async (ctx, args) => {
     const room = await ctx.db.get(args.matchroomId);
     if (!room) throw new Error("Matchroom not found");
-    await requireRoomActor(ctx, room, ["host", "captain"]);
+    await requireRoomActor(ctx, room, ["captain"]);
 
     const updateData: any = { updatedAt: Date.now() };
 
@@ -6163,8 +6174,9 @@ export const inviteToMatchroom = mutation({
     const captain = await resolveUserByAnyId(ctx, captainUid);
     const actor = await resolveUserByAnyId(ctx, args.fromUid);
     const host = await resolveUserByAnyId(ctx, room.hostUid);
-    const actorIsHost = !!actor && !!host && String(actor._id) === String(host._id);
-    const actorIsTeamCaptain = !!actor && !!captain && String(captain._id) === String(actor._id);
+    const actorIsRosterMember = !!actor && isCurrentRoomMember(room, String(actor._id));
+    const actorIsHost = actorIsRosterMember && !!host && String(actor._id) === String(host._id);
+    const actorIsTeamCaptain = actorIsRosterMember && !!captain && String(captain._id) === String(actor._id);
     const participantUidValues = Array.from(
       new Set([
         ...getMatchroomPlayerUids(room),
@@ -6172,13 +6184,9 @@ export const inviteToMatchroom = mutation({
         String(room.hostUid || ""),
       ].filter(Boolean)),
     );
-    const actorIsParticipant =
-      !!actor &&
-      participantUidValues.some(
-        (uid) =>
-          String(uid) === String(actor._id) ||
-          String(uid) === String(actor.authId || ""),
-      );
+    const actorIsParticipant = actorIsRosterMember && participantUidValues.some(
+      (uid) => String(uid) === String(actor?._id) || String(uid) === String(actor?.authId || ""),
+    );
     const canFillCaptainlessTeamB =
       args.team === "B" && !room.captainUidB && actorIsParticipant;
     if (!actor || (!actorIsHost && !actorIsTeamCaptain && !canFillCaptainlessTeamB)) {
@@ -6451,11 +6459,13 @@ export const syncLifecycleIfDue = mutation({
     // without privileged opens.
     const actor = await requireCurrentUser(ctx);
     const actorId = String(actor.user._id);
-    const isHost = String(room.hostUid || "") === actorId;
-    const isCaptain =
-      isHost ||
+    const isRoomMember = isCurrentRoomMember(room, actorId);
+    const isHost = String(room.hostUid || "") === actorId && isRoomMember;
+    const isCaptain = isRoomMember && (
       String(room.captainUidA || "") === actorId ||
-      String(room.captainUidB || "") === actorId;
+      String(room.captainUidB || "") === actorId ||
+      (!room.captainUidA && String(room.hostUid || "") === actorId)
+    );
     let isZoneOwner = false;
     if (room.zoneId) {
       const zone = await ctx.db.get(room.zoneId as Id<"zones">);
@@ -7507,14 +7517,15 @@ export const kickFromMatchroom = mutation({
     const captainB = await resolveUserByAnyId(ctx, room.captainUidB);
     if (!caller || !player) throw new Error("User not found.");
 
-    const isHost = !!roomHost && roomHost._id === caller._id;
+    const isHost = !!roomHost && roomHost._id === caller._id && isCurrentRoomMember(room, String(caller._id));
     const slotsA = room.slotsA || [];
     const slotsB = room.slotsB || [];
     const inTeamA = slotsA.some((s: any) => String(s?.uid || s?.user?.uid || "") === String(player._id));
     const inTeamB = slotsB.some((s: any) => String(s?.uid || s?.user?.uid || "") === String(player._id));
     const isCaptainA = !!captainA && captainA._id === caller._id;
     const isCaptainB = !!captainB && captainB._id === caller._id;
-    const canKick = isHost || (inTeamA && isCaptainA) || (inTeamB && isCaptainB);
+    const canKick = isCurrentRoomMember(room, String(caller._id))
+      && (isHost || (inTeamA && isCaptainA) || (inTeamB && isCaptainB));
 
     if (!canKick) throw new Error("You do not have permission to kick this player.");
 
@@ -7623,7 +7634,8 @@ export const transferMatchroomCaptain = mutation({
 
     const isHost = !!roomHost && roomHost._id === caller._id;
 
-    if ((!currentCaptain || currentCaptain._id !== caller._id) && !isHost) {
+    const callerIsRoomMember = isCurrentRoomMember(room, String(caller._id));
+    if (!callerIsRoomMember || ((!currentCaptain || currentCaptain._id !== caller._id) && !isHost)) {
       throw new Error("Only the current captain or the host can transfer leadership.");
     }
 

@@ -124,6 +124,7 @@ async function fixture(captured = false, withSuccessor = false, withHeldFunds = 
     intent: await ctx.db.get(ids.intentId),
     resource: await ctx.db.get(ids.resourceId),
     ledger: await ctx.db.query("walletTransactions").collect(),
+    revenue: await ctx.db.query("matchhaiRevenueEvents").collect(),
     notifications: await ctx.db.query("notifications").collect(),
   }));
   return { t, ids, leave, state };
@@ -161,6 +162,7 @@ describe("matchroom leave financial lifecycle", () => {
     } });
     expect(state.ledger.filter((row) => row.type === "hold_release")).toHaveLength(1);
     expect(state.ledger.filter((row) => row.type === "hold_capture")).toHaveLength(1);
+    expect(state.revenue).toMatchObject([expect.objectContaining({ eventType: "cancellation_fee_recognized", amountMinor: 300, currency: "PKR" })]);
     expect(state.notifications.filter((row) => row.type === "wallet.booking_credit")).toHaveLength(1);
     const history = await f.t.withIdentity({ subject: "leave_player" }).query(api.wallet.listHistory, {
       userId: f.ids.leaverId,
@@ -217,7 +219,20 @@ describe("matchroom leave financial lifecycle", () => {
     expect(after.notifications.some((row) => row.toUid === f.ids.leaverId && row.type === "match.captain_transferred")).toBe(true);
   });
 
-  test("blocks the original host and last participant on their side from leaving without side effects", async () => {
+  test("former host keeps ownership attribution but loses operational captain permissions after leaving", async () => {
+    const f = await fixture(false, true, false);
+    const host = f.t.withIdentity({ subject: "leave_host" });
+    await host.mutation(api.matchrooms.leave, { matchroomId: f.ids.roomId, uid: String(f.ids.hostId) });
+    await expect(host.mutation(api.matchrooms.updateSlots, { matchroomId: f.ids.roomId, slotsA: [] })).rejects.toThrow(/not authorized|permission/i);
+    await expect(host.mutation(api.matchrooms.startMatch, { matchroomId: f.ids.roomId, hostUid: String(f.ids.hostId) })).rejects.toThrow(/not authorized|permission/i);
+    await expect(host.mutation(api.matchrooms.updateStatus, { matchroomId: f.ids.roomId, status: "in-progress" })).rejects.toThrow(/not authorized|permission/i);
+    await expect(host.mutation(api.matchrooms.inviteToMatchroom, { matchroomId: f.ids.roomId, fromUid: String(f.ids.hostId), fromUsername: "leave_host", toUid: f.ids.successorId!, team: "A", slotId: "A3" })).rejects.toThrow(/captain|invite/i);
+    await expect(host.mutation(api.matchrooms.kickFromMatchroom, { matchroomId: f.ids.roomId, callerUid: String(f.ids.hostId), playerUid: String(f.ids.successorId) })).rejects.toThrow(/permission/i);
+    await expect(host.mutation(api.matchrooms.transferMatchroomCaptain, { matchroomId: f.ids.roomId, callerUid: String(f.ids.hostId), team: "A", newCaptainUid: String(f.ids.successorId) })).rejects.toThrow(/current captain or the host/i);
+    await expect(host.query(api.matchrooms.getSettlementSummary, { matchroomId: f.ids.roomId })).resolves.toMatchObject({ matchroomId: String(f.ids.roomId) });
+  });
+
+  test("blocks only the original host who is also captain and the last player on their side", async () => {
     const f = await fixture();
     await f.t.run(async (ctx) => ctx.db.patch(f.ids.roomId, {
       slotsA: [{ slotId: "A1", uid: String(f.ids.hostId), status: "confirmed", role: "player" }],
@@ -232,6 +247,20 @@ describe("matchroom leave financial lifecycle", () => {
     expect(after.host).toEqual(before.host);
     expect(after.ledger).toEqual(before.ledger);
     expect(after.resource).toEqual(before.resource);
+  });
+
+  test("allows the original host to leave when a different player is current captain, even if host is last on Team A", async () => {
+    const f = await fixture(false, false, false);
+    await f.t.run(async (ctx) => ctx.db.patch(f.ids.roomId, {
+      captainUidA: String(f.ids.leaverId),
+      slotsA: [{ slotId: "A1", uid: String(f.ids.hostId), status: "confirmed", role: "player" }],
+      slotsB: [{ slotId: "B1", uid: String(f.ids.leaverId), status: "confirmed", role: "player" }],
+    }));
+    const host = f.t.withIdentity({ subject: "leave_host" });
+    await host.mutation(api.matchrooms.leave, { matchroomId: f.ids.roomId, uid: String(f.ids.hostId) });
+    const after = await f.state();
+    expect(after.room?.playerUids).toEqual([String(f.ids.leaverId)]);
+    expect(after.ledger).toHaveLength(0);
   });
 
   test("leaves the room active and clears captain assignment when no same-side successor exists", async () => {

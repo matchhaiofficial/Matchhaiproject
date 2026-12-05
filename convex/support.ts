@@ -1,3 +1,4 @@
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 
 import { action, httpAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
@@ -1574,6 +1575,7 @@ export const beginBookingSupportEvidenceUpload = mutation({
     const user = await getAuthenticatedProfile(ctx);
     const ticket = await ctx.db.get(args.ticketId);
     if (!ticket || ticket.caseType !== "booking_support" || String(ticket.userId) !== String(user._id)) throw new Error("Support case not found.");
+    if (["resolved_no_refund", "refund_complete", "rejected"].includes(String(ticket.bookingCaseStatus || ""))) throw new Error("Evidence can’t be added to a resolved case.");
     if (!Number.isSafeInteger(args.size) || args.size <= 0 || args.size > BOOKING_EVIDENCE_MAX_BYTES) throw new Error("Images must be 5 MB or smaller.");
     const existing = await ctx.db.query("bookingSupportEvidence").withIndex("by_ticketId_createdAt", (q: any) => q.eq("ticketId", args.ticketId)).take(BOOKING_EVIDENCE_MAX_FILES + 1);
     if (existing.length >= BOOKING_EVIDENCE_MAX_FILES) throw new Error("A case can include up to 3 images.");
@@ -1584,7 +1586,7 @@ export const beginBookingSupportEvidenceUpload = mutation({
     const now = Date.now();
     const uploadId = await ctx.db.insert("bookingSupportEvidenceUploads", {
       ticketId: args.ticketId, uploaderId: user._id, expectedMimeType: args.mimeType, expectedSize: args.size,
-      createdAt: now, expiresAt: now + BOOKING_EVIDENCE_UPLOAD_TTL_MS, status: "pending",
+      createdAt: now, expiresAt: now + BOOKING_EVIDENCE_UPLOAD_TTL_MS, orphanAfter: now + 24 * 60 * 60 * 1000, status: "pending",
     });
     return { uploadId, uploadUrl: await ctx.storage.generateUploadUrl() };
   },
@@ -1598,7 +1600,8 @@ export const authorizeBookingSupportEvidenceUpload = internalQuery({
     const ticket = await ctx.db.get(args.ticketId);
     if (!user || !session || !ticket || session.status !== "pending" || session.expiresAt < Date.now()
       || String(session.ticketId) !== String(ticket._id) || String(session.uploaderId) !== String(user._id)
-      || ticket.caseType !== "booking_support" || String(ticket.userId) !== String(user._id)) throw new Error("Evidence upload is no longer authorized.");
+      || ticket.caseType !== "booking_support" || String(ticket.userId) !== String(user._id)
+      || ["resolved_no_refund", "refund_complete", "rejected"].includes(String(ticket.bookingCaseStatus || ""))) throw new Error("Evidence upload is no longer authorized.");
     return { uploaderId: user._id, expectedMimeType: session.expectedMimeType, expectedSize: session.expectedSize };
   },
 });
@@ -1612,6 +1615,25 @@ export const recordRejectedBookingSupportEvidenceUpload = internalMutation({
   },
 });
 
+export const recordBookingSupportEvidenceStorage = mutation({
+  args: { ticketId: v.id("supportTickets"), uploadId: v.id("bookingSupportEvidenceUploads"), storageId: v.id("_storage") },
+  handler: async (ctx, args) => {
+    const user = await getAuthenticatedProfile(ctx);
+    const ticket = await ctx.db.get(args.ticketId);
+    const session = await ctx.db.get(args.uploadId);
+    const metadata = await ctx.db.system.get(args.storageId);
+    if (!ticket || ticket.caseType !== "booking_support" || String(ticket.userId) !== String(user._id)
+      || !session || session.status !== "pending" || session.expiresAt < Date.now()
+      || String(session.ticketId) !== String(ticket._id) || String(session.uploaderId) !== String(user._id)
+      || !metadata || metadata._creationTime < session.createdAt || metadata.size !== session.expectedSize) {
+      throw new Error("Evidence upload is no longer authorized.");
+    }
+    if (session.storageId && String(session.storageId) !== String(args.storageId)) throw new Error("An upload reservation can reference only one file.");
+    await ctx.db.patch(args.uploadId, { storageId: args.storageId });
+    return null;
+  },
+});
+
 export const attachBookingSupportEvidence = internalMutation({
   args: { ticketId: v.id("supportTickets"), uploadId: v.id("bookingSupportEvidenceUploads"), uploaderId: v.id("users"), storageId: v.id("_storage"), mimeType: bookingEvidenceMimeValidator, size: v.number(), width: v.number(), height: v.number() },
   handler: async (ctx, args) => {
@@ -1620,7 +1642,9 @@ export const attachBookingSupportEvidence = internalMutation({
     const metadata = await ctx.db.system.get(args.storageId);
     const attached = await ctx.db.query("bookingSupportEvidence").withIndex("by_storageId", (q: any) => q.eq("storageId", args.storageId)).first();
     if (!ticket || ticket.caseType !== "booking_support" || !session || session.status !== "pending"
+      || ["resolved_no_refund", "refund_complete", "rejected"].includes(String(ticket.bookingCaseStatus || ""))
       || String(session.ticketId) !== String(args.ticketId) || String(session.uploaderId) !== String(args.uploaderId)
+      || (session.storageId && String(session.storageId) !== String(args.storageId))
       || String(ticket.userId) !== String(args.uploaderId) || session.expiresAt < Date.now()
       || !metadata || metadata.size !== args.size || args.size !== session.expectedSize || args.size > BOOKING_EVIDENCE_MAX_BYTES
       || args.mimeType !== session.expectedMimeType || !Number.isSafeInteger(args.width) || !Number.isSafeInteger(args.height)
@@ -1630,7 +1654,7 @@ export const attachBookingSupportEvidence = internalMutation({
     if (existing.length >= BOOKING_EVIDENCE_MAX_FILES) throw new Error("A case can include up to 3 images.");
     const now = Date.now();
     await ctx.db.insert("bookingSupportEvidence", { ticketId: args.ticketId, storageId: args.storageId, uploaderId: args.uploaderId, mimeType: args.mimeType, size: args.size, width: args.width, height: args.height, createdAt: now });
-    await ctx.db.patch(args.uploadId, { status: "attached", storageId: args.storageId });
+    await ctx.db.patch(args.uploadId, { status: "attached", storageId: args.storageId, orphanAfter: undefined });
     await ctx.db.insert("bookingSupportEvents", { ticketId: args.ticketId, actorId: args.uploaderId, visibility: "public", eventType: "evidence_added", message: "Supporting image added.", createdAt: now });
     await ctx.db.patch(args.ticketId, { updatedAt: now, lastUserResponseAt: now });
     return { ok: true };
@@ -1639,7 +1663,7 @@ export const attachBookingSupportEvidence = internalMutation({
 
 export const finalizeBookingSupportEvidenceUpload = action({
   args: { ticketId: v.id("supportTickets"), uploadId: v.id("bookingSupportEvidenceUploads"), storageId: v.id("_storage") },
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<{ ok: boolean }> => {
     const identity = await ctx.auth.getUserIdentity();
     if (!identity) throw new Error("Not authenticated.");
     const authIds = [...new Set([identity.tokenIdentifier, identity.subject].filter(Boolean))];
@@ -1656,10 +1680,11 @@ export const finalizeBookingSupportEvidenceUpload = action({
       await ctx.storage.delete(args.storageId);
       throw new Error("Upload a valid JPEG, PNG, or WebP image no larger than 4096 pixels per side.");
     }
-    return await ctx.runMutation(internal.support.attachBookingSupportEvidence, {
+    const result: { ok: boolean } = await ctx.runMutation(internal.support.attachBookingSupportEvidence, {
       ticketId: args.ticketId, uploadId: args.uploadId, uploaderId: permission.uploaderId,
       storageId: args.storageId, mimeType: inspected.mimeType, size: blob.size, width: inspected.width, height: inspected.height,
     });
+    return result;
   },
 });
 
@@ -1717,16 +1742,17 @@ export const createBookingSupportCase = mutation({
 });
 
 export const listMyBookingSupportCases = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, args) => {
     const user = await getAuthenticatedProfile(ctx);
-    const tickets = await ctx.db.query("supportTickets").withIndex("by_userId", (q: any) => q.eq("userId", user._id)).order("desc").take(100);
-    return tickets.filter((ticket: any) => ticket.caseType === "booking_support").map((ticket: any) => ({
+    const tickets = await ctx.db.query("supportTickets").withIndex("by_caseType_and_userId_createdAt", (q: any) => q.eq("caseType", "booking_support").eq("userId", user._id)).order("desc").paginate(args.paginationOpts);
+    const page = tickets.page.map((ticket: any) => ({
       _id: ticket._id, reference: ticket.reference, relatedMatchroomId: ticket.relatedMatchroomId,
       category: ticket.bookingCaseCategory, status: ticket.bookingCaseStatus || "submitted",
       issueSummary: ticket.issueSummary, createdAt: ticket.createdAt,
       events: [],
     }));
+    return { ...tickets, page };
   },
 });
 
@@ -1735,7 +1761,7 @@ export const getActiveMyBookingSupportCase = query({
   handler: async (ctx, args) => {
     const user = await getAuthenticatedProfile(ctx);
     const room = await ctx.db.get(args.matchroomId);
-    const tickets = await ctx.db.query("supportTickets").withIndex("by_userId", (q: any) => q.eq("userId", user._id)).order("desc").take(100);
+    const tickets = await ctx.db.query("supportTickets").withIndex("by_caseType_and_userId_createdAt", (q: any) => q.eq("caseType", "booking_support").eq("userId", user._id)).order("desc").take(100);
     const ticket = tickets.find((row: any) => row.caseType === "booking_support" && String(row.relatedMatchroomId) === String(args.matchroomId) && !["resolved_no_refund", "refund_complete", "rejected"].includes(String(row.bookingCaseStatus || "")));
     const intents = await ctx.db.query("bookingIntents")
       .withIndex("by_createdByUid_matchroomId", (q: any) => q.eq("createdByUid", user._id).eq("matchroomId", args.matchroomId))
@@ -1771,9 +1797,9 @@ export const getMyBookingSupportCase = query({
       issueSummary: ticket.issueSummary, createdAt: ticket.createdAt, windowEndsAt: ticket.bookingCaseWindowEndsAt,
       events: events.filter((event: any) => event.visibility === "public").map((event: any) => ({ eventType: event.eventType, message: event.message, createdAt: event.createdAt })),
       evidence: (await Promise.all(evidence.map(async (file: any) => ({
-        url: await ctx.storage.getUrl(file.storageId), mimeType: file.mimeType,
-        size: file.size, width: file.width, height: file.height, createdAt: file.createdAt,
-      })))).filter((file: any) => Boolean(file.url)),
+        url: file.storageId ? await ctx.storage.getUrl(file.storageId) : null, mimeType: file.mimeType,
+        size: file.size, width: file.width, height: file.height, createdAt: file.createdAt, deletedAt: file.deletedAt || null,
+      })))),
     };
   },
 });

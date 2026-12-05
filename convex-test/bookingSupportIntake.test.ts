@@ -85,6 +85,28 @@ describe("Booking Support intake window and ownership", () => {
     await expect(f.t.withIdentity({ subject: "unrelated-player" }).mutation(api.support.createBookingSupportCase, { matchroomId: f.ids.roomId, category: "other", details: "Attempt." })).rejects.toThrow(/confirmed booking participant/i);
   });
 
+  test("executes a full pre-payout refund for the remaining captured contribution exactly once", async () => {
+    const f = await setup();
+    const player = f.t.withIdentity({ subject: "booking-support-player" });
+    const result = await player.mutation(api.support.createBookingSupportCase, { matchroomId: f.ids.roomId, category: "equipment_failure", details: "The full attributed contribution is refundable." });
+    betterAuthTest.register(f.t);
+    const authUser = await f.t.mutation(components.betterAuth.adapter.create, { input: { model: "user", data: { name: "Synthetic Super Admin", email: "full-refund-admin@example.test", emailVerified: true, createdAt: f.now, updatedAt: f.now } } });
+    const sessionToken = "synthetic-booking-support-full-refund-session";
+    await f.t.mutation(components.betterAuth.adapter.create, { input: { model: "session", data: { userId: String(authUser._id), token: sessionToken, expiresAt: f.now + 60_000, createdAt: f.now, updatedAt: f.now } } });
+    await f.t.run(async (ctx) => {
+      await ctx.db.insert("users", { authId: String(authUser._id), email: "full-refund-admin@example.test", fullName: "Synthetic Super Admin", username: "full_refund_admin", usernameLower: "full_refund_admin", accountType: "player", role: "super_admin", isOnline: false, createdAt: f.now, updatedAt: f.now });
+      await ctx.db.patch(f.ids.roomId, { merchantSettlementAmount: 50 });
+    });
+    await f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: result.ticketId, action: "approve_refund", refundAmount: 50, reason: "Approve the full individually captured contribution." });
+    await f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: result.ticketId, action: "execute_refund", reason: "Execute the approved full refund." });
+    const state = await f.t.run(async (ctx) => ({ ticket: await ctx.db.get(result.ticketId), intent: await ctx.db.get(f.ids.intentId), room: await ctx.db.get(f.ids.roomId), user: await ctx.db.get(f.ids.userId), refunds: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", f.ids.userId)).collect() }));
+    expect(state.ticket).toMatchObject({ bookingCaseStatus: "refund_complete", bookingCaseRefundAmount: 50 });
+    expect(state.intent?.bookingSupportRefundedAmount).toBe(50);
+    expect(state.room?.merchantSettlementAmount).toBe(0);
+    expect(state.user?.walletBalance).toBe(50);
+    expect(state.refunds.filter((row) => row.type === "refund")).toHaveLength(1);
+  });
+
   test("requires Super Admin approval and atomically records an eligible pre-payout partial refund", async () => {
     const f = await setup();
     const player = f.t.withIdentity({ subject: "booking-support-player" });
@@ -95,8 +117,16 @@ describe("Booking Support intake window and ownership", () => {
     await f.t.mutation(components.betterAuth.adapter.create, { input: { model: "session", data: { userId: String(authUser._id), token: sessionToken, expiresAt: f.now + 60_000, createdAt: f.now, updatedAt: f.now } } });
     await f.t.run(async (ctx) => {
       await ctx.db.insert("users", { authId: String(authUser._id), email: "support-admin@example.test", fullName: "Synthetic Super Admin", username: "support_admin", usernameLower: "support_admin", accountType: "player", role: "super_admin", isOnline: false, createdAt: f.now, updatedAt: f.now });
+      await ctx.db.insert("supportTickets", { reference: "MH-ORDINARY-QUEUE", userId: f.ids.userId, issueSummary: "Ordinary support fixture", conversationExcerpt: [], status: "open", source: "help_support_chat", createdAt: f.now + 1, updatedAt: f.now + 1 });
       await ctx.db.patch(f.ids.roomId, { merchantSettlementAmount: 50 });
     });
+
+    const bookingQueue = await f.t.query(api.admin.listSupportTicketsPage, { sessionToken, caseType: "booking_support", bookingCaseStatus: "submitted", status: "open", paginationOpts: { numItems: 50, cursor: null } });
+    expect(bookingQueue.page.map((ticket) => ticket.id)).toContain(String(result.ticketId));
+    expect(bookingQueue.page.map((ticket) => ticket.reference)).not.toContain("MH-ORDINARY-QUEUE");
+    const ordinaryQueue = await f.t.query(api.admin.listSupportTicketsPage, { sessionToken, caseType: "ordinary", status: "open", paginationOpts: { numItems: 50, cursor: null } });
+    expect(ordinaryQueue.page.map((ticket) => ticket.reference)).toContain("MH-ORDINARY-QUEUE");
+    expect(ordinaryQueue.page.map((ticket) => ticket.id)).not.toContain(String(result.ticketId));
 
     await f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: result.ticketId, action: "approve_refund", refundAmount: 20, reason: "Verified service failure for an eligible participant contribution." });
     const approved = await f.t.run((ctx) => ctx.db.get(result.ticketId));
@@ -122,13 +152,22 @@ describe("Booking Support intake window and ownership", () => {
     });
     await f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: postPayoutCase.ticketId, action: "approve_refund", refundAmount: 10, reason: "Approved pending the payout recovery check." });
     await f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: postPayoutCase.ticketId, action: "execute_refund", reason: "Recover the venue share at the recorded payout rate." });
-    const recovered = await f.t.run(async (ctx) => ({ ticket: await ctx.db.get(postPayoutCase.ticketId), user: await ctx.db.get(f.ids.userId), venue: await ctx.db.get(f.ids.venueOwnerId), room: await ctx.db.get(f.ids.roomId), refunds: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", f.ids.userId)).collect(), debits: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", f.ids.venueOwnerId)).collect() }));
+    const recovered = await f.t.run(async (ctx) => ({ ticket: await ctx.db.get(postPayoutCase.ticketId), user: await ctx.db.get(f.ids.userId), venue: await ctx.db.get(f.ids.venueOwnerId), room: await ctx.db.get(f.ids.roomId), refunds: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", f.ids.userId)).collect(), debits: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", f.ids.venueOwnerId)).collect(), revenue: await ctx.db.query("matchhaiRevenueEvents").withIndex("by_matchroomId_and_eventType", (q) => q.eq("matchroomId", f.ids.roomId).eq("eventType", "commission_reversed")).collect() }));
     expect(recovered.ticket).toMatchObject({ bookingCaseStatus: "refund_complete", bookingCaseRefundStatus: "complete" });
     expect(recovered.user?.walletBalance).toBe(30);
     expect(recovered.venue?.walletBalance).toBe(441);
     expect(recovered.room?.merchantSettlementAmount).toBe(30);
     expect(recovered.refunds.filter((row) => row.type === "refund")).toHaveLength(2);
     expect(recovered.debits.find((row) => row.reference === `venue_payout_recovery:${String(f.ids.roomId)}:booking_support:${String(postPayoutCase.ticketId)}`)?.amount).toBe(9);
+    expect(recovered.revenue.map((event) => event.amountMinor)).toEqual([-100]);
+
+    const fractionalCase = await player.mutation(api.support.createBookingSupportCase, { matchroomId: f.ids.roomId, category: "other", details: "A fractional refund tests cumulative cent rounding." });
+    await f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: fractionalCase.ticketId, action: "approve_refund", refundAmount: 0.05, reason: "Approved five cents for allocation rounding verification." });
+    await f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: fractionalCase.ticketId, action: "execute_refund", reason: "Execute the fractional test refund." });
+    const fractional = await f.t.run(async (ctx) => ({ venue: await ctx.db.get(f.ids.venueOwnerId), revenue: await ctx.db.query("matchhaiRevenueEvents").withIndex("by_matchroomId_and_eventType", (q) => q.eq("matchroomId", f.ids.roomId).eq("eventType", "commission_reversed")).collect(), refund: (await ctx.db.query("walletTransactions").withIndex("by_reference", (q) => q.eq("reference", `booking_support_refund:${String(fractionalCase.ticketId)}`)).unique()) }));
+    expect(fractional.refund?.metadata).toMatchObject({ financialTreatment: "post_payout_revenue_reversal", commissionReversalAmount: 0.01, venueRecoveryAmount: 0.04 });
+    expect(fractional.venue?.walletBalance).toBe(440.96);
+    expect(fractional.revenue.reduce((sum, event) => sum + event.amountMinor, 0)).toBe(-101);
 
     const insufficientCase = await player.mutation(api.support.createBookingSupportCase, { matchroomId: f.ids.roomId, category: "other", details: "A third independently reviewed issue." });
     await f.t.run((ctx) => ctx.db.patch(f.ids.venueOwnerId, { walletBalance: 5 }));
@@ -136,9 +175,9 @@ describe("Booking Support intake window and ownership", () => {
     await f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: insufficientCase.ticketId, action: "execute_refund", reason: "Venue balance is insufficient for the recorded payout share." });
     const reviewed = await f.t.run(async (ctx) => ({ ticket: await ctx.db.get(insufficientCase.ticketId), user: await ctx.db.get(f.ids.userId), venue: await ctx.db.get(f.ids.venueOwnerId), refunds: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", f.ids.userId)).collect(), debits: await ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", f.ids.venueOwnerId)).collect() }));
     expect(reviewed.ticket).toMatchObject({ bookingCaseStatus: "financial_review", bookingCaseRefundStatus: "financial_review" });
-    expect(reviewed.user?.walletBalance).toBe(30);
+    expect(reviewed.user?.walletBalance).toBe(30.05);
     expect(reviewed.venue?.walletBalance).toBe(5);
-    expect(reviewed.refunds.filter((row) => row.type === "refund")).toHaveLength(2);
-    expect(reviewed.debits.filter((row) => row.reference?.startsWith("venue_payout_recovery:")).map((row) => row.amount)).toEqual([9]);
+    expect(reviewed.refunds.filter((row) => row.type === "refund")).toHaveLength(3);
+    expect(reviewed.debits.filter((row) => row.reference?.startsWith("venue_payout_recovery:")).map((row) => row.amount)).toEqual([9, 0.04]);
   });
 });

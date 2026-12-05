@@ -72,11 +72,16 @@ describe("Booking Support private evidence", () => {
 
     await expect(unrelated.mutation(api.support.beginBookingSupportEvidenceUpload, { ticketId, mimeType: "image/png", size: 10 })).rejects.toThrow(/Support case not found/i);
     await expect(owner.mutation(api.support.beginBookingSupportEvidenceUpload, { ticketId, mimeType: "image/png", size: 5 * 1024 * 1024 + 1 })).rejects.toThrow(/5 MB/i);
+    let orphanReservationId: any;
     for (let attempt = 0; attempt < 6; attempt += 1) {
       const upload = await owner.mutation(api.support.beginBookingSupportEvidenceUpload, { ticketId, mimeType: "image/png", size: 100 });
       expect(upload.uploadId).toBeTruthy();
       expect(upload.uploadUrl).toBeTruthy();
+      if (attempt === 0) orphanReservationId = upload.uploadId;
     }
+    const orphanStorageId = await t.run((ctx) => ctx.storage.store(new Blob([new Uint8Array(100)], { type: "image/png" })));
+    await owner.mutation(api.support.recordBookingSupportEvidenceStorage, { ticketId, uploadId: orphanReservationId, storageId: orphanStorageId });
+    await expect(unrelated.query(api.storage.getFileUrl, { storageId: orphanStorageId })).rejects.toThrow(/case authorization/i);
     await expect(owner.mutation(api.support.beginBookingSupportEvidenceUpload, { ticketId, mimeType: "image/png", size: 100 })).rejects.toThrow(/retry limit/i);
     expect(await unrelated.query(api.support.getMyBookingSupportCase, { ticketId })).toBeNull();
     expect(await owner.query(api.support.getMyBookingSupportCase, { ticketId })).toMatchObject({ evidence: [{ mimeType: "image/png", width: 2, height: 2 }] });

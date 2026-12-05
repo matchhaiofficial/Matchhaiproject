@@ -6,7 +6,10 @@ async function assertNotBookingSupportEvidence(ctx: MutationCtx | QueryCtx, stor
   const evidence = await ctx.db.query("bookingSupportEvidence")
     .withIndex("by_storageId", (q: any) => q.eq("storageId", storageId))
     .first();
-  if (evidence) throw new Error("Booking Support evidence requires case authorization.");
+  const reservation = await ctx.db.query("bookingSupportEvidenceUploads")
+    .withIndex("by_storageId", (q: any) => q.eq("storageId", storageId))
+    .first();
+  if (evidence || reservation) throw new Error("Booking Support evidence requires case authorization.");
 }
 
 // ============================================

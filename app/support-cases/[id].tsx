@@ -78,7 +78,7 @@ export default function BookingSupportCaseScreen() {
         <Text style={{ color: COLORS.text, fontWeight: "700" }}>Supporting images</Text>
         <Text style={{ color: COLORS.textSecondary }}>Only you and authorized Matchhai Super Admins can view these images.</Text>
         {item.evidence.map((file: any, index: number) => <View key={`${file.createdAt}-${index}`} style={{ gap: 6 }}>
-          <Image source={{ uri: file.url }} resizeMode="contain" style={{ width: "100%", height: 220, borderRadius: 12, backgroundColor: COLORS.backgroundDark }} />
+          {file.url ? <Image source={{ uri: file.url }} resizeMode="contain" style={{ width: "100%", height: 220, borderRadius: 12, backgroundColor: COLORS.backgroundDark }} /> : <Text style={{ color: COLORS.textSecondary }}>Image removed after the case retention period. Case metadata remains available.</Text>}
           <Text style={{ color: COLORS.textSecondary, fontSize: 12 }}>{file.width} × {file.height} · {(file.size / (1024 * 1024)).toFixed(1)} MB</Text>
         </View>)}
         {item.evidence.length < 3 ? <AppButton variant="secondary" size="lg" onPress={addEvidence} disabled={addingEvidence} loading={addingEvidence}>Add Photos or Screenshots</AppButton> : null}

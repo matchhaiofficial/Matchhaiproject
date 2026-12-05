@@ -130,6 +130,8 @@ export default function SuperAdminSupportTicketsScreen() {
   const [roleFilter, setRoleFilter] = useState<string>(ALL);
   const [assignedFilter, setAssignedFilter] = useState<string>(ALL);
   const [dateFilter, setDateFilter] = useState<DateRangeKey>("Any");
+  const [caseTypeFilter, setCaseTypeFilter] = useState<string>(ALL);
+  const [caseStatusFilter, setCaseStatusFilter] = useState<string>(ALL);
 
   const mergeTickets = useCallback((current: SuperAdminSupportTicket[], next: SuperAdminSupportTicket[]) => {
     const seen = new Set(current.map((ticket) => ticket.id));
@@ -144,6 +146,8 @@ export default function SuperAdminSupportTicketsScreen() {
 
     const result = await getSupportTicketsPage({
       status: tab,
+      caseType: caseTypeFilter as "all" | "ordinary" | "booking_support",
+      bookingCaseStatus: caseStatusFilter as any,
       limit: PAGE_SIZE,
       cursor: mode === "more" ? cursor : null,
     });
@@ -157,7 +161,7 @@ export default function SuperAdminSupportTicketsScreen() {
     if (mode === "initial") setLoading(false);
     else if (mode === "refresh") setRefreshing(false);
     else setLoadingMore(false);
-  }, [cursor, isDone, loadingMore, mergeTickets, showToast, tab]);
+  }, [caseStatusFilter, caseTypeFilter, cursor, isDone, loadingMore, mergeTickets, showToast, tab]);
 
   useFocusEffect(useCallback(() => {
     void load("initial");
@@ -221,7 +225,9 @@ export default function SuperAdminSupportTicketsScreen() {
     Number(categoryFilter !== ALL) +
     Number(roleFilter !== ALL) +
     Number(assignedFilter !== ALL) +
-    Number(dateFilter !== "Any");
+    Number(dateFilter !== "Any") +
+    Number(caseTypeFilter !== ALL) +
+    Number(caseStatusFilter !== ALL);
 
   const resetFilters = useCallback(() => {
     setPriorityFilter(ALL);
@@ -229,6 +235,8 @@ export default function SuperAdminSupportTicketsScreen() {
     setRoleFilter(ALL);
     setAssignedFilter(ALL);
     setDateFilter("Any");
+    setCaseTypeFilter(ALL);
+    setCaseStatusFilter(ALL);
   }, []);
 
   return (
@@ -307,6 +315,8 @@ export default function SuperAdminSupportTicketsScreen() {
         <DiscoverFilterRow label="User Role" options={roleOptions} selected={roleFilter} onSelect={setRoleFilter} />
         <DiscoverFilterRow label="Assigned Admin" options={assignedOptions} selected={assignedFilter} onSelect={setAssignedFilter} />
         <DiscoverFilterRow label="Date Range" options={DATE_RANGE_OPTIONS} selected={dateFilter} onSelect={(value) => setDateFilter(value as DateRangeKey)} />
+        <DiscoverFilterRow label="Case Type" options={[{ key: ALL, label: "All" }, { key: "ordinary", label: "Ordinary support" }, { key: "booking_support", label: "Booking Support" }]} selected={caseTypeFilter} onSelect={setCaseTypeFilter} />
+        <DiscoverFilterRow label="Booking Case Status" options={[{ key: ALL, label: "All" }, ...["submitted", "under_review", "awaiting_info", "refund_approved", "refund_pending", "refund_complete", "resolved_no_refund", "rejected", "financial_review"].map((key) => ({ key, label: formatValue(key) }))]} selected={caseStatusFilter} onSelect={setCaseStatusFilter} />
       </AdminFilterDrawer>
     </Screen>
   );

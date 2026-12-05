@@ -254,7 +254,8 @@ export function getRoomDisplayStatus(room: any): string {
 
 /**
  * Check if a user can submit a complaint for a matchroom.
- * Allowed if status is 'in-progress' OR 'completed' (within 24 hours of completion).
+ * Allowed for open, locked, in-progress, and completed matchrooms. The server
+ * does not impose a report deadline, so the player UI must not add one.
  * 
  * @param room The matchroom object
  * @param now Current time (for testing)
@@ -262,17 +263,7 @@ export function getRoomDisplayStatus(room: any): string {
  */
 export function canSubmitComplain(room: any, now = new Date()): boolean {
     const status = room?.status;
-    if (status === 'in-progress' || status === 'open' || status === 'locked') return true;
-
-    if (status === 'completed') {
-        const completedAt = toDate(room?.completedAt);
-        if (!completedAt) return true; // Fallback: allow if timestamp is missing for existing rooms
-
-        const diff = now.getTime() - completedAt.getTime();
-        return diff >= 0 && diff <= ONE_DAY_MS;
-    }
-
-    return false;
+    return status === 'in-progress' || status === 'open' || status === 'locked' || status === 'completed';
 }
 
 // Export TTL for external use

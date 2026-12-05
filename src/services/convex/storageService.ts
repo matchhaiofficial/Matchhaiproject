@@ -44,6 +44,11 @@ export async function uploadBookingSupportEvidence({
     if (!response.ok) throw new Error("Image upload failed. You can retry from the case details.");
     const payload = await response.json();
     if (!payload?.storageId) throw new Error("Image upload did not return a file reference.");
+    await convexClient.mutation(api.support.recordBookingSupportEvidenceStorage, {
+        ticketId,
+        uploadId: reservation.uploadId,
+        storageId: payload.storageId as Id<"_storage">,
+    });
     await convexClient.action(api.support.finalizeBookingSupportEvidenceUpload, {
         ticketId,
         uploadId: reservation.uploadId,

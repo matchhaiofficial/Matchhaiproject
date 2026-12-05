@@ -57,4 +57,13 @@ if (isMaintenanceJobEnabled("MATCHHAI_ENABLE_TEAM_CHALLENGE_EXPIRY_CRON")) {
   );
 }
 
+if (isMaintenanceJobEnabled("MATCHHAI_ENABLE_BOOKING_SUPPORT_RETENTION_CRON")) {
+  crons.interval(
+    "booking support evidence retention and orphan cleanup",
+    { hours: 6 },
+    (internal as any).bookingSupportRetention.cleanupBookingSupportStorage,
+    {},
+  );
+}
+
 export default crons;

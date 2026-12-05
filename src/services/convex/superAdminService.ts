@@ -42,6 +42,15 @@ export type SuperAdminSummary = {
     total: number;
     currency: string;
   };
+  platformRevenue?: {
+    last30Days: number;
+    commissionRecognized: number;
+    commissionReversed: number;
+    cancellationFees: number;
+    currency: string;
+    windowStartAt: number;
+    recordedEventCount: number;
+  };
   badges?: {
     pendingZones?: number;
     pendingZonesCapped?: boolean;
@@ -166,7 +175,7 @@ export type SuperAdminSupportTicket = {
   bookingCaseRefundAmount?: number;
   bookingCaseContribution?: { intentId?: string; amount: number; currency: string; heldStatus: string; heldReference?: string };
   bookingEvents?: Array<{ id: string; actorId?: string; visibility: "public" | "internal"; eventType: string; message: string; createdAt: number }>;
-  bookingEvidence?: Array<{ url: string; mimeType: string; size: number; width: number; height: number; createdAt: number }>;
+  bookingEvidence?: Array<{ url: string | null; deletedAt?: number | null; mimeType: string; size: number; width: number; height: number; createdAt: number }>;
   userRole?: string;
   category?: string;
   subcategory?: string;
@@ -750,6 +759,7 @@ export async function getZonesPage(input?: {
       status: input?.status,
       limit: input?.limit || 50,
       cursor: input?.cursor ?? null,
+      paginationOpts: { numItems: input?.limit || 50, cursor: input?.cursor ?? null },
     });
     await recordSuperAdminAuditSafe({
       action: "view_zone",
@@ -1157,6 +1167,8 @@ export async function getSupportTickets(
 
 export async function getSupportTicketsPage(input?: {
   status?: SuperAdminSupportTicketStatus;
+  caseType?: "all" | "ordinary" | "booking_support";
+  bookingCaseStatus?: "all" | "submitted" | "under_review" | "awaiting_info" | "resolved_no_refund" | "refund_approved" | "refund_pending" | "refund_complete" | "rejected" | "financial_review";
   limit?: number;
   cursor?: string | null;
 }): Promise<Result<SuperAdminPageResult<SuperAdminSupportTicket>>> {
@@ -1165,6 +1177,8 @@ export async function getSupportTicketsPage(input?: {
     const result = await convex.query((api as any).admin.listSupportTicketsPage, {
       sessionToken,
       status: input?.status,
+      caseType: input?.caseType || "all",
+      bookingCaseStatus: input?.bookingCaseStatus || "all",
       limit: input?.limit || 50,
       cursor: input?.cursor ?? null,
     });

@@ -393,7 +393,7 @@ export default function SuperAdminSupportTicketDetail() {
             </View>)}
             <Text style={styles.contextLabel}>Private supporting evidence</Text>
             {ticket.bookingEvidence?.length ? ticket.bookingEvidence.map((file, index) => <View key={`${file.createdAt}-${index}`} style={styles.metadataItem}>
-              <Image source={{ uri: file.url }} resizeMode="contain" style={{ width: "100%", height: 260, borderRadius: 12, backgroundColor: COLORS.backgroundDark }} />
+              {file.url ? <Image source={{ uri: file.url }} resizeMode="contain" style={{ width: "100%", height: 260, borderRadius: 12, backgroundColor: COLORS.backgroundDark }} /> : <Text style={styles.emptyText}>Image bytes were removed after the 90-day case retention period.</Text>}
               <Text style={styles.metadataText}>{file.mimeType} · {file.width} × {file.height} · {(file.size / (1024 * 1024)).toFixed(1)} MB</Text>
             </View>) : <Text style={styles.emptyText}>No supporting images were submitted.</Text>}
             <View style={styles.inputGroup}>

@@ -152,23 +152,23 @@ describe("canSubmitComplain", () => {
     expect(canSubmitComplain({ status: "open" }, now)).toBe(true);
   });
 
-  it("allows completed rooms within 24h of completion", () => {
+  it("allows completed rooms consistent with backend report access", () => {
     expect(canSubmitComplain(completedRoom, now)).toBe(true);
   });
 
-  it("blocks completed rooms older than 24h", () => {
+  it("allows completed rooms older than 24h because no server reporting deadline exists", () => {
     const old = { status: "completed", completedAt: new Date(now.getTime() - 2 * ONE_DAY).toISOString() };
-    expect(canSubmitComplain(old, now)).toBe(false);
+    expect(canSubmitComplain(old, now)).toBe(true);
   });
 
   it("blocks unknown/expired status", () => {
     expect(canSubmitComplain({ status: "expired" }, now)).toBe(false);
   });
 
-  it("complaint window edge: just inside 24h passes, just outside fails", () => {
+  it("does not apply a client-only deadline to completed reports", () => {
     const insideEdge = { status: "completed", completedAt: new Date(now.getTime() - (ONE_DAY - ONE_HOUR)).toISOString() };
     const outsideEdge = { status: "completed", completedAt: new Date(now.getTime() - (ONE_DAY + ONE_HOUR)).toISOString() };
     expect(canSubmitComplain(insideEdge, now)).toBe(true);
-    expect(canSubmitComplain(outsideEdge, now)).toBe(false);
+    expect(canSubmitComplain(outsideEdge, now)).toBe(true);
   });
 });

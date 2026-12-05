@@ -194,11 +194,19 @@ export default function SuperAdminDashboardTab() {
       route: "/super-admin/zones",
     },
     {
-      label: "Total Revenue",
+      label: "Booking Volume",
       value: formatMoney(summary?.revenue?.total, summary?.revenue?.currency),
-      detail: "Successful paid transactions only.",
+      detail: "Gross booking payments before venue share and refunds.",
       icon: "paymentWallet",
       tone: COLORS.warning,
+      route: "/super-admin/payments",
+    },
+    {
+      label: "Platform Revenue · 30 days",
+      value: formatMoney(summary?.platformRevenue?.last30Days, summary?.platformRevenue?.currency),
+      detail: "Recorded commission and cancellation fees, less commission reversals.",
+      icon: "paymentWallet",
+      tone: COLORS.success,
       route: "/super-admin/payments",
     },
     {

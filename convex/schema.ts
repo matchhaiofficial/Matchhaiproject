@@ -526,7 +526,34 @@ export default defineSchema({
     .index("by_userId_and_metadata_matchroomId", ["userId", "metadata.matchroomId"])
     .index("by_userId_and_metadata_challengeId", ["userId", "metadata.challengeId"])
     .index("by_metadata_originalCaptureReference", ["metadata.originalCaptureReference"])
-    .index("by_metadata_originalTransactionId", ["metadata.originalTransactionId"]),
+    .index("by_metadata_originalTransactionId", ["metadata.originalTransactionId"])
+    .index("by_metadata_matchroomId", ["metadata.matchroomId"]),
+
+  // Authoritative platform revenue accounting events. Amounts are integer paisa;
+  // walletTransactions remains the user/venue balance ledger.
+  matchhaiRevenueEvents: defineTable({
+    idempotencyKey: v.string(),
+    eventType: v.union(v.literal("commission_recognized"), v.literal("commission_reversed"), v.literal("cancellation_fee_recognized")),
+    amountMinor: v.number(),
+    currency: v.literal("PKR"),
+    matchroomId: v.optional(v.id("matchrooms")),
+    sourceReference: v.string(),
+    walletTransactionId: v.optional(v.id("walletTransactions")),
+    supportTicketId: v.optional(v.id("supportTickets")),
+    originalPayoutReference: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_idempotencyKey", ["idempotencyKey"])
+    .index("by_matchroomId_and_eventType", ["matchroomId", "eventType"])
+    .index("by_supportTicketId", ["supportTicketId"]),
+
+  matchhaiRevenueDailyTotals: defineTable({
+    dayStartAt: v.number(),
+    commissionRecognizedMinor: v.number(),
+    commissionReversedMinor: v.number(),
+    cancellationFeeMinor: v.number(),
+    eventCount: v.number(),
+  }).index("by_dayStartAt", ["dayStartAt"]),
 
   phoneVerifications: defineTable({
     userId: v.optional(v.id("users")),
@@ -2092,6 +2119,7 @@ export default defineSchema({
       heldReference: v.optional(v.string()),
     })),
     bookingCaseWindowEndsAt: v.optional(v.number()),
+    bookingCaseResolvedAt: v.optional(v.number()),
     bookingCaseDecisionBy: v.optional(v.id("users")),
     bookingCaseDecisionAt: v.optional(v.number()),
     bookingCaseDecisionReason: v.optional(v.string()),
@@ -2143,10 +2171,14 @@ export default defineSchema({
   })
     .index("by_reference", ["reference"])
     .index("by_userId", ["userId"])
+    .index("by_caseType_and_userId_createdAt", ["caseType", "userId", "createdAt"])
     .index("by_conversationId", ["conversationId"])
     .index("by_conversationId_createdAt", ["conversationId", "createdAt"])
     .index("by_assignedAdminId", ["assignedAdminId"])
     .index("by_status_createdAt", ["status", "createdAt"])
+    .index("by_caseType_and_status_createdAt", ["caseType", "status", "createdAt"])
+    .index("by_caseType_and_bookingCaseStatus_createdAt", ["caseType", "bookingCaseStatus", "createdAt"])
+    .index("by_caseType_and_bookingCaseStatus_and_status_createdAt", ["caseType", "bookingCaseStatus", "status", "createdAt"])
     .index("by_priority_createdAt", ["priority", "createdAt"])
     .index("by_assignedAdminId_createdAt", ["assignedAdminId", "createdAt"]),
 
@@ -2161,17 +2193,20 @@ export default defineSchema({
 
   bookingSupportEvidence: defineTable({
     ticketId: v.id("supportTickets"),
-    storageId: v.id("_storage"),
+    storageId: v.optional(v.id("_storage")),
     uploaderId: v.id("users"),
     mimeType: v.union(v.literal("image/jpeg"), v.literal("image/png"), v.literal("image/webp")),
     size: v.number(),
     width: v.number(),
     height: v.number(),
     createdAt: v.number(),
+    retainUntil: v.optional(v.number()),
+    deletedAt: v.optional(v.number()),
   })
     .index("by_ticketId_createdAt", ["ticketId", "createdAt"])
     .index("by_uploaderId_createdAt", ["uploaderId", "createdAt"])
-    .index("by_storageId", ["storageId"]),
+    .index("by_storageId", ["storageId"])
+    .index("by_retainUntil", ["retainUntil"]),
 
   // Each case is limited to six upload reservations over its lifetime (three
   // attachments plus bounded retry/orphan headroom). This keeps abandoned
@@ -2183,13 +2218,17 @@ export default defineSchema({
     expectedSize: v.number(),
     createdAt: v.number(),
     expiresAt: v.number(),
+    orphanAfter: v.optional(v.number()),
+    orphanCleanedAt: v.optional(v.number()),
     status: v.union(v.literal("pending"), v.literal("attached"), v.literal("rejected")),
     storageId: v.optional(v.id("_storage")),
     failureCode: v.optional(v.string()),
   })
     .index("by_ticketId_createdAt", ["ticketId", "createdAt"])
     .index("by_uploaderId_createdAt", ["uploaderId", "createdAt"])
-    .index("by_storageId", ["storageId"]),
+    .index("by_storageId", ["storageId"])
+    .index("by_expiresAt", ["expiresAt"])
+    .index("by_orphanAfter", ["orphanAfter"]),
 
   supportConversations: defineTable({
     userId: v.id("users"),

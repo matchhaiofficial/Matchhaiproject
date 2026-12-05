@@ -424,3 +424,7 @@ Use the synthetic, identity-verified environment only after the normal disposabl
 5. Verify host-last-side protection, same-side successor, no-successor captainless state, and unanimous broadcast counter-offer captain consent without granting authority to an arbitrary participant.
 
 Automated 2026-12-05 evidence: 7 focused Convex suites / 37 tests, TypeScript check, and diff check passed. Physical device and founder acceptance remain pending. QA-001's native Wallet rendering/loading criteria remain separate and open. Preserve all 212 canonical payment-migration requirements. Required Terms, Privacy, evidence-retention, support-window, cancellation/no-show, and venue-recovery disclosures need product/legal review before release.
+
+### Financial integrity and support follow-up - 2026-12-05
+
+Automated coverage now additionally verifies authoritative revenue-event recording, exact payout commission reconciliation, cumulative partial-refund cent rounding, the post-payout venue/player split, insufficient-funds review, 24-hour registered orphan cleanup, 90-day resolved-evidence deletion with metadata preservation, server-side Super Admin case filters, owner case history beyond 100 entries, and host/current-captain/last-room-member leave cases. Ordinary reports remain available after completion because no backend deadline exists. Physical device and founder acceptance remain pending. Confirm the evidence retention and refund wording with product/legal before release; do not use real balances or production records for acceptance.

@@ -8,6 +8,7 @@ import { notifySuperAdminsWithdrawalReviewNeeded, notifyZoneAdminWithdrawalReque
 import { requireCurrentUser, requireSelf } from "./authz";
 import { assertKycFullyVerified, KYC_VERIFICATION_REQUIRED_FOR_WITHDRAWAL } from "./kycGate";
 import { checkedMinorUnits, walletSum } from "./walletMoney";
+import { recordMatchhaiRevenueEvent } from "./revenueAccounting";
 
 const WALLET_HISTORY_SCAN_LIMIT = 500;
 
@@ -847,7 +848,7 @@ export const addFunds = internalMutation({
     });
 
     // Create wallet transaction record
-    await ctx.db.insert("walletTransactions", {
+    const walletTransactionId = await ctx.db.insert("walletTransactions", {
       userId: user._id,
       type: "deposit",
       amount: args.amount,
@@ -856,6 +857,20 @@ export const addFunds = internalMutation({
       metadata: args.metadata,
       createdAt: now,
     });
+
+    if (args.metadata?.source === "matchroom_completion_payout") {
+      const grossMinor = checkedMinorUnits(Number(args.metadata.grossAmount));
+      const commissionMinor = checkedMinorUnits(Number(args.metadata.platformShareAmount), true);
+      const matchroomId = ctx.db.normalizeId("matchrooms", String(args.metadata.matchroomId || ""));
+      if (!matchroomId) throw new Error("Payout revenue event is missing a valid matchroom reference.");
+      if (commissionMinor > grossMinor) throw new Error("Payout commission exceeds the verified gross amount.");
+      await recordMatchhaiRevenueEvent(ctx, {
+        idempotencyKey: `commission_recognized:${reference}`,
+        eventType: "commission_recognized", amountMinor: commissionMinor,
+        matchroomId,
+        sourceReference: reference, walletTransactionId, originalPayoutReference: reference, createdAt: now,
+      });
+    }
 
     return { newBalance };
   },
@@ -906,7 +921,6 @@ export const holdFunds = internalMutation({
       metadata: args.metadata,
       createdAt: now,
     });
-
     return {
       newBalance,
       heldBalance,
@@ -1056,6 +1070,17 @@ export const settleBookingCancellationCharge = internalMutation({
       metadata: chargeMetadata,
       createdAt: now,
     });
+    const cancellationEventKey = `cancellation_fee_recognized:${chargeReference}`;
+    {
+      const matchroomId = ctx.db.normalizeId("matchrooms", String(args.matchroomId));
+      if (!matchroomId) throw new Error("Cancellation revenue event is missing its matchroom reference.");
+      const chargeRows = await ctx.db.query("walletTransactions").withIndex("by_reference", (q) => q.eq("reference", chargeReference)).take(1);
+      await recordMatchhaiRevenueEvent(ctx, {
+        idempotencyKey: cancellationEventKey, eventType: "cancellation_fee_recognized",
+        amountMinor: checkedMinorUnits(args.charge), matchroomId,
+        sourceReference: chargeReference, walletTransactionId: chargeRows[0]?._id, createdAt: now,
+      });
+    }
     return { returnedAmount, charge: args.charge, alreadyApplied: false };
   },
 });

@@ -1,4 +1,5 @@
 import { hashPassword } from "better-auth/crypto";
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 
 import { components, internal } from "./_generated/api";
@@ -15,6 +16,7 @@ import {
 } from "./accountStatusPolicy";
 import { deductWalletFunds, interruptAccountDeletionForIncomingFunds, refundFundsInTransaction } from "./wallet";
 import { checkedMinorUnits, walletSum } from "./walletMoney";
+import { cumulativeCommissionReversal, recordMatchhaiRevenueEvent } from "./revenueAccounting";
 import { safeProviderStatus, safePaymentMethod, safePaymentError, safeProviderDescription, safeProviderContext, safeProviderAnomaly } from "./paymentDiagnosticProjection";
 import { getSafeScheduleAt } from "./schedulingSafety";
 import { assertCanManuallyVerifyKyc } from "./adminKycPolicy";
@@ -810,9 +812,9 @@ async function serializeSupportTicket(ctx: any, ticket: any, includeDetail = fal
       visibility: event.visibility, eventType: event.eventType, message: event.message, createdAt: event.createdAt,
     })),
     bookingEvidence: (await Promise.all(bookingEvidence.map(async (file: any) => ({
-      url: await ctx.storage.getUrl(file.storageId), mimeType: file.mimeType,
+      url: file.storageId ? await ctx.storage.getUrl(file.storageId) : null, deletedAt: file.deletedAt || null, mimeType: file.mimeType,
       size: file.size, width: file.width, height: file.height, createdAt: file.createdAt,
-    })))).filter((file: any) => Boolean(file.url)),
+    })))),
     metadataSummary: summarizeSupportTicketMetadata(ticket.metadata),
   };
 }
@@ -936,6 +938,17 @@ export const getDashboardSummary = query({
       0,
     );
 
+    const dayMs = 24 * 60 * 60 * 1000;
+    const todayStartAt = Math.floor(Date.now() / dayMs) * dayMs;
+    const revenueWindowStartAt = todayStartAt - 29 * dayMs;
+    const revenueDays = await ctx.db.query("matchhaiRevenueDailyTotals")
+      .withIndex("by_dayStartAt", (q) => q.gte("dayStartAt", revenueWindowStartAt))
+      .order("asc")
+      .take(31);
+    const commissionRecognizedMinor = revenueDays.reduce((sum, day) => sum + day.commissionRecognizedMinor, 0);
+    const commissionReversedMinor = revenueDays.reduce((sum, day) => sum + day.commissionReversedMinor, 0);
+    const cancellationFeeMinor = revenueDays.reduce((sum, day) => sum + day.cancellationFeeMinor, 0);
+
     const userRoles = toCountMap(allUsers.map((user) => user.role || "none"));
     const accountTypes = toCountMap(allUsers.map((user) => user.accountType || "unknown"));
     const activeCutoff = Date.now() - ACTIVE_USER_WINDOW_MS;
@@ -977,6 +990,15 @@ export const getDashboardSummary = query({
       revenue: {
         total: capturedBookingRevenue + legacyBookingWalletRevenue + legacyPaymentRevenue,
         currency: "PKR",
+      },
+      platformRevenue: {
+        last30Days: (commissionRecognizedMinor + commissionReversedMinor + cancellationFeeMinor) / 100,
+        commissionRecognized: commissionRecognizedMinor / 100,
+        commissionReversed: Math.abs(commissionReversedMinor) / 100,
+        cancellationFees: cancellationFeeMinor / 100,
+        currency: "PKR",
+        windowStartAt: revenueWindowStartAt,
+        recordedEventCount: revenueDays.reduce((sum, day) => sum + day.eventCount, 0),
       },
       badges: {
         pendingZones: pendingZones.length + pendingMigrationZones.length,
@@ -2201,29 +2223,40 @@ export const listSupportTicketsPage = query({
     status: v.optional(
       v.union(v.literal("open"), v.literal("in_review"), v.literal("resolved"))
     ),
+    caseType: v.optional(v.union(v.literal("all"), v.literal("ordinary"), v.literal("booking_support"))),
+    bookingCaseStatus: v.optional(v.union(v.literal("all"), v.literal("submitted"), v.literal("under_review"), v.literal("awaiting_info"), v.literal("resolved_no_refund"), v.literal("refund_approved"), v.literal("refund_pending"), v.literal("refund_complete"), v.literal("rejected"), v.literal("financial_review"))),
+    paginationOpts: v.optional(paginationOptsValidator),
     limit: v.optional(v.number()),
     cursor: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, args) => {
     await getAuthenticatedAdmin(ctx, args.sessionToken);
     const limit = Math.max(1, Math.min(args.limit || 50, 100));
-    const offset = Math.max(0, Number(args.cursor || 0) || 0);
-    const takeLimit = offset + limit;
-    const docs = args.status
-      ? await ctx.db
-          .query("supportTickets")
-          .withIndex("by_status_createdAt", (q) => q.eq("status", args.status!))
-          .order("desc")
-          .take(takeLimit)
-      : await ctx.db.query("supportTickets").order("desc").take(takeLimit);
-    const pageRows = docs.slice(offset, offset + limit);
-    const page = await Promise.all(pageRows.map((ticket) => serializeSupportTicket(ctx, ticket, false)));
-    const nextOffset = offset + page.length;
+    const caseType = args.caseType || "all";
+    const bookingCaseStatus = args.bookingCaseStatus && args.bookingCaseStatus !== "all" ? args.bookingCaseStatus : undefined;
+    const rawCursor = args.paginationOpts?.cursor ?? args.cursor ?? null;
+    const paginationOpts = { ...(args.paginationOpts || { cursor: rawCursor, numItems: limit }), numItems: Math.min(limit, args.paginationOpts?.numItems || limit) };
+    const pageResult = bookingCaseStatus
+      ? args.status
+        ? await ctx.db.query("supportTickets").withIndex("by_caseType_and_bookingCaseStatus_and_status_createdAt", (q) => q.eq("caseType", "booking_support").eq("bookingCaseStatus", bookingCaseStatus).eq("status", args.status!)).order("desc").paginate(paginationOpts)
+        : await ctx.db.query("supportTickets").withIndex("by_caseType_and_bookingCaseStatus_createdAt", (q) => q.eq("caseType", "booking_support").eq("bookingCaseStatus", bookingCaseStatus)).order("desc").paginate(paginationOpts)
+      : caseType === "booking_support"
+        ? args.status
+          ? await ctx.db.query("supportTickets").withIndex("by_caseType_and_status_createdAt", (q) => q.eq("caseType", "booking_support").eq("status", args.status!)).order("desc").paginate(paginationOpts)
+          : await ctx.db.query("supportTickets").withIndex("by_caseType_and_status_createdAt", (q) => q.eq("caseType", "booking_support")).order("desc").paginate(paginationOpts)
+        : caseType === "ordinary"
+          ? args.status
+            ? await ctx.db.query("supportTickets").withIndex("by_caseType_and_status_createdAt", (q) => q.eq("caseType", undefined).eq("status", args.status!)).order("desc").paginate(paginationOpts)
+            : await ctx.db.query("supportTickets").withIndex("by_caseType_and_status_createdAt", (q) => q.eq("caseType", undefined)).order("desc").paginate(paginationOpts)
+          : args.status
+            ? await ctx.db.query("supportTickets").withIndex("by_status_createdAt", (q) => q.eq("status", args.status!)).order("desc").paginate(paginationOpts)
+            : await ctx.db.query("supportTickets").order("desc").paginate(paginationOpts);
+    const page = await Promise.all(pageResult.page.map((ticket) => serializeSupportTicket(ctx, ticket, false)));
     return {
       page,
-      isDone: docs.length < takeLimit || page.length < limit,
-      continueCursor: docs.length < takeLimit || page.length < limit ? null : String(nextOffset),
-      total: docs.length,
+      isDone: pageResult.isDone,
+      continueCursor: pageResult.continueCursor,
+      total: null,
     };
   },
 });
@@ -4292,7 +4325,9 @@ export const updateBookingSupportCase = mutation({
       if (["refund_approved", "refund_pending", "refund_complete"].includes(String(ticket.bookingCaseStatus || ""))) throw new Error("A refund decision already exists for this case.");
       const contribution = ticket.bookingCaseContribution;
       const amount = Number(args.refundAmount || 0);
-      if (!contribution?.intentId || !Number.isSafeInteger(amount) || amount <= 0 || amount > contribution.amount || contribution.currency !== "PKR") throw new Error("Refund must be a positive PKR amount within the complainant’s attributed booking contribution.");
+      let approvedAmountMinor = 0;
+      try { approvedAmountMinor = checkedMinorUnits(amount); } catch { /* rejected below */ }
+      if (!contribution?.intentId || approvedAmountMinor <= 0 || amount > contribution.amount || contribution.currency !== "PKR") throw new Error("Refund must be a positive PKR amount with at most two decimal places within the complainant’s attributed booking contribution.");
       caseStatus = "refund_approved";
       await ctx.db.patch(args.ticketId, { bookingCaseStatus: caseStatus, bookingCaseRefundStatus: "pending", bookingCaseRefundAmount: amount, bookingCaseDecisionBy: admin.profile._id, bookingCaseDecisionAt: now, bookingCaseDecisionReason: reason, assignedAdminId: ticket.assignedAdminId || admin.profile._id, status: "in_review", updatedAt: now });
       await ctx.db.insert("bookingSupportEvents", { ticketId: args.ticketId, actorId: admin.profile._id, visibility: "public", eventType, message: `${reason} Approved refund: ${amount} ${contribution.currency}. The refund is not complete until it appears in your MatchHai wallet.`, createdAt: now });
@@ -4309,7 +4344,9 @@ export const updateBookingSupportCase = mutation({
       if (!intent || !room || String(intent.createdByUid) !== String(ticket.userId) || String(intent.matchroomId) !== String(room._id) || intent.status !== "confirmed" || intent.heldStatus !== "captured") throw new Error("Individual captured payment evidence is unavailable; send this case to financial review.");
       const payoutEvidence = await ctx.db.query("walletTransactions").withIndex("by_reference", (q: any) => q.eq("reference", `venue_payout:${String(room._id)}`)).take(2);
       const maxAmount = Number(intent.heldAmount || intent.pricing?.totalCost || 0) - Number(intent.bookingSupportRefundedAmount || 0);
-      if (!Number.isSafeInteger(amount) || amount <= 0 || amount > maxAmount) throw new Error("Refund exceeds the remaining amount attributed to this booking.");
+      let amountMinor: number;
+      try { amountMinor = checkedMinorUnits(amount); } catch { throw new Error("Refund must be a positive PKR amount with at most two decimal places."); }
+      if (amount > maxAmount) throw new Error("Refund exceeds the remaining amount attributed to this booking.");
       const recordRecoveryReview = async (reviewReason: string, publicUpdate: string, safeCode: string) => {
         await ctx.db.patch(args.ticketId, { bookingCaseStatus: "financial_review", bookingCaseRefundStatus: "financial_review", bookingCaseDecisionBy: admin.profile._id, bookingCaseDecisionAt: now, bookingCaseDecisionReason: reviewReason, updatedAt: now });
         await ctx.db.insert("bookingSupportEvents", { ticketId: args.ticketId, actorId: admin.profile._id, visibility: "public", eventType: "financial_review", message: publicUpdate, createdAt: now });
@@ -4319,7 +4356,7 @@ export const updateBookingSupportCase = mutation({
       };
 
       const payoutWasApplied = room.venuePayoutStatus === "paid" || payoutEvidence.length > 0;
-      let venueRecovery: { ownerId: Id<"users">; amount: number; payoutReference: string; payoutRate: number; grossAmount: number; platformShareAmount: number } | null = null;
+      let venueRecovery: { ownerId: Id<"users">; amount: number; payoutReference: string; payoutRate: number; grossAmount: number; platformShareAmount: number; commissionReversalMinor: number; payoutWalletTransactionId: Id<"walletTransactions"> } | null = null;
       if (payoutWasApplied) {
         const payoutReference = String(room.venuePayoutReference || `venue_payout:${String(room._id)}`);
         const payoutRows = await ctx.db.query("walletTransactions").withIndex("by_reference", (q: any) => q.eq("reference", payoutReference)).take(2);
@@ -4329,25 +4366,71 @@ export const updateBookingSupportCase = mutation({
         const platformShareAmount = Number(payout?.metadata?.platformShareAmount);
         const payoutAmount = Number(payout?.amount);
         const payoutRate = Number(payout?.metadata?.payoutRate);
+        let grossMinor = 0;
+        let commissionMinor = 0;
+        let payoutMinor = 0;
+        try {
+          grossMinor = checkedMinorUnits(grossAmount);
+          commissionMinor = checkedMinorUnits(platformShareAmount, true);
+          payoutMinor = checkedMinorUnits(payoutAmount);
+        } catch {
+          return await recordRecoveryReview("Original payout contains invalid PKR precision.", "The approved refund needs financial review because the original payout could not be reconciled.", "payout_precision_invalid");
+        }
         const validPayout = payoutRows.length === 1 && !!payout && !!owner && payout.userId === owner._id && payout.type === "deposit"
           && Number.isFinite(grossAmount) && grossAmount > 0
           && Number.isFinite(platformShareAmount) && platformShareAmount >= 0
           && Number.isFinite(payoutAmount) && payoutAmount > 0
           && payoutAmount === Number(room.venuePayoutAmount)
           && Number.isFinite(payoutRate) && payoutRate > 0 && payoutRate <= 1
-          && Math.round(grossAmount * payoutRate * 100) / 100 === payoutAmount
-          && Math.round((grossAmount - payoutAmount) * 100) / 100 === platformShareAmount;
+          && payoutMinor + commissionMinor === grossMinor;
         if (!validPayout || !owner || !payout) {
           return await recordRecoveryReview("Original venue payout or commission evidence is missing or inconsistent.", "The approved refund needs financial review because the original venue payout could not be verified.", "payout_evidence_invalid");
         }
-        const venueRecoveryAmount = Math.round(amount * payoutRate * 100) / 100;
-        if (!Number.isSafeInteger(venueRecoveryAmount) || venueRecoveryAmount <= 0 || venueRecoveryAmount > Number(owner.walletBalance || 0)) {
+        const commissionKey = `commission_recognized:${payoutReference}`;
+        const priorCommission = await ctx.db.query("matchhaiRevenueEvents").withIndex("by_idempotencyKey", (q: any) => q.eq("idempotencyKey", commissionKey)).take(2);
+        if (priorCommission.length > 1 || (priorCommission.length === 1 && priorCommission[0].amountMinor !== commissionMinor)) {
+          return await recordRecoveryReview("Recognized platform commission does not match the original payout.", "The approved refund needs financial review because the original commission record could not be reconciled.", "commission_recognition_mismatch");
+        }
+        if (!priorCommission.length) {
+          await recordMatchhaiRevenueEvent(ctx, {
+            idempotencyKey: commissionKey, eventType: "commission_recognized", amountMinor: commissionMinor,
+            matchroomId: room._id, sourceReference: payoutReference,
+            walletTransactionId: payout._id, originalPayoutReference: payoutReference, createdAt: Number(payout.createdAt || now),
+          });
+        }
+        const roomRefundRows = await ctx.db.query("walletTransactions").withIndex("by_metadata_matchroomId", (q: any) => q.eq("metadata.matchroomId", String(room._id))).take(513);
+        if (roomRefundRows.length > 512) return await recordRecoveryReview("Room refund history exceeds the bounded reconciliation limit.", "The approved refund needs financial review because the original refund history is too large to reconcile safely.", "refund_history_limit");
+        const priorManualRefunds = roomRefundRows.filter((row: any) => row.type === "refund" && row.status === "completed" && row.metadata?.source === "booking_support_manual_refund");
+        const ambiguousPaidRefund = priorManualRefunds.some((row: any) => Number(row.createdAt) > Number(payout?.createdAt || 0) && row.metadata?.financialTreatment !== "post_payout_revenue_reversal");
+        if (ambiguousPaidRefund) return await recordRecoveryReview("A historical post-payout refund is missing its commission allocation record.", "The approved refund needs financial review because an earlier payout refund cannot be reconciled to platform revenue.", "legacy_refund_allocation_missing");
+        const priorRefundMinor = priorManualRefunds.filter((row: any) => row.metadata?.financialTreatment === "post_payout_revenue_reversal")
+          .reduce((sum: number, row: any) => sum + checkedMinorUnits(Number(row.amount)), 0);
+        const revenueEvents = await ctx.db.query("matchhaiRevenueEvents").withIndex("by_matchroomId_and_eventType", (q: any) => q.eq("matchroomId", room._id).eq("eventType", "commission_reversed")).take(513);
+        if (revenueEvents.length > 512) return await recordRecoveryReview("Room commission reversal history exceeds the bounded reconciliation limit.", "The approved refund needs financial review because commission reversals could not be reconciled safely.", "commission_history_limit");
+        const priorReversedMinor = revenueEvents.reduce((sum: number, event: any) => sum + Math.abs(Number(event.amountMinor)), 0);
+        const allocation = cumulativeCommissionReversal({ grossAmount, commissionAmount: platformShareAmount, refundedBefore: priorRefundMinor / 100, refundNow: amount });
+        const expectedPriorReversal = allocation.priorCommissionReversedMinor;
+        if (priorReversedMinor !== 0 && priorReversedMinor !== expectedPriorReversal) return await recordRecoveryReview("Existing commission reversals do not reconcile to cumulative refunds.", "The approved refund needs financial review because earlier platform commission adjustments could not be verified.", "commission_reversal_mismatch");
+        if (priorRefundMinor > 0 && priorReversedMinor === 0 && expectedPriorReversal > 0) {
+          await recordMatchhaiRevenueEvent(ctx, {
+            idempotencyKey: `commission_reversed:legacy:${String(room._id)}`, eventType: "commission_reversed",
+            amountMinor: -expectedPriorReversal, matchroomId: room._id,
+            sourceReference: `legacy_booking_support_refunds:${String(room._id)}`, originalPayoutReference: payoutReference,
+            createdAt: now,
+          });
+        }
+        const cumulativeRefundMinor = priorRefundMinor + amountMinor;
+        if (cumulativeRefundMinor > grossMinor) return await recordRecoveryReview("Cumulative booking refunds exceed the original room gross.", "The approved refund needs financial review because cumulative refunds exceed the verified booking amount.", "refund_exceeds_room_gross");
+        const commissionReversalMinor = allocation.commissionReversalMinor;
+        const venueRecoveryMinor = allocation.venueRecoveryMinor;
+        const venueRecoveryAmount = venueRecoveryMinor / 100;
+        if (venueRecoveryMinor < 0 || checkedMinorUnits(Number(owner.walletBalance || 0), true) < venueRecoveryMinor) {
           return await recordRecoveryReview("Venue funds are insufficient or payout allocation is invalid.", "The approved refund needs financial review because the venue share cannot be safely recovered.", "venue_balance_insufficient_or_allocation_invalid");
         }
-        venueRecovery = { ownerId: owner._id, amount: venueRecoveryAmount, payoutReference, payoutRate, grossAmount, platformShareAmount };
+        venueRecovery = { ownerId: owner._id, amount: venueRecoveryAmount, payoutReference, payoutRate, grossAmount, platformShareAmount, commissionReversalMinor, payoutWalletTransactionId: payout._id };
       }
 
-      if (venueRecovery) {
+      if (venueRecovery && venueRecovery.amount > 0) {
         try {
           await deductWalletFunds(ctx, {
             userId: venueRecovery.ownerId,
@@ -4372,13 +4455,23 @@ export const updateBookingSupportCase = mutation({
       }
       const result = await refundFundsInTransaction(ctx, {
         userId: ticket.userId, amount, reference: `booking_support_refund:${String(ticket._id)}`,
-        metadata: { source: "booking_support_manual_refund", caseId: String(ticket._id), caseReference: ticket.reference, intentId: String(intent._id), matchroomId: String(room._id), originalHoldReference: intent.heldReference || null, originalCaptureReference: `capture:booking_intent:${String(intent._id)}`, currency: "PKR" },
+        metadata: { source: "booking_support_manual_refund", caseId: String(ticket._id), caseReference: ticket.reference, intentId: String(intent._id), matchroomId: String(room._id), originalHoldReference: intent.heldReference || null, originalCaptureReference: `capture:booking_intent:${String(intent._id)}`, currency: "PKR", ...(venueRecovery ? { financialTreatment: "post_payout_revenue_reversal", commissionReversalAmount: venueRecovery.commissionReversalMinor / 100, venueRecoveryAmount: venueRecovery.amount, originalPayoutReference: venueRecovery.payoutReference } : {}) },
       });
       if (result.alreadyApplied) throw new Error("This case refund was already applied; refresh the case history.");
+      if (venueRecovery && venueRecovery.commissionReversalMinor > 0) {
+        await recordMatchhaiRevenueEvent(ctx, {
+          idempotencyKey: `commission_reversed:${String(args.ticketId)}`, eventType: "commission_reversed",
+          amountMinor: -venueRecovery.commissionReversalMinor, matchroomId: room._id,
+          sourceReference: `booking_support_refund:${String(args.ticketId)}`, supportTicketId: args.ticketId,
+          originalPayoutReference: venueRecovery.payoutReference, createdAt: now,
+        });
+      }
       await ctx.db.patch(intent._id, { bookingSupportRefundedAmount: Number(intent.bookingSupportRefundedAmount || 0) + amount, updatedAt: now });
       if (!venueRecovery && typeof room.merchantSettlementAmount === "number") await ctx.db.patch(room._id, { merchantSettlementAmount: Math.max(0, room.merchantSettlementAmount - amount), updatedAt: now });
       caseStatus = "refund_complete";
-      await ctx.db.patch(args.ticketId, { bookingCaseStatus: caseStatus, bookingCaseRefundStatus: "complete", bookingCaseDecisionBy: admin.profile._id, bookingCaseDecisionAt: now, bookingCaseDecisionReason: reason, status: "resolved", updatedAt: now });
+      const evidence = await ctx.db.query("bookingSupportEvidence").withIndex("by_ticketId_createdAt", (q: any) => q.eq("ticketId", args.ticketId)).take(3);
+      await ctx.db.patch(args.ticketId, { bookingCaseStatus: caseStatus, bookingCaseRefundStatus: "complete", bookingCaseDecisionBy: admin.profile._id, bookingCaseDecisionAt: now, bookingCaseResolvedAt: now, bookingCaseDecisionReason: reason, status: "resolved", updatedAt: now });
+      for (const file of evidence) await ctx.db.patch(file._id, { retainUntil: now + 90 * 24 * 60 * 60 * 1000 });
       await ctx.db.insert("bookingSupportEvents", { ticketId: args.ticketId, actorId: admin.profile._id, visibility: "public", eventType, message: `Refund completed: ${amount} ${contribution?.currency || "PKR"}. It has been credited to your MatchHai wallet.`, createdAt: now });
       await insertSuperAdminAuditLog(ctx, admin, { action: "booking_support_execute_refund", module: "support", targetType: "supportTicket", targetId: String(args.ticketId), status: "success", reason, metadataSafe: { reference: ticket.reference, refundAmount: amount, currency: "PKR", walletBalanceAfter: result.newBalance, venueRecoveryAmount: venueRecovery?.amount || 0, originalPayoutReference: venueRecovery?.payoutReference || null, platformShareAllocatedToRefund: venueRecovery ? Math.round((amount - venueRecovery.amount) * 100) / 100 : 0 } });
       await ctx.runMutation(internal.notifications.createCanonicalFromServer, { type: "support.booking_case_update", toUid: ticket.userId, fromUid: admin.profile._id, fromUsername: admin.profile.fullName || admin.profile.username || "MatchHai Support", status: "pending", dedupeKey: `support.booking_case_update:${String(args.ticketId)}:${now}`, dedupePolicy: "replace_active", route: `/support-cases/${String(args.ticketId)}`, title: "Refund sent to your MatchHai wallet", body: `A refund for case ${ticket.reference} has been credited to your MatchHai wallet.`, data: { ticketId: String(args.ticketId), ticketReference: ticket.reference } });
@@ -4391,8 +4484,13 @@ export const updateBookingSupportCase = mutation({
     else if (args.action === "reject") caseStatus = "rejected";
     else caseStatus = "financial_review";
 
+    const isFinalCaseStatus = ["resolved_no_refund", "rejected"].includes(caseStatus);
+    const evidence = isFinalCaseStatus
+      ? await ctx.db.query("bookingSupportEvidence").withIndex("by_ticketId_createdAt", (q: any) => q.eq("ticketId", args.ticketId)).take(3)
+      : [];
     await ctx.db.patch(args.ticketId, {
       bookingCaseStatus: caseStatus,
+      ...(isFinalCaseStatus ? { bookingCaseResolvedAt: now } : {}),
       status: ["resolved_no_refund", "rejected"].includes(caseStatus) ? "resolved" : "in_review",
       bookingCaseDecisionBy: ["resolve_no_refund", "reject", "financial_review"].includes(args.action) ? admin.profile._id : ticket.bookingCaseDecisionBy,
       bookingCaseDecisionAt: ["resolve_no_refund", "reject", "financial_review"].includes(args.action) ? now : ticket.bookingCaseDecisionAt,
@@ -4400,6 +4498,7 @@ export const updateBookingSupportCase = mutation({
       assignedAdminId: ticket.assignedAdminId || admin.profile._id,
       updatedAt: now,
     });
+    for (const file of evidence) await ctx.db.patch(file._id, { retainUntil: now + 90 * 24 * 60 * 60 * 1000 });
     await ctx.db.insert("bookingSupportEvents", { ticketId: args.ticketId, actorId: admin.profile._id, visibility, eventType, message: reason, createdAt: now });
     await insertSuperAdminAuditLog(ctx, admin, {
       action: `booking_support_${args.action}`, module: "support", targetType: "supportTicket",
