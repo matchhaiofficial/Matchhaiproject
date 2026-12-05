@@ -25,7 +25,7 @@ describe("Booking Support evidence retention", () => {
       orphan: await ctx.db.system.get("_storage", orphanStorageId), attached: await ctx.db.system.get("_storage", attachedStorageId),
       events: await ctx.db.query("bookingSupportEvents").withIndex("by_ticketId_createdAt", (q) => q.eq("ticketId", ticketId)).collect(),
     }));
-    expect(state.upload).toMatchObject({ status: "pending", orphanCleanedAt: now });
+    expect(state.upload).toMatchObject({ status: "rejected", orphanCleanedAt: now });
     expect(state.evidence?.deletedAt).toBe(now);
     expect(state.evidence).not.toHaveProperty("retainUntil");
     expect(state.evidence).not.toHaveProperty("storageId");
@@ -53,6 +53,25 @@ describe("Booking Support evidence retention", () => {
     expect(evidence?.storageId).toBe(ids.storageId);
     expect(evidence).not.toHaveProperty("deletedAt");
     expect(await t.run((ctx) => ctx.db.system.get("_storage", ids.storageId))).not.toBeNull();
+    vi.useRealTimers();
+  });
+
+  test("marks an expired reservation unresolved when no storage ID can be deleted", async () => {
+    vi.useFakeTimers();
+    const now = Date.parse("2026-12-05T12:00:00Z");
+    vi.setSystemTime(now);
+    const t = convexTest(schema, modules);
+    const uploadId = await t.run(async (ctx) => {
+      const userId = await ctx.db.insert("users", { authId: "missing-storage-id", email: "missing-storage-id@example.test", fullName: "Player", username: "missing_storage_id", usernameLower: "missing_storage_id", accountType: "player", isOnline: false, createdAt: now, updatedAt: now });
+      const ticketId = await ctx.db.insert("supportTickets", { caseType: "booking_support", bookingCaseStatus: "submitted", reference: "MH-NO-STORAGE", userId, issueSummary: "Upload interrupted", conversationExcerpt: [], status: "open", source: "help_support_chat", createdAt: now, updatedAt: now });
+      return await ctx.db.insert("bookingSupportEvidenceUploads", { ticketId, uploaderId: userId, expectedMimeType: "image/png", expectedSize: 4, createdAt: now - 2 * 60 * 60_000, expiresAt: now - 60 * 60_000, orphanAfter: now - 1, status: "pending" });
+    });
+    const internal = await import("../convex/_generated/api");
+    const result = await t.mutation((internal.internal as any).bookingSupportRetention.cleanupBookingSupportStorage, {});
+    const row = await t.run((ctx) => ctx.db.get(uploadId));
+    expect(result.unresolvedReservations).toBe(1);
+    expect(row).toMatchObject({ status: "unresolved", failureCode: "storage_id_unavailable" });
+    expect(row).not.toHaveProperty("orphanCleanedAt");
     vi.useRealTimers();
   });
 });

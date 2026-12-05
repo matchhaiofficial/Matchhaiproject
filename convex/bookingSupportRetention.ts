@@ -13,12 +13,20 @@ export const cleanupBookingSupportStorage = internalMutation({
       .withIndex("by_orphanAfter", (q) => q.lt("orphanAfter", now))
       .take(BATCH_SIZE);
     let orphanBytesDeleted = 0;
+    let unresolvedReservations = 0;
     for (const row of orphanRows) {
-      if (row.status !== "attached" && row.storageId) {
+      if (row.status === "attached") {
+        await ctx.db.patch(row._id, { orphanAfter: undefined });
+      } else if (row.storageId) {
         await ctx.storage.delete(row.storageId);
         orphanBytesDeleted += 1;
+        await ctx.db.patch(row._id, { status: "rejected", orphanAfter: undefined, orphanCleanedAt: now, failureCode: "expired_orphan_deleted" });
+      } else {
+        // No storage ID means the platform cannot prove which object to delete.
+        // Keep that outcome explicit; never label an unlocated object as cleaned.
+        await ctx.db.patch(row._id, { status: "unresolved", orphanAfter: undefined, failureCode: "storage_id_unavailable" });
+        unresolvedReservations += 1;
       }
-      await ctx.db.patch(row._id, { orphanAfter: undefined, orphanCleanedAt: now });
     }
 
     const expiredEvidence = await ctx.db.query("bookingSupportEvidence")
@@ -31,6 +39,7 @@ export const cleanupBookingSupportStorage = internalMutation({
         continue;
       }
       const ticket = await ctx.db.get(evidence.ticketId);
+      if (ticket?.bookingCasePreservationHold?.active) continue;
       const finalStatus = ["resolved_no_refund", "refund_complete", "rejected"].includes(String(ticket?.bookingCaseStatus || ""));
       if (!ticket || !finalStatus || !ticket.bookingCaseResolvedAt) {
         await ctx.db.patch(evidence._id, { retainUntil: undefined });
@@ -55,6 +64,6 @@ export const cleanupBookingSupportStorage = internalMutation({
     if (orphanRows.length === BATCH_SIZE || expiredEvidence.length === BATCH_SIZE) {
       await ctx.scheduler.runAfter(0, (internal as any).bookingSupportRetention.cleanupBookingSupportStorage, {});
     }
-    return { orphanReservationsProcessed: orphanRows.length, orphanBytesDeleted, expiredEvidenceProcessed: expiredEvidence.length, retainedBytesDeleted };
+    return { orphanReservationsProcessed: orphanRows.length, orphanBytesDeleted, unresolvedReservations, expiredEvidenceProcessed: expiredEvidence.length, retainedBytesDeleted };
   },
 });

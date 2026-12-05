@@ -168,6 +168,7 @@ export type SuperAdminSupportTicket = {
   reference: string;
   caseType?: "booking_support";
   bookingCaseStatus?: string;
+  bookingCasePreservationHold?: { active: boolean; placedAt: number; reason: string; releasedAt?: number; releaseReason?: string } | null;
   bookingCaseCategory?: string;
   bookingCaseWindowEndsAt?: number;
   bookingCaseDecisionReason?: string;
@@ -1538,7 +1539,7 @@ export async function resolveSupportTicket(ticketId: string, resolutionSummary: 
 
 export async function updateBookingSupportCase(
   ticketId: string,
-  action: "begin_investigation" | "request_information" | "record_venue_response" | "resolve_no_refund" | "reject" | "financial_review" | "approve_refund" | "execute_refund",
+  action: "begin_investigation" | "request_information" | "record_venue_response" | "resolve_no_refund" | "reject" | "financial_review" | "approve_refund" | "execute_refund" | "preservation_hold" | "preservation_release",
   reason: string,
   refundAmount?: number,
 ): Promise<BasicResult> {

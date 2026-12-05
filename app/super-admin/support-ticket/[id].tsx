@@ -223,7 +223,7 @@ export default function SuperAdminSupportTicketDetail() {
     }
   };
 
-  const bookingCaseAction = async (action: "begin_investigation" | "request_information" | "record_venue_response" | "resolve_no_refund" | "reject" | "financial_review" | "approve_refund" | "execute_refund") => {
+  const bookingCaseAction = async (action: "begin_investigation" | "request_information" | "record_venue_response" | "resolve_no_refund" | "reject" | "financial_review" | "approve_refund" | "execute_refund" | "preservation_hold" | "preservation_release") => {
     if (!ticket || !resolutionText.trim()) {
       showToast({ type: "warning", title: "Reason required", message: "Add a reason or update in the case action field first." });
       return;
@@ -385,6 +385,7 @@ export default function SuperAdminSupportTicketDetail() {
             <AdminInfoLine label="Case status" value={formatValue(ticket.bookingCaseStatus)} />
             <AdminInfoLine label="Complaint category" value={formatValue(ticket.bookingCaseCategory)} />
             <AdminInfoLine label="Intake closes" value={formatDate(ticket.bookingCaseWindowEndsAt)} />
+            <AdminInfoLine label="Evidence preservation hold" value={ticket.bookingCasePreservationHold?.active ? `Active · ${formatDate(ticket.bookingCasePreservationHold.placedAt)}` : "Not active"} />
             {ticket.bookingCaseContribution ? <AdminInfoLine label="Attributed participant contribution" value={`${ticket.bookingCaseContribution.amount} ${ticket.bookingCaseContribution.currency} · ${ticket.bookingCaseContribution.heldStatus}`} /> : null}
             <Text style={styles.contextLabel}>Case timeline</Text>
             {ticket.bookingEvents?.map((event) => <View key={event.id} style={styles.metadataItem}>
@@ -420,6 +421,7 @@ export default function SuperAdminSupportTicketDetail() {
               ["begin_investigation", "Begin Investigation"], ["request_information", "Request More Information"],
               ["record_venue_response", "Record Venue Response (Internal)"], ["resolve_no_refund", "Resolve: No Refund"],
               ["financial_review", "Send to Financial Review"], ["reject", "Reject Case"],
+              ...(ticket.bookingCasePreservationHold?.active ? [["preservation_release", "Release Evidence Preservation Hold"] as const] : [["preservation_hold", "Place Evidence Preservation Hold"] as const]),
               ...(ticket.bookingCaseStatus === "refund_approved" ? [["execute_refund", "Execute Approved Refund"] as const] : [["approve_refund", "Approve Manual Refund"] as const]),
             ] as const).map(([action, label]) => <Pressable key={action} style={[styles.secondaryButton, (!resolutionText.trim() || busyAction !== null || (action === "approve_refund" && (!Number.isSafeInteger(Number(refundAmountText)) || Number(refundAmountText) <= 0))) && styles.disabledButton]} onPress={() => bookingCaseAction(action)} disabled={!resolutionText.trim() || busyAction !== null || (action === "approve_refund" && (!Number.isSafeInteger(Number(refundAmountText)) || Number(refundAmountText) <= 0))}>
               {busyAction === action ? <ActivityIndicator color={COLORS.text} /> : <Text style={styles.secondaryButtonText}>{label}</Text>}

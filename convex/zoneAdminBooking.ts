@@ -33,6 +33,7 @@ import { performAdminCancel } from "./matchrooms";
 import { assertBranchOperatingHoursAvailable } from "./branchOperatingHours";
 import { getKarachiDateString, getKarachiDayStartMillis, parseKarachiDateTimeMillis } from "./karachiDateTime";
 import { assertUsersCanShareMatchroom } from "./userBlockPolicy";
+import { getTeamACaptainUid } from "./matchroomCaptain";
 
 function normalizeGameKey(value?: string | null) {
   const gameKey = String(value || "").trim().toLowerCase();
@@ -937,7 +938,7 @@ async function resolveBroadcastCaptainApprovalState(ctx: any, request: any) {
     };
   }
 
-  const captainAValue = String(matchroom.captainUidA || matchroom.hostUid || "").trim();
+  const captainAValue = getTeamACaptainUid(matchroom).trim();
   const captainBValue = String(matchroom.captainUidB || "").trim();
   const explicitlyTeamMode = String(matchroom.teamMode || request.teamMode || "").toLowerCase() === "team";
   const requiresTwoCaptains = explicitlyTeamMode || Boolean(captainBValue);

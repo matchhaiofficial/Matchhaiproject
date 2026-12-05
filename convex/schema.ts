@@ -2120,6 +2120,15 @@ export default defineSchema({
     })),
     bookingCaseWindowEndsAt: v.optional(v.number()),
     bookingCaseResolvedAt: v.optional(v.number()),
+    bookingCasePreservationHold: v.optional(v.object({
+      active: v.boolean(),
+      placedBy: v.id("users"),
+      placedAt: v.number(),
+      reason: v.string(),
+      releasedBy: v.optional(v.id("users")),
+      releasedAt: v.optional(v.number()),
+      releaseReason: v.optional(v.string()),
+    })),
     bookingCaseDecisionBy: v.optional(v.id("users")),
     bookingCaseDecisionAt: v.optional(v.number()),
     bookingCaseDecisionReason: v.optional(v.string()),
@@ -2172,6 +2181,7 @@ export default defineSchema({
     .index("by_reference", ["reference"])
     .index("by_userId", ["userId"])
     .index("by_caseType_and_userId_createdAt", ["caseType", "userId", "createdAt"])
+    .index("by_caseType_and_userId_and_relatedMatchroomId_and_bookingCaseStatus", ["caseType", "userId", "relatedMatchroomId", "bookingCaseStatus"])
     .index("by_conversationId", ["conversationId"])
     .index("by_conversationId_createdAt", ["conversationId", "createdAt"])
     .index("by_assignedAdminId", ["assignedAdminId"])
@@ -2220,7 +2230,7 @@ export default defineSchema({
     expiresAt: v.number(),
     orphanAfter: v.optional(v.number()),
     orphanCleanedAt: v.optional(v.number()),
-    status: v.union(v.literal("pending"), v.literal("attached"), v.literal("rejected")),
+    status: v.union(v.literal("pending"), v.literal("attached"), v.literal("rejected"), v.literal("unresolved")),
     storageId: v.optional(v.id("_storage")),
     failureCode: v.optional(v.string()),
   })

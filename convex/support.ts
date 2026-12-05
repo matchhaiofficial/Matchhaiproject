@@ -1567,6 +1567,15 @@ const BOOKING_EVIDENCE_MAX_BYTES = 5 * 1024 * 1024;
 const BOOKING_EVIDENCE_MAX_FILES = 3;
 const BOOKING_EVIDENCE_MAX_UPLOAD_ATTEMPTS = 6;
 const BOOKING_EVIDENCE_MAX_UPLOAD_ATTEMPTS_PER_USER = 100;
+const ACTIVE_BOOKING_CASE_STATUSES = ["submitted", "under_review", "awaiting_info", "refund_approved", "refund_pending", "financial_review"] as const;
+
+async function getActiveBookingSupportCaseForOwner(ctx: any, userId: any, matchroomId: any) {
+  const matches = await Promise.all(ACTIVE_BOOKING_CASE_STATUSES.map((status) => ctx.db.query("supportTickets")
+    .withIndex("by_caseType_and_userId_and_relatedMatchroomId_and_bookingCaseStatus", (q: any) => q
+      .eq("caseType", "booking_support").eq("userId", userId).eq("relatedMatchroomId", matchroomId).eq("bookingCaseStatus", status))
+    .take(2)));
+  return matches.flat().sort((a: any, b: any) => Number(b.createdAt) - Number(a.createdAt))[0] || null;
+}
 const BOOKING_EVIDENCE_UPLOAD_TTL_MS = 60 * 60 * 1000;
 
 export const beginBookingSupportEvidenceUpload = mutation({
@@ -1712,8 +1721,7 @@ export const createBookingSupportCase = mutation({
     const windowEndsAt = Number(room.scheduledStartAt) + durationMs + 48 * 60 * 60_000;
     const now = Date.now();
     if (now < Number(room.scheduledStartAt) || now >= windowEndsAt) throw new Error("Booking Support can be opened from the scheduled kickoff until 48 hours after the scheduled end.");
-    const tickets = await ctx.db.query("supportTickets").withIndex("by_userId", (q: any) => q.eq("userId", user._id)).take(100);
-    const existing = tickets.find((ticket: any) => ticket.caseType === "booking_support" && String(ticket.relatedMatchroomId) === String(room._id) && !["resolved_no_refund", "refund_complete", "rejected"].includes(String(ticket.bookingCaseStatus || "")));
+    const existing = await getActiveBookingSupportCaseForOwner(ctx, user._id, room._id);
     if (existing) return { ticketId: existing._id, reference: existing.reference, alreadyExists: true };
 
     const reference = `MH-CASE-${now.toString(36).toUpperCase()}-${String(user._id).slice(-4).toUpperCase()}`;
@@ -1761,8 +1769,7 @@ export const getActiveMyBookingSupportCase = query({
   handler: async (ctx, args) => {
     const user = await getAuthenticatedProfile(ctx);
     const room = await ctx.db.get(args.matchroomId);
-    const tickets = await ctx.db.query("supportTickets").withIndex("by_caseType_and_userId_createdAt", (q: any) => q.eq("caseType", "booking_support").eq("userId", user._id)).order("desc").take(100);
-    const ticket = tickets.find((row: any) => row.caseType === "booking_support" && String(row.relatedMatchroomId) === String(args.matchroomId) && !["resolved_no_refund", "refund_complete", "rejected"].includes(String(row.bookingCaseStatus || "")));
+    const ticket = await getActiveBookingSupportCaseForOwner(ctx, user._id, args.matchroomId);
     const intents = await ctx.db.query("bookingIntents")
       .withIndex("by_createdByUid_matchroomId", (q: any) => q.eq("createdByUid", user._id).eq("matchroomId", args.matchroomId))
       .take(20);

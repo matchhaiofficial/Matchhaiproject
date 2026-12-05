@@ -11,6 +11,8 @@ import { isUserHiddenFromPublic } from "./userVisibility";
 import { isAccountSuspensionActive } from "./accountStatusPolicy";
 import { syncMatchroomMembers } from "./matchroomMembers";
 import { deductWalletFunds } from "./wallet";
+import { recordMatchhaiRevenueEvent } from "./revenueAccounting";
+import { getTeamACaptainUid } from "./matchroomCaptain";
 import { readLegacyFundedPayment } from "./legacyPaymentFunding";
 import { computeAuthoritativeMatchroomPricing } from "./matchroomPricing";
 import { getSkillScoreForGame, isAutoJoinEligible, isGameEnabledForUser } from "./matchmakingEligibility";
@@ -456,7 +458,7 @@ async function getRecentRoomsForUidCandidates(
 
 function resolveResultCaptains(room: any, rv: any = {}) {
   const isResolvedHistory = rv.status === "resolved";
-  const assignedTeam1 = String(room.captainUidA || room.hostUid || "");
+  const assignedTeam1 = getTeamACaptainUid(room);
   const team1Captain = isResolvedHistory
     ? String(rv.team1Captain || assignedTeam1)
     : isCurrentRoomMember(room, assignedTeam1) ? assignedTeam1 : "";
@@ -1133,7 +1135,7 @@ async function requireRoomActor(ctx: any, room: any, allowed: Array<"host" | "ca
   const isParticipant = Array.isArray(room.playerUids) && room.playerUids.map(String).includes(actorId);
   const isCaptain = isParticipant && (
     String(room.captainUidA || "") === actorId || String(room.captainUidB || "") === actorId ||
-    (!room.captainUidA && isHost)
+    (!room.captainUidA && isHost && getTeamACaptainUid(room) === actorId)
   );
   let isZoneOwner = false;
   if (room.zoneId) {
@@ -2661,7 +2663,7 @@ function assignPlayerToTeamSlots(
 
 function getAvailableCaptainUids(room: any) {
   const captainCandidates = [
-    room.captainUidA || room.hostUid,
+    getTeamACaptainUid(room),
     room.captainUidB,
   ].filter((uid) => isCurrentRoomMember(room, String(uid || "")));
   return Array.from(new Set(captainCandidates.map((uid) => String(uid || "")).filter(Boolean)));
@@ -5313,7 +5315,7 @@ export const leave = mutation({
     // original host identity together. Keep the room/resources intact and do
     // not reach the cancellation-charge path below.
     const actorIsOriginalHost = String(room.hostUid || "") === String(actor.convexUser._id);
-    const actorIsTeamACaptain = String(room.captainUidA || room.hostUid || "") === String(actor.convexUser._id);
+    const actorIsTeamACaptain = getTeamACaptainUid(room) === String(actor.convexUser._id);
     if (actorIsOriginalHost && actorIsTeamACaptain) {
       const sideASlots = Array.isArray(room.slotsA) ? room.slotsA : [];
       const confirmedSideA = sideASlots.filter((slot: any) => slot.status === "confirmed")
@@ -5374,8 +5376,7 @@ export const leave = mutation({
     const updatedSlotsB = releaseSlot(room.slotsB || []);
     const skillStats = await buildRoomSkillStats(ctx, room.game, updatedUids);
 
-    const isCaptainA = String(room.captainUidA || "") === args.uid ||
-      (!room.captainUidA && String(room.hostUid || "") === args.uid);
+    const isCaptainA = getTeamACaptainUid(room) === args.uid;
     const isCaptainB = String(room.captainUidB || "") === args.uid;
     let successor: any = null;
     let successorTeam: "A" | "B" | null = null;
@@ -5531,7 +5532,7 @@ export const updateStatus = mutation({
       updateData.startedAt = Date.now();
       updateData.startedWithFullRoster = true;
       updateData.startedPlayerCount = getConfirmedPlayerCount(room);
-      updateData.captainUidA = room.captainUidA || room.hostUid;
+      updateData.captainUidA = getTeamACaptainUid(room) || undefined;
     }
     if (args.status === "locked") {
       updateData.isLocked = true;
@@ -5617,7 +5618,7 @@ export const submitCaptainReport = mutation({
     const actor = await requireVerifiedActor(ctx, args.captainUid);
     if (String(actor.convexUser._id) !== String(args.captainUid)) throw new Error("You can only submit your own captain report.");
     if (room.status !== "completed") throw new Error("Results can only be submitted after match completion");
-    const assignedCaptains = [String(room.captainUidA || room.hostUid || ""), String(room.captainUidB || "")].filter(Boolean);
+    const assignedCaptains = [getTeamACaptainUid(room), String(room.captainUidB || "")].filter(Boolean);
     if (!assignedCaptains.includes(String(actor.convexUser._id))) throw new Error("Only an assigned team captain can submit a match result.");
     const verificationValidation = canEnterResultVerification(room);
     if (!verificationValidation.ok) {
@@ -5891,6 +5892,12 @@ export async function performAdminCancel(
   // already spent these funds, cancellation and player refunds do not partly
   // apply and the admin can route the case for financial review.
   if (room.venuePayoutStatus === "paid" && Number(room.venuePayoutAmount || 0) > 0) {
+    const priorRoomWalletRows = await ctx.db.query("walletTransactions")
+      .withIndex("by_metadata_matchroomId", (q: any) => q.eq("metadata.matchroomId", String(room._id)))
+      .take(513);
+    if (priorRoomWalletRows.length > 512 || priorRoomWalletRows.some((row: any) => row.type === "refund" && row.status === "completed" && row.metadata?.source === "booking_support_manual_refund")) {
+      throw new Error("Cancellation after an individual Booking Support refund requires financial review to prevent duplicate payout recovery.");
+    }
     const owner = room.zoneOwnerUid ? await resolveUserByAnyId(ctx, String(room.zoneOwnerUid)) : null;
     if (!owner) throw new Error("Venue payout recovery requires financial review: venue owner not found.");
     const originalPayoutReference = room.venuePayoutReference || `venue_payout:${String(args.matchroomId)}`;
@@ -5930,6 +5937,28 @@ export async function performAdminCancel(
         note: args.note || "",
       },
     }, { allowInternalUserId: true });
+    const payoutCreatedAt = Number(originalPayout.createdAt || Date.now());
+    const payoutReferenceText = String(originalPayoutReference);
+    const revenueIdentity = `commission_recognized:${payoutReferenceText}`;
+    await recordMatchhaiRevenueEvent(ctx, {
+      idempotencyKey: revenueIdentity,
+      eventType: "commission_recognized",
+      amountMinor: Math.round(commissionAmount * 100),
+      matchroomId: args.matchroomId,
+      sourceReference: payoutReferenceText,
+      walletTransactionId: originalPayout._id,
+      createdAt: payoutCreatedAt,
+    });
+    await recordMatchhaiRevenueEvent(ctx, {
+      idempotencyKey: `commission_reversed:admin_cancel:${String(args.matchroomId)}`,
+      eventType: "commission_reversed",
+      amountMinor: -Math.round(commissionAmount * 100),
+      matchroomId: args.matchroomId,
+      sourceReference: `venue_payout_recovery:${String(args.matchroomId)}`,
+      walletTransactionId: originalPayout._id,
+      originalPayoutReference: payoutReferenceText,
+      createdAt: Date.now(),
+    });
   }
 
   const alreadyCancelled = room.status === "cancelled";
@@ -6169,7 +6198,7 @@ export const inviteToMatchroom = mutation({
     // host may invite to either team. Until Team B has a captain, any joined
     // lobby participant may help fill its open slots.
     const captainUid = args.team === "A"
-      ? (room.captainUidA || room.hostUid)
+      ? getTeamACaptainUid(room)
       : room.captainUidB;
     const captain = await resolveUserByAnyId(ctx, captainUid);
     const actor = await resolveUserByAnyId(ctx, args.fromUid);
@@ -6331,7 +6360,7 @@ async function processMatchroomLifecycle(ctx: any, matchroomId: Id<"matchrooms">
       startedAt: now,
       startedWithFullRoster: true,
       startedPlayerCount: getConfirmedPlayerCount(room),
-      captainUidA: room.captainUidA || room.hostUid,
+      captainUidA: getTeamACaptainUid(room) || undefined,
       lifecycleScheduledAt: undefined,
       lifecycleScheduledFnId: undefined,
       updatedAt: now,
@@ -6361,7 +6390,7 @@ async function processMatchroomLifecycle(ctx: any, matchroomId: Id<"matchrooms">
   }
   if (completeValidation.ok) {
     const teamTwoCaptain = refreshedRoom.captainUidB;
-    if ((!refreshedRoom.captainUidA && !refreshedRoom.hostUid) || !teamTwoCaptain) {
+    if (!getTeamACaptainUid(refreshedRoom) || !teamTwoCaptain) {
       await markInvalidResultVerificationForAdminReview(ctx, matchroomId, refreshedRoom, "missing_result_captains");
       return { changed: true, status: "admin_review" as const };
     }
@@ -6464,7 +6493,7 @@ export const syncLifecycleIfDue = mutation({
     const isCaptain = isRoomMember && (
       String(room.captainUidA || "") === actorId ||
       String(room.captainUidB || "") === actorId ||
-      (!room.captainUidA && String(room.hostUid || "") === actorId)
+      (!room.captainUidA && getTeamACaptainUid(room) === actorId)
     );
     let isZoneOwner = false;
     if (room.zoneId) {
@@ -7513,7 +7542,7 @@ export const kickFromMatchroom = mutation({
     const caller = await resolveUserByAnyId(ctx, args.callerUid);
     const player = await resolveUserByAnyId(ctx, args.playerUid);
     const roomHost = await resolveUserByAnyId(ctx, room.hostUid);
-    const captainA = await resolveUserByAnyId(ctx, room.captainUidA || room.hostUid);
+    const captainA = await resolveUserByAnyId(ctx, getTeamACaptainUid(room));
     const captainB = await resolveUserByAnyId(ctx, room.captainUidB);
     if (!caller || !player) throw new Error("User not found.");
 
@@ -7624,7 +7653,7 @@ export const transferMatchroomCaptain = mutation({
     const newCaptain = await resolveUserByAnyId(ctx, args.newCaptainUid);
     const currentCaptain = await resolveUserByAnyId(
       ctx,
-      currentCaptainUid || (args.team === "A" ? room.hostUid : undefined),
+      currentCaptainUid || (args.team === "A" ? getTeamACaptainUid(room) : undefined),
     );
     const roomHost = await resolveUserByAnyId(ctx, room.hostUid);
 
@@ -7924,7 +7953,7 @@ export const runLifecycleSweep = internalMutation({
               startedAt: now,
               startedWithFullRoster: true,
               startedPlayerCount: getConfirmedPlayerCount(room),
-              captainUidA: room.captainUidA || room.hostUid,
+              captainUidA: getTeamACaptainUid(room) || undefined,
               updatedAt: now,
             }, now));
             changedRooms += 1;

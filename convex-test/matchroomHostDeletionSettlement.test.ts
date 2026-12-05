@@ -342,6 +342,8 @@ test("Super Admin cancellation recovers venue payout and audits the platform com
       .withIndex("by_targetType_targetId", (q) => q.eq("targetType", "matchroom").eq("targetId", String(fixture.roomId))).collect(),
     playerLedger: await ctx.db.query("walletTransactions")
       .withIndex("by_userId", (q) => q.eq("userId", fixture.playerId)).order("asc").collect(),
+    revenueEvents: await ctx.db.query("matchhaiRevenueEvents")
+      .withIndex("by_matchroomId_and_eventType", (q) => q.eq("matchroomId", fixture.roomId)).collect(),
   }));
 
   expect(after.room).toMatchObject({ status: "cancelled", venuePayoutStatus: "paid", venuePayoutAmount: 450 });
@@ -376,6 +378,10 @@ test("Super Admin cancellation recovers venue payout and audits the platform com
   });
   expect(after.playerLedger.map((row) => row.type)).toEqual(["hold", "hold_capture", "refund"]);
   expect(after.playerLedger[2]?.amount).toBe(500);
+  expect(after.revenueEvents.filter((row) => row.eventType === "commission_recognized")).toHaveLength(1);
+  expect(after.revenueEvents.filter((row) => row.eventType === "commission_reversed")).toMatchObject([
+    { amountMinor: -5000, idempotencyKey: `commission_reversed:admin_cancel:${String(fixture.roomId)}` },
+  ]);
 });
 
 async function payoutRecoveryReviewFixture(input: { evidence: "missing" | "bad_commission" | "valid"; pendingWithdrawal?: boolean }) {

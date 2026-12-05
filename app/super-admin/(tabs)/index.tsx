@@ -204,7 +204,7 @@ export default function SuperAdminDashboardTab() {
     {
       label: "Platform Revenue · 30 days",
       value: formatMoney(summary?.platformRevenue?.last30Days, summary?.platformRevenue?.currency),
-      detail: "Recorded commission and cancellation fees, less commission reversals.",
+      detail: "Recorded events only; historical payout coverage is incomplete. Late reversals post on their event date.",
       icon: "paymentWallet",
       tone: COLORS.success,
       route: "/super-admin/payments",

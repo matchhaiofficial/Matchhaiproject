@@ -719,6 +719,7 @@ async function serializeSupportTicket(ctx: any, ticket: any, includeDetail = fal
     reference: ticket.reference,
     caseType: ticket.caseType,
     bookingCaseStatus: ticket.bookingCaseStatus,
+    bookingCasePreservationHold: ticket.bookingCasePreservationHold || null,
     bookingCaseCategory: ticket.bookingCaseCategory,
     bookingCaseWindowEndsAt: ticket.bookingCaseWindowEndsAt,
     bookingCaseDecisionBy: ticket.bookingCaseDecisionBy ? String(ticket.bookingCaseDecisionBy) : undefined,
@@ -4306,7 +4307,7 @@ export const updateBookingSupportCase = mutation({
   args: {
     sessionToken: v.string(),
     ticketId: v.id("supportTickets"),
-    action: v.union(v.literal("begin_investigation"), v.literal("request_information"), v.literal("record_venue_response"), v.literal("resolve_no_refund"), v.literal("reject"), v.literal("financial_review"), v.literal("approve_refund"), v.literal("execute_refund")),
+    action: v.union(v.literal("begin_investigation"), v.literal("request_information"), v.literal("record_venue_response"), v.literal("resolve_no_refund"), v.literal("reject"), v.literal("financial_review"), v.literal("approve_refund"), v.literal("execute_refund"), v.literal("preservation_hold"), v.literal("preservation_release")),
     reason: v.string(),
     refundAmount: v.optional(v.number()),
   },
@@ -4318,6 +4319,26 @@ export const updateBookingSupportCase = mutation({
     if (!reason) throw new Error("A reason or case update is required.");
     const now = Date.now();
     let caseStatus = ticket.bookingCaseStatus || "submitted";
+    if (args.action === "preservation_hold" || args.action === "preservation_release") {
+      const priorHold = ticket.bookingCasePreservationHold;
+      if (args.action === "preservation_hold") {
+        if (priorHold?.active) throw new Error("This case already has an active preservation hold.");
+        await ctx.db.patch(args.ticketId, { bookingCasePreservationHold: { active: true, placedBy: admin.profile._id, placedAt: now, reason } });
+        const evidence = await ctx.db.query("bookingSupportEvidence").withIndex("by_ticketId_createdAt", (q) => q.eq("ticketId", args.ticketId)).take(3);
+        for (const file of evidence) if (!file.deletedAt) await ctx.db.patch(file._id, { retainUntil: undefined });
+      } else {
+        if (!priorHold?.active) throw new Error("This case has no active preservation hold.");
+        await ctx.db.patch(args.ticketId, { bookingCasePreservationHold: { ...priorHold, active: false, releasedBy: admin.profile._id, releasedAt: now, releaseReason: reason } });
+        if (ticket.bookingCaseResolvedAt) {
+          const retainUntil = ticket.bookingCaseResolvedAt + 90 * 24 * 60 * 60 * 1000;
+          const evidence = await ctx.db.query("bookingSupportEvidence").withIndex("by_ticketId_createdAt", (q) => q.eq("ticketId", args.ticketId)).take(3);
+          for (const file of evidence) if (!file.deletedAt && file.storageId) await ctx.db.patch(file._id, { retainUntil });
+        }
+      }
+      await ctx.db.insert("bookingSupportEvents", { ticketId: args.ticketId, actorId: admin.profile._id, visibility: "internal", eventType: args.action, message: reason, createdAt: now });
+      await insertSuperAdminAuditLog(ctx, admin, { action: `booking_support_${args.action}`, module: "support", targetType: "supportTicket", targetId: String(args.ticketId), status: "success", reason, metadataSafe: { reference: ticket.reference, holdActive: args.action === "preservation_hold" } });
+      return { ok: true, caseStatus };
+    }
     let visibility: "public" | "internal" = "public";
     let eventType = args.action;
     if (args.action === "approve_refund") {
@@ -4471,7 +4492,9 @@ export const updateBookingSupportCase = mutation({
       caseStatus = "refund_complete";
       const evidence = await ctx.db.query("bookingSupportEvidence").withIndex("by_ticketId_createdAt", (q: any) => q.eq("ticketId", args.ticketId)).take(3);
       await ctx.db.patch(args.ticketId, { bookingCaseStatus: caseStatus, bookingCaseRefundStatus: "complete", bookingCaseDecisionBy: admin.profile._id, bookingCaseDecisionAt: now, bookingCaseResolvedAt: now, bookingCaseDecisionReason: reason, status: "resolved", updatedAt: now });
-      for (const file of evidence) await ctx.db.patch(file._id, { retainUntil: now + 90 * 24 * 60 * 60 * 1000 });
+      if (!ticket.bookingCasePreservationHold?.active) {
+        for (const file of evidence) await ctx.db.patch(file._id, { retainUntil: now + 90 * 24 * 60 * 60 * 1000 });
+      }
       await ctx.db.insert("bookingSupportEvents", { ticketId: args.ticketId, actorId: admin.profile._id, visibility: "public", eventType, message: `Refund completed: ${amount} ${contribution?.currency || "PKR"}. It has been credited to your MatchHai wallet.`, createdAt: now });
       await insertSuperAdminAuditLog(ctx, admin, { action: "booking_support_execute_refund", module: "support", targetType: "supportTicket", targetId: String(args.ticketId), status: "success", reason, metadataSafe: { reference: ticket.reference, refundAmount: amount, currency: "PKR", walletBalanceAfter: result.newBalance, venueRecoveryAmount: venueRecovery?.amount || 0, originalPayoutReference: venueRecovery?.payoutReference || null, platformShareAllocatedToRefund: venueRecovery ? Math.round((amount - venueRecovery.amount) * 100) / 100 : 0 } });
       await ctx.runMutation(internal.notifications.createCanonicalFromServer, { type: "support.booking_case_update", toUid: ticket.userId, fromUid: admin.profile._id, fromUsername: admin.profile.fullName || admin.profile.username || "MatchHai Support", status: "pending", dedupeKey: `support.booking_case_update:${String(args.ticketId)}:${now}`, dedupePolicy: "replace_active", route: `/support-cases/${String(args.ticketId)}`, title: "Refund sent to your MatchHai wallet", body: `A refund for case ${ticket.reference} has been credited to your MatchHai wallet.`, data: { ticketId: String(args.ticketId), ticketReference: ticket.reference } });
@@ -4498,7 +4521,9 @@ export const updateBookingSupportCase = mutation({
       assignedAdminId: ticket.assignedAdminId || admin.profile._id,
       updatedAt: now,
     });
-    for (const file of evidence) await ctx.db.patch(file._id, { retainUntil: now + 90 * 24 * 60 * 60 * 1000 });
+    if (!ticket.bookingCasePreservationHold?.active) {
+      for (const file of evidence) await ctx.db.patch(file._id, { retainUntil: now + 90 * 24 * 60 * 60 * 1000 });
+    }
     await ctx.db.insert("bookingSupportEvents", { ticketId: args.ticketId, actorId: admin.profile._id, visibility, eventType, message: reason, createdAt: now });
     await insertSuperAdminAuditLog(ctx, admin, {
       action: `booking_support_${args.action}`, module: "support", targetType: "supportTicket",

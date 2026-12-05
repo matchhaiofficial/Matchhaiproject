@@ -2,6 +2,7 @@ import { convexTest } from "convex-test";
 import betterAuthTest from "@convex-dev/better-auth/test";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, components } from "../convex/_generated/api";
+import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import { modules } from "../convex/test.setup";
 
@@ -62,6 +63,22 @@ describe("Booking Support intake window and ownership", () => {
     expect(stored.events[0]?.message).toContain("does not guarantee a refund");
     const retry = await f.t.withIdentity({ subject: "booking-support-player" }).mutation(api.support.createBookingSupportCase, { matchroomId: f.ids.roomId, category: "other", details: "Retry after response loss." });
     expect(retry).toMatchObject({ ticketId: result.ticketId, reference: result.reference, alreadyExists: true });
+  });
+
+  test("finds the room's active case even when it is older than 100 closed cases", async () => {
+    const f = await setup();
+    const owner = f.t.withIdentity({ subject: "booking-support-player" });
+    const active = await owner.mutation(api.support.createBookingSupportCase, { matchroomId: f.ids.roomId, category: "other", details: "Keep this open case discoverable." });
+    await f.t.run(async (ctx) => {
+      for (let i = 0; i < 105; i += 1) await ctx.db.insert("supportTickets", {
+        caseType: "booking_support", bookingCaseStatus: "resolved_no_refund", reference: `MH-CLOSED-${i}`, userId: f.ids.userId,
+        relatedMatchroomId: f.ids.roomId, issueSummary: "Closed history", conversationExcerpt: [], status: "resolved", source: "help_support_chat",
+        createdAt: f.now + i + 1, updatedAt: f.now + i + 1,
+      });
+    });
+    await expect(owner.query(api.support.getActiveMyBookingSupportCase, { matchroomId: f.ids.roomId })).resolves.toMatchObject({ ticketId: active.ticketId, canSubmit: false });
+    const retry = await owner.mutation(api.support.createBookingSupportCase, { matchroomId: f.ids.roomId, category: "other", details: "Retry must not create a duplicate." });
+    expect(retry).toMatchObject({ ticketId: active.ticketId, alreadyExists: true });
   });
 
   test("opens at kickoff, stays open immediately before the deadline, and closes at the exact boundary", async () => {
@@ -127,6 +144,15 @@ describe("Booking Support intake window and ownership", () => {
     const ordinaryQueue = await f.t.query(api.admin.listSupportTicketsPage, { sessionToken, caseType: "ordinary", status: "open", paginationOpts: { numItems: 50, cursor: null } });
     expect(ordinaryQueue.page.map((ticket) => ticket.reference)).toContain("MH-ORDINARY-QUEUE");
     expect(ordinaryQueue.page.map((ticket) => ticket.id)).not.toContain(String(result.ticketId));
+
+    await f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: result.ticketId, action: "preservation_hold", reason: "Preserve evidence for the documented review." });
+    const held = await f.t.run((ctx) => ctx.db.get(result.ticketId as Id<"supportTickets">));
+    expect(held?.bookingCasePreservationHold).toMatchObject({ active: true, placedAt: f.now, reason: "Preserve evidence for the documented review." });
+    await f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: result.ticketId, action: "preservation_release", reason: "The documented review has concluded." });
+    const released = await f.t.run((ctx) => ctx.db.get(result.ticketId as Id<"supportTickets">));
+    expect(released?.bookingCasePreservationHold).toMatchObject({ active: false, releasedAt: f.now, releaseReason: "The documented review has concluded." });
+    const holdEvents = await f.t.run((ctx) => ctx.db.query("bookingSupportEvents").withIndex("by_ticketId_createdAt", (q) => q.eq("ticketId", result.ticketId)).collect());
+    expect(holdEvents.filter((event) => event.eventType.startsWith("preservation_")).map((event) => event.eventType)).toEqual(["preservation_hold", "preservation_release"]);
 
     await f.t.mutation(api.admin.updateBookingSupportCase, { sessionToken, ticketId: result.ticketId, action: "approve_refund", refundAmount: 20, reason: "Verified service failure for an eligible participant contribution." });
     const approved = await f.t.run((ctx) => ctx.db.get(result.ticketId));
