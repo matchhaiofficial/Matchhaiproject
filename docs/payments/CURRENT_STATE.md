@@ -1,5 +1,36 @@
 # PayFast migration current state
 
+## Authoritative current state — December 6, 2026
+
+This section supersedes the chronological snapshots below. Current checkout: branch `feature/payfast-gateway-migration`; HEAD `8021a3cbe9c732476d30d5fe7415f17361000ab8`; local tracking reference `origin/feature/payfast-gateway-migration`; 200 ahead / 0 behind at inspection. The local tracking reference was not refreshed from GitHub. No fetch, push, merge, deployment, or production operation was performed.
+
+The working tree was already dirty. Modified tracked files: `.maestro/README.md`, `convex/_generated/api.d.ts`, `convex/devTeamSeed.ts`, `docs/PAGE_COVERAGE.md`, `package-lock.json`, `package.json`, and `src/services/convex/matchService.ts`. Untracked items: `docs/payfast-documentation/`, `docs/additional-provider-documents/`, and eleven `qa/mobile/stateful-flows/` YAML files. These changes are preserved. The provider files remain private/untracked and are not committed.
+
+### Implementation
+
+- `convex/payments.ts`, `convex/paymentModel.ts`, and `paymentReceipts` support a synthetic/mock top-up and recovery path only. Schema receipts require `provider: "mock"`, `environment: "synthetic"`; this is not PayFast evidence. No `convex/payfast*` adapter exists.
+- Direct Easypaisa transport, callbacks, inquiry/reconciliation, legacy readers, and provider-funded domain compatibility remain in source. PAY-017 retirement is incomplete; preserve all balances, references, obligations, and old-client readers.
+- Recent source work adds a PKR integer-paisa revenue event subledger, bounded exact-reference historical commission reconciliation, cumulative Booking Support refund allocation and venue recovery, audited preservation holds, case/history paging, and evidence lifecycle controls. See `FINANCIAL_INTEGRITY_CLOSEOUT_2026-12-05.md`, DEC-051–054, `convex/revenueAccounting.ts`, `convex/revenueReconciliation.ts`, `convex/bookingSupportEvidence.ts`, `convex/bookingSupportRetention.ts`, `convex/support.ts`, and `convex/admin.ts`.
+- Confirmed unresolved defect: a storage object can be created before its ID is durably registered; no safe ownership correlation exists for global enumeration. Unknown-ID bytes are marked unresolved and cannot safely be deleted. Complete orphan recovery is not implemented.
+- The dirty `src/services/convex/matchService.ts` change now surfaces an unsuccessful financial cancellation result instead of reporting success. It is uncommitted and has no manual acceptance evidence; preserve it and review the UI behavior separately.
+
+### Verification and acceptance
+
+The December 5 closeout records focused synthetic source tests and TypeScript/diff checks. No provider transaction, production data operation, persistent QA/production revenue reconciliation, cloud deployment, or release acceptance is claimed. No comprehensive physical-device test was run in this documentation reconciliation.
+
+The current 212 requirement statuses are 135 `NOT_STARTED`, 64 `BLOCKED`, and 13 `VERIFIED`. Provider-blocked items are all 50 `METHOD-*` and 12 `UAT-*`; `AUTH-010` and `VER-009` are the other blocked items. Milestones: M00 `VERIFIED`; M01/M02/M03/M05/M06/M07/M08 `IN_PROGRESS`; M04/M09 `BLOCKED`. PAY task counts: 16 `IN_PROGRESS`, 9 `BLOCKED`, one `VERIFIED`, one `TESTING`, and one `NOT_STARTED`. No acceptance statuses changed.
+
+The official PayFast public developer page now documents API v2.3 direct REST endpoints, inquiry and refund request references. It does not establish Matchhai Direct API entitlement, exact approved base URLs, complete signing test vectors, Raast RTP/Dynamic QR contracts, merchant method enablement, or written approval of Matchhai's financial model. Founder-reported December 5 portal status and complaint submissions are not independently verified here; complaint IDs and provider replies were not supplied.
+
+The manual checklist contains 53 app cases and one safety gate; all results remain unchecked. It maps the 212 requirements and 80 prior founder manual cards according to its generator/closeout record. It was refreshed against HEAD 8021a3c; the dirty matchService behavior remains outside manual acceptance. Word companion regenerated.
+
+### Backup and release restrictions
+
+The documented `%LOCALAPPDATA%\Matchhai-QA-Tools\backups` directory contains two `.env.local` snapshots only, not an independent source backup. No encrypted source backup was found or created. Founder action: authorize an independent destination and encrypted mechanism covering full Git history, all local commits, source, uncommitted and relevant untracked files, documentation, recovery steps, and only separately authorized QA state. Protect secrets and database contents separately.
+
+This migration is not production-ready. Do not change production configuration, run migrations/resets/builds, enable PayFast, remove Easypaisa, execute external payments, deploy, or push. Require every gate in `11_ROLLOUT_AND_ROLLBACK.md` and separate founder production authorization.
+
+## Historical checkpoint log (not current state)
 ## Local-first founder QA setup (2026-11-28)
 
 Created an isolated anonymous Convex local deployment for branch `feature/payfast-gateway-migration` at source checkpoint `7db55ee87f2de0a0d73a710b464f7b43a9cec8d9` (51 commits ahead at setup); QA changes are being committed locally. Local backend/site and Expo Metro use `192.168.1.5` ports 3210/3211/8081. Seven linked accounts are available. Player 01/02 and Zone Admin 01/02 have `synthetic_local_qa` markers and no Didit identity rows; Super Admin 01/02 have expected roles and no KYC state; Player 03 is a separate unverified player with `not_started`, zero wallet balance and no Didit row. Current observed Player 01/02 balances are PKR 19,398 and PKR 9,398. The KYC fixture actions changed no wallet fields. No real provider credentials, provider calls, production data, deployment or push were used. Payment reconciliation cron and external push delivery are disabled; global KYC bypass flags remain off.

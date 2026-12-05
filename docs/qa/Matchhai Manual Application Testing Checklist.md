@@ -1,8 +1,9 @@
 # Matchhai Manual Application Testing Checklist
 
 **Version:** 1.0
-**Generated:** 2026-12-05 (Asia/Karachi)
-**Source checkpoint:** `2a3b25bbba2618531a9db87a0e60c87995977a13` at generation; see final repository commit for this document.
+**Generated:** 2026-12-06 (Asia/Karachi)
+**Source checkpoint:** `8021a3cbe9c732476d30d5fe7415f17361000ab8` at generation; see final repository commit for this document.
+> **Current applicability:** The December 5 source checkpoint was rechecked against this checkout. The later committed revenue-reconciliation closeout changes no founder-facing payment flow; the existing manual cases remain applicable and unchecked. The working tree also contains an uncommitted `src/services/convex/matchService.ts` financial-cancellation error-handling change; it is not manual acceptance evidence and needs a focused UI review after that source change is finalized.
 **Environment:** Approved local disposable QA only; never production.
 **Tester:** ____________________    **Test date:** ____________________
 **Overall status:** ☐ Not started  ☐ In progress  ☐ Accepted  ☐ Not accepted

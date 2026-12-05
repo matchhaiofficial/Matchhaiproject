@@ -243,3 +243,6 @@ Record the final merge SHA, Convex deployment timestamp, migration results, back
 - [PostHog multiple environments](https://posthog.com/tutorials/multiple-environments)
 - Repository monitoring notes: [`docs/MONITORING.md`](./MONITORING.md)
 - Test data rules: [`docs/TEST_DATA.md`](./TEST_DATA.md)
+# Historical rollout plan — not the current PayFast migration procedure
+
+This document contains earlier production-readiness / launch procedures. Matchhai is already live. Do not execute any clean-deployment, data-seed, reset, EAS build/submission, environment-copy, EasyPaisa activation, or deployment steps here as part of the PayFast migration. The migration requires the existing data-preserving, additive, backward-compatible procedure in [docs/payments/11_ROLLOUT_AND_ROLLBACK.md](payments/11_ROLLOUT_AND_ROLLBACK.md), all current release gates, a verified independent backup, and separate founder authorization. Current checkout state is in [docs/payments/CURRENT_STATE.md](payments/CURRENT_STATE.md); it is not a production checkpoint.

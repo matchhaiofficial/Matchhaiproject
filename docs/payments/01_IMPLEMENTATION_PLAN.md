@@ -1,5 +1,26 @@
 # Complete implementation plan
 
+## Reconciled execution plan — December 6, 2026
+
+The original migration objectives below remain approved. The original source baseline and planning snapshots are historical; implementation has continued through local commits. Current source checkpoint is `8021a3cbe9c732476d30d5fe7415f17361000ab8` on `feature/payfast-gateway-migration`, with 200 commits ahead of its local tracking ref. See [CURRENT_STATE.md](CURRENT_STATE.md) for the uncommitted working-tree inventory and verification boundaries.
+
+### Remaining work in dependency order
+
+1. **Keep the current source and financial ledger safeguards intact.** Reuse the synthetic intent/receipt/application lifecycle, wallet integrity helpers, `matchhaiRevenueEvents`, exact bounded revenue reconciliation, existing booking settlement, and Booking Support refund/financial-review paths. Do not create a PayFast provider receipt by re-labeling synthetic records.
+2. **Ingest provider evidence before transport work.** Public PayFast API v2.3 now describes direct bank/wallet APIs, but merchant-specific API entitlement, environment base URLs, complete signing vectors, exact callback/inquiry financial binding, method enablement, Raast RTP/Dynamic QR contracts, Test Order ID scenarios, and written approval of Matchhai's internal-wallet/venue-settlement model remain open. Update [04_PROVIDER_CONTRACTS.md](04_PROVIDER_CONTRACTS.md) and map each response to PAY/acceptance IDs before adapter work.
+3. **Close independent legacy security work only from authoritative legacy evidence.** Preserve the Easypaisa callback URL lookup and acknowledgement/retry behavior until the actual direct callback reference fields and retry semantics are confirmed. Continue the bounded source review and specialist acceptance already tracked in PAY-005/PAY-018; do not transplant PayFast callback rules into the legacy gateway.
+4. **Complete source-supported payment foundation and verification.** Keep PAY-003/004/006/008/019 in progress until purpose coverage, retained obligations, old/deployed schema compatibility, secure configuration, provider-neutral authenticity/application boundaries, complete history, and measured usage acceptance close. There is no PayFast adapter in current source.
+5. **Complete native manual acceptance and safe QA.** Use the existing Markdown checklist and approved disposable environment only after verifying the environment identity and fixtures. Keep the 53 cases and one safety gate unchecked; no physical/native acceptance is claimed. Preserve both existing QA databases and original accounts.
+6. **After complete merchant contracts and authorization, implement the smallest approved wallet top-up slice**, then perform focused tests and authorized sandbox UAT. Bind merchant, environment, intent, order reference, amount, currency, provider transaction ID and final status from authoritative provider evidence. Keep unknown outcomes unresolved and retries bounded.
+7. **Only then integrate approved Matchroom, Team Challenge, and walk-in purposes**, reusing existing hold/capture/release and domain finalizers after verified provider receipt authority is established. Track venue/admin settlement evidence separately from internal wallet settlement.
+8. **Complete refunds, inquiry/reconciliation, reconciliation evidence, and provider acceptance per enabled method.** PayFast external refunds remain distinct from internal Matchhai wallet refunds. Do not assume partial external refund availability beyond the public API summary; confirm method/account eligibility, limits, idempotency and terminal status.
+9. **Drain and retire direct Easypaisa only after verified open attempts/refunds/disputes/late callbacks and deployed-client compatibility.** Keep all historic provider IDs and financial records readable; PAY-017/M08 stays incomplete until obligations and compatibility are evidenced.
+10. **Prepare the already-live application migration, not a clean launch.** Rehearse additive schema compatibility, old/new client behavior, backup/recovery, controlled activation and rollback. Obtain all provider, legal/commercial, security, manual and founder gates; M09 production actions require separate authorization.
+
+Do not expand into cards, static QR, RTP Later, bulk RTP, BNPL, new wallets, outlet settlement, split settlements, or other commercial scope. Do not enable hosted checkout fallback. Current support-file orphan recovery with no registered storage ID remains a documented defect; resolve it with an explicit source-supported design and tests before claiming complete evidence cleanup.
+
+The original planning claims and diagrams below describe the September/November migration baseline, not current implementation status. Their architecture and scope remain useful; use the current tracker and handover for execution order.
+
 Source baseline: `ed173e603ed6a9cca9a7a9b934411821bc78f589`. Evidence labels and authority are defined in [00_README.md](00_README.md). No implementation or application testing was performed while preparing these documents.
 
 ## 1. Objective and success criteria

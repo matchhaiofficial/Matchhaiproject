@@ -307,3 +307,10 @@ Append dated changes with responsible task/milestone, actual implementation SHA,
 - PayFast native RTP/QR, bank account, Easypaisa/JazzCash, inquiry, callbacks, refunds/reversals, reconciliation and settlement remain method-specific M04 evidence gates. No provider action, native build, deployment or push occurred.
 
 DEC-043 venue history and cent display is now committed at 727ccb0. It adds a bounded owner-indexed venue transaction page, retains pagination split/continue metadata through branch filtering, validates safe row projections, and switches the venue wallet to explicit continuation and cent-preserving display. Recovery checks passed: TypeScript, Convex 14/14, UI 3/3. These are focused slice checks only. Legacy numeric paging, lifetime collections, deployed usage/billing, device and provider acceptance remain open. No provider, connected, build, index-push, reset, deployment or push operation occurred.
+
+## 2026-12-06 ? Migration continuity reconciliation
+
+- Reconciled current source, Git state, provider API evidence, acceptance inventory, milestone/task statuses, and release gates. Current snapshot is recorded in `00_README.md`, `CURRENT_STATE.md`, and `06_MILESTONE_TRACKER.md`; the implementation handover and rollout guide now use the same status.
+- Rechecked public PayFast API v2.3 references and recalculated SHA-256 for all 17 local provider evidence files. Corrected the two additional-document hashes; originals remain untracked and excluded from export.
+- Regenerated the founder manual application checklist for December 6 with the current source checkpoint and explicit applicability note. This is a documentation artifact, not app/device test evidence.
+- The supplied `documents(1).zip` / `docs/payments.zip` archive was not present in the workspace or known attachment location, so byte comparison is not claimed. No source implementation, provider transaction, migration, deployment, or push was performed.

@@ -87,3 +87,29 @@ Readiness terms: **technical** means the documented wire behavior is complete en
 ## Recommended evidence request
 
 Use the clarification package in [04_PROVIDER_CONTRACTS.md](04_PROVIDER_CONTRACTS.md): complete terms PDFs, written Matchhai business/classification approval, versioned method-specific native API references and sandbox scenarios, direct API entitlement, signature/token vectors, authoritative inquiry/callback binding, refund/reversal rules, final settlement schedule/report, and Test Order ID definition. Do not send messages from this review; no external communication was authorized.
+# Provider evidence update — December 6, 2026
+
+This update supersedes the public-reference completeness statements in the November 27 review below. The current local merchant/provider evidence is inventoried in [04_PROVIDER_CONTRACTS.md](04_PROVIDER_CONTRACTS.md); its source files remain untracked/private and are not exported.
+
+## Newly rechecked official public developer references
+
+Reviewed [Premier PayFast production developer docs](https://premierpayfast.com/developers/) and [UAT developer docs](https://uat.premierpayfast.com/developers/) on 2026-12-06. Both identify API v2.3. Public text now documents:
+
+- Token and refresh-token operations, plus bank/instrument discovery.
+- Direct transaction sequence `/token` → `/customer/validate` → `/transaction` → `/transaction/{id}`; inquiry by basket ID is also described.
+- Wallet/account/card general flows, with issuer/customer fields and conditional HMAC-SHA256 signatures. The page lists field concatenation for several endpoints but supplies no complete test-vector suite proving the exact canonical representation for Matchhai's selected method.
+- Full/partial refund request path and a transaction response/status-code reference.
+
+The page does not provide Raast RTP or QR endpoints and does not establish Matchhai-specific access. It does not provide an approved Matchhai sandbox/live base URL, merchant key provisioning/compatibility, a complete end-to-end set of signing vectors, callback/webhook authentication and retry/ack rules, or explicit final transaction evidence that independently binds all required Matchhai financial facts. Treat it as material public API documentation, not an account-specific contract or entitlement. Obtain PayFast's written confirmation and complete controlled sandbox scenarios before implementing it. Do not adapt the hosted Merchant Integration Guide hash/callback to this Direct API.
+
+The page's card, saved-instrument, recurring and 3-D Secure features exceed Matchhai's approved scope. Do not implement or expose them. The public FAQ/marketing claims about methods, refund timings, or T+2 settlements do not supersede signed merchant terms or the founder's scope; treat them as unapproved public claims until the provider confirms Matchhai-specific commercial terms.
+
+## Current reported onboarding and outstanding complaints
+
+The December 5 portal state and two successfully submitted complaints are founder-reported; the workspace contains no portal capture, complaint IDs, or provider reply. Keep this evidence labeled reported, not independently verified. Complaint 01 requested Direct IPG/Raast native integration contracts. Complaint 02 requested approval of the Matchhai financial model and final commercial/settlement terms. See exact summarized request scope in [04_PROVIDER_CONTRACTS.md](04_PROVIDER_CONTRACTS.md). Do not contact the provider or invent complaint references.
+
+## Current readiness decision
+
+Public Direct API endpoint descriptions reduce the missing-documentation gap but do not resolve PAY-002, M04, PAY-012/012A–E, PAY-013, or PAY-020. These remain blocked on the missing contract and merchant-level authorization evidence. PayFast has not been called; no actual payment, callback, refund, settlement, QR, or provider acceptance was performed. Method lists visible in a reported portal are not merchant entitlements.
+
+The report below is a historical local evidence review as of November 27, 2026. Its original findings about the 2024 hosted integration guide remain relevant; statements that no public Direct API technical reference was available are superseded by the current API v2.3 page.

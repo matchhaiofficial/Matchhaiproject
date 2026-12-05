@@ -1,5 +1,33 @@
 # Production readiness, rollout and rollback
 
+## Current release gate status — December 6, 2026
+
+Matchhai is already live. The PayFast work is a controlled migration of the existing application and retained financial data, not a clean launch. This checkout has no PayFast source adapter, no provider transaction, no connected deployment verification, and no production authorization. The following gates remain open:
+
+| Gate | Current status | Evidence required to close |
+| --- | --- | --- |
+| Complete source-supported provider contracts | BLOCKED | Versioned method-specific API contract, request/response schemas, status semantics and authorized environment URLs. |
+| Merchant-specific Direct API/Raast entitlement | BLOCKED | Written Matchhai account enablement and key/sandbox scope confirmation for each method. |
+| Matchhai financial-model approval | BLOCKED | Written approval for internal wallet top-ups, gaming services, commission, internal refunds and Matchhai-managed venue settlements. |
+| Secure environment configuration | NOT_STARTED | Approved secret handling/configuration and environment isolation evidence; no values in docs/client. |
+| Provider authenticity and financial binding | NOT_STARTED | Official signature vectors, callback/inquiry rules and proof binding merchant, environment, intent/order, amount, currency, provider transaction ID and final state. |
+| Financial application integration | NOT_STARTED | Source implementation and regression evidence for exactly-once receipt application and domain fulfillment. Current payment receipt is synthetic-only. |
+| Automated regression | IN_PROGRESS | Focused December 5 synthetic suites are recorded; full required regression and current-source acceptance remain. |
+| Authorized sandbox transactions | BLOCKED | Complete contracts/entitlements, approved cases/Test Order ID and explicit transaction authorization. |
+| Refund/reversal verification | BLOCKED | Per-method external refund/reversal eligibility, limits, idempotency/status evidence and authorized sandbox verification. |
+| Provider reconciliation/settlement | BLOCKED | Official statement/report fields, fee/tax/refund rules and independently matched sandbox records. |
+| Android manual acceptance | NOT_STARTED | Approved current disposable environment, physical-device test records and founder acceptance. |
+| Native iOS acceptance | NOT_STARTED | Applicable custom native build and documented device acceptance, separately authorized. |
+| Security/specialist acceptance | NOT_STARTED | Independent review of current financial boundaries and callback/authenticity path. |
+| Legal/commercial review | BLOCKED | Complete current terms and review of payment, cancellation/refund, support, no-show and retention disclosures. |
+| Existing data/client compatibility | NOT_STARTED | Authorized deployed schema, historical record and supported-client compatibility evidence; no rewrite/reset. |
+| Easypaisa obligation drain | NOT_STARTED | Verified inventory and resolution/compatibility for attempts, refunds, disputes, late callbacks and old clients. |
+| Independent encrypted backup | BLOCKED | Authorized independent destination, encrypted full-source/history/uncommitted/untracked backup and verified recovery. Current documented folder is not a source backup. |
+| Migration/rollback rehearsal | NOT_STARTED | Additive live-data-compatible rehearsal, old/new client checks, in-flight payment recovery and no-duplicate financial reconciliation. |
+| Founder release authorization | NOT_STARTED | Explicit approval after all evidence gates; production activation remains separate. |
+
+No gate is closed by a public marketing claim, source-level test alone, provider account Active status, or documentation. Do not execute production commands or enable/retire a payment provider from this document alone.
+
 Venue liability visibility (DEC-040): retain matchrooms.by_zoneOwnerUid_status_resultVerificationStatus_venuePayoutStatus and original owner/status index for compatible callers. Verify actual index creation and historical absent/pending/paid markers under separate deployment authority. More than200 resolved unpaid candidates now requires full review instead of silently understating pending amounts; provide operational review before acceptance. Do not remove liabilities, rewrite markers or weaken payout/clearing policy to clear this gate. Lifetime ledger/branch-history reads remain open. No connected operation performed.
 
 

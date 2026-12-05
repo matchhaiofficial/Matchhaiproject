@@ -1,5 +1,38 @@
 # Milestone and PAY task tracker
 
+## Authoritative status snapshot — December 6, 2026
+
+Current source reviewed: `8021a3cbe9c732476d30d5fe7415f17361000ab8` on `feature/payfast-gateway-migration` (200 ahead / 0 behind the locally available tracking ref). No canonical requirement status changed in this reconciliation.
+
+| Milestone | Status | Current evidence / remaining gate |
+| --- | --- | --- |
+| M00 | VERIFIED | Baseline/workspace audit recorded; broad app and device regression remains under PAY-021. |
+| M01 | IN_PROGRESS | Financial hardening source work exists; legacy callback ordering/ack compatibility, remaining security acceptance and specialist review remain open. |
+| M02 | IN_PROGRESS | Synthetic/provider-neutral intent, receipt and application foundation exists; completeness, deployed compatibility, secure configuration, usage and acceptance remain open. |
+| M03 | IN_PROGRESS | Native synthetic wallet interface exists; founder/device/accessibility acceptance remains pending. |
+| M04 | BLOCKED | Public Direct API v2.3 now supplies more endpoint reference evidence, but merchant entitlement, exact approved bases, signing vectors and Raast/method contracts remain open. |
+| M05 | IN_PROGRESS | Wallet-funded domain flows exist; actual verified-provider receipt integration and complete journey acceptance remain unimplemented. |
+| M06 | IN_PROGRESS | Internal Booking Support refunds, revenue ledger and bounded reconciliation are source-hardened; external refunds/settlements, admin acceptance, provider reconciliation and open defects remain. |
+| M07 | IN_PROGRESS | Focused synthetic verification exists; full regression, device acceptance, usage evidence, method UAT and provider acceptance are incomplete. |
+| M08 | IN_PROGRESS | Easypaisa compatibility remains active; open obligations and deployed-client compatibility have not been verified/drained. |
+| M09 | BLOCKED | Production deployment requires all gates and separate authorization. |
+
+| PAY status | Count | PAY IDs |
+| --- | ---: | --- |
+| VERIFIED | 1 | PAY-001 |
+| IN_PROGRESS | 16 | PAY-003, PAY-004, PAY-005, PAY-006, PAY-007, PAY-008, PAY-009, PAY-010, PAY-011, PAY-014, PAY-015, PAY-016, PAY-017, PAY-018, PAY-019, PAY-022 |
+| BLOCKED | 9 | PAY-002, PAY-012, PAY-012A, PAY-012B, PAY-012C, PAY-012D, PAY-012E, PAY-013, PAY-020 |
+| TESTING | 1 | PAY-021 |
+| NOT_STARTED | 1 | PAY-023 |
+
+PAY-014 includes internal refund/revenue/source functionality completed in the December 5 closeout; it remains `IN_PROGRESS` because provider refund/reversal/settlement evidence and complete operational acceptance are outstanding. PAY-016 likewise remains `IN_PROGRESS`; its source now includes newer Booking Support/revenue functionality but not complete external settlement evidence or acceptance. Do not infer a task completion from passing focused tests.
+
+Canonical payment acceptance inventory: 212 requirements, 162 general plus 50 payment-method-specific. Current statuses are 135 `NOT_STARTED`, 64 `BLOCKED`, and 13 `VERIFIED`. The 62 provider-blocked cases are all 50 `METHOD-*` requirements plus `UAT-001`–`UAT-012`; `AUTH-010` and `VER-009` are two other blocked cases. There are no `IN_PROGRESS`, `IMPLEMENTED`, `TESTING`, or `COMPLETED` requirement rows in the canonical 212-row status field. The 13 `VERIFIED` statuses are local/source-level acceptance and do not imply provider, physical-device or production acceptance.
+
+The nine development task IDs remain `PRIV-001-A` through `PRIV-001-E`, `ENV-003`, `QA-001`, `QA-013`, and `DOC-001`. Their implementation, automation, physical acceptance, and current remaining actions are tracked in the December 5 financial closeout, founder execution tracker, and defect register; none is upgraded by this summary. Keep DEF-01 open for unknown storage-ID orphan bytes.
+
+## Historical phase reports (dated snapshots; not current status)
+
 ## Phase 05 reconciliation (2026-11-27)
 
 At starting HEAD `ca7c2c5243861cd68ef395819b31e6b4fe8d4abb` (45 commits ahead of remote), current source review found M05 wallet/domain and zone finance functions already present. Provider-funded domain integrations still depend on legacy Easypaisa funding evidence, while `payments.ts` supports synthetic top-up only. A new typed domain purpose/finalizer cannot be safely added without crossing the unresolved receipt and M01 security gates. No source gap was independently actionable; no source was changed. TypeScript passed and the focused M05 Convex set passed 154/154. M05/PAY-010/011/015 are IN_PROGRESS, not verified complete. Details and manual steps: [Phase 05 report](PHASE_05_COMPLETION_REPORT.md).

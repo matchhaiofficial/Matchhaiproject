@@ -333,7 +333,7 @@ def map_requirement(test_id: str) -> str:
 
 
 def build_markdown():
-    date = dt.date(2026, 12, 5).isoformat()
+    date = dt.date(2026, 12, 6).isoformat()
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     rows = canonical_rows()
     candidate_ids = candidate_manual_ids()
@@ -344,6 +344,7 @@ def build_markdown():
         "# Matchhai Manual Application Testing Checklist", "",
         "**Version:** 1.0", f"**Generated:** {date} (Asia/Karachi)",
         f"**Source checkpoint:** `{head}` at generation; see final repository commit for this document.",
+        "> **Current applicability:** The December 5 source checkpoint was rechecked against this checkout. The later committed revenue-reconciliation closeout changes no founder-facing payment flow; the existing manual cases remain applicable and unchecked. The working tree also contains an uncommitted `src/services/convex/matchService.ts` financial-cancellation error-handling change; it is not manual acceptance evidence and needs a focused UI review after that source change is finalized.",
         "**Environment:** Approved local disposable QA only; never production.",
         "**Tester:** ____________________    **Test date:** ____________________",
         "**Overall status:** ☐ Not started  ☐ In progress  ☐ Accepted  ☐ Not accepted", "",
