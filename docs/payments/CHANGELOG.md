@@ -1,5 +1,10 @@
 # Payment migration changelog
 
+## 2026-12-10 — Server-side Hosted Checkout token transport preparation
+
+- Added an isolated Convex-side token transport primitive with fixed documented environment endpoints, encoded request fields, minor-unit amount formatting, User-Agent, redirect rejection, bounded response parsing and generic errors.
+- Added 16 mocked unit tests and passed `npm run typecheck`; an initial typecheck found a Jest mock typing issue that was corrected and rechecked. No Convex caller, persistent provider attempt, provider request, token, IPN, financial write, UAT or production operation was added or performed. Payment acceptance and milestone statuses remain unchanged.
+
 ## 2026-12-10 — Offline Hosted Checkout form preparation
 
 - Added a pure form builder for the two documented Hosted Checkout endpoints. The helper encodes dynamic values safely, limits callbacks to HTTPS on a configured origin, requires an explicit environment, and excludes the merchant secured key.

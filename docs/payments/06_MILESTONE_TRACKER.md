@@ -1,5 +1,9 @@
 # Milestone and PAY task tracker
 
+## 10 December 2026 — server-side Hosted Checkout token transport preparation
+
+Added `convex/payfastHostedToken.ts`, an unreferenced server-side transport primitive for the documented Hosted Checkout access-token request. It uses explicit environment URLs, form encoding, PKR minor-unit formatting, a nonempty User-Agent, redirect rejection, a bounded response and generic errors; it returns only a validated `ACCESS_TOKEN`. The module has no Convex action/caller, persisted intent/attempt integration, public route or financial effect. Its fetch is mocked in 16 focused unit tests; no PayFast request or UAT occurred. The focused suite and `npm run typecheck` pass. M04 and all acceptance statuses remain unchanged.
+
 ## 10 December 2026 — Offline Hosted Checkout preparation
 
 Added `src/features/payments/payfastHostedCheckout.ts` and a focused Jest suite. The helper builds (without network access) the documented UAT or production form, HTML-escapes all dynamic fields, rejects non-HTTPS or cross-origin callbacks and invalid PKR amount strings, and never accepts a secured key. It is not connected to a payment intent, token action, WebView, IPN route or wallet mutation. Focused Jest passed 12/12; `npm run typecheck` passed. No test result for provider/UAT/device acceptance changed. M04 remains BLOCKED; PAY-007/M03 and PAY-021 remain open.

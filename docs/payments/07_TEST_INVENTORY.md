@@ -1,5 +1,9 @@
 # Persistent test inventory
 
+## 10 December 2026 — Hosted Checkout token transport unit tests
+
+`__tests__/unit/payfastHostedToken.test.ts` exercises the server-side token transport with a mocked `fetch`: sandbox/production endpoint selection, form field encoding, canonical minor-unit amount, User-Agent, input rejection before network access, provider error handling, exact `ACCESS_TOKEN` parsing, and response-size bounds. The final suite passed 16/16; `npm run typecheck` passed after the first run identified and the patch corrected a Jest mock type mismatch. No request reached PayFast; no token, payment, callback/IPN or financial write was tested. These tests do not change any of the 212 canonical requirement statuses.
+
 ## 10 December 2026 — local Hosted Checkout form preparation
 
 `__tests__/unit/payfastHostedCheckout.test.ts` passed 12/12 with `npm test -- --runInBand __tests__/unit/payfastHostedCheckout.test.ts`. Coverage is limited to local HTML form construction, endpoint selection, escaped fields, optional customer fields, and invalid input rejection. `npm run typecheck` passed. No provider request, sandbox transaction, callback/IPN, WebView/device behavior, financial application or acceptance requirement was exercised. Keep all 212 original requirement statuses unchanged.

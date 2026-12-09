@@ -1,5 +1,11 @@
 # Standalone implementation handover
 
+## 10 December 2026 — server-side token transport preparation
+
+Added `convex/payfastHostedToken.ts` as a server-only protocol primitive for Hosted Checkout token generation. It requires an explicit sandbox/production environment and server-supplied merchant configuration, derives the decimal PKR amount from integer minor units, form-encodes the documented token request, sets a nonempty User-Agent, rejects redirects, bounds response bytes, parses only the documented uppercase `ACCESS_TOKEN` field, and suppresses provider response details in errors. Added `__tests__/unit/payfastHostedToken.test.ts`; 16 tests pass with mocked fetch, and `npm run typecheck` passes. The first typecheck caught a Jest mock type mismatch that was corrected before the passing rerun. No provider request or token was obtained.
+
+This is not yet a Convex action or an integrated payment flow. It has no caller, intent/attempt persistence, request idempotency, frontend/WebView, IPN route, or financial application. Before wiring it, add an environment-aware server-owned payment intent/attempt transition and ensure every request obtains amount and basket identity from that persisted record; do not expose merchant configuration or tokens as client authority. The sanitized user-owned PHP sample under `docs/additional-provider-documents/` corroborates the documented sandbox endpoint and response field; it was not copied or staged. No UAT, deployment, production configuration, or app activation occurred. Rollback is removing the isolated token module and its unit test; no data/configuration rollback is needed.
+
 ## 10 December 2026 — offline form builder slice
 
 Added `src/features/payments/payfastHostedCheckout.ts`, a pure local form builder for the documented Hosted Checkout UAT/production URLs. It requires an explicit environment, validates positive PKR strings using integer minor-unit arithmetic, accepts only HTTPS callbacks on the configured origin, escapes all dynamic HTML attributes, emits only the documented core form fields plus optional customer mobile/email, and does not accept a secured key. Added `__tests__/unit/payfastHostedCheckout.test.ts` (12/12 passed) and ran `npm run typecheck` (passed).
