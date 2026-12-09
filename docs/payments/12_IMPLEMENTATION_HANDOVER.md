@@ -1,5 +1,21 @@
 # Standalone implementation handover
 
+## 10 December 2026 — offline form builder slice
+
+Added `src/features/payments/payfastHostedCheckout.ts`, a pure local form builder for the documented Hosted Checkout UAT/production URLs. It requires an explicit environment, validates positive PKR strings using integer minor-unit arithmetic, accepts only HTTPS callbacks on the configured origin, escapes all dynamic HTML attributes, emits only the documented core form fields plus optional customer mobile/email, and does not accept a secured key. Added `__tests__/unit/payfastHostedCheckout.test.ts` (12/12 passed) and ran `npm run typecheck` (passed).
+
+This is adapter preparation only. No React Native WebView dependency was added; no UI invokes the helper; no token request, provider call, redirect, IPN, financial write, SDK installation, UAT, production operation, or connected configuration occurred. It intentionally does not send ambiguous/undocumented signature or process fields. Matchhai still needs an authenticated server token path, a reviewed WebView/navigation integration, durable IPN acceptance, an authoritative amount binding for each enabled method, and provider entitlements before any provider-backed wallet application. All 212 acceptance rows and all PAY/milestone statuses remain unchanged. Rollback is deleting this isolated helper and test; no data or configuration rollback is needed.
+
+## 9 December 2026 continuation audit
+
+Workspace verified as `D:\matchhai_payfast`, on the approved `feature/payfast-gateway-migration` branch at `c404d89f697cdfb683f85adb9cbce2df37b85b90`. Remote `origin` points to the approved GitHub repository; the remote branch tip is `db036d6be3769a0367901f7ce28b7a13df24d908`; the local branch is 201 commits ahead and zero behind. The approved application baseline and documentation commit are ancestors. The working tree contains substantial pre-existing modified and untracked QA, payment-test, provider-document and app work. It was preserved; this audit made no source/test edits and staged nothing. Do not overwrite or include that work in migration changes without inspecting its exact diff.
+
+The repository's latest decision before this audit was DEC-054. DEC-044 is already the 27 November Phase 00 recovery entry, so the Founder-approved 9 December PayFast Hosted Checkout exception is recorded as DEC-055. DEC-004 remains historical context; OPEN-003 is resolved only for this PayFast embedded Hosted Checkout route. The SDK is not approved unchanged. Use server-generated tokens and a small internal wrapper, keep payment verification and all financial processing in Convex, and honor every security condition and explicit exclusion in DEC-055.
+
+Provider archive access was verified through the connected Drive account. The 9 December sanitized correspondence reports production Merchant ID `795495`, sandbox Merchant ID `14833`, and card-only sandbox capability. No transaction was run. The full SDK ZIP was inspected in memory and not copied into the repository. The v1.2 IPN guide was reviewed; method entitlement, authoritative amount binding, validation-data applicability beyond Static QR, PCI-DSS scope, refund IPN/resend operations, and live portal access remain open. The provider's statement that Direct inquiry/refund APIs are unavailable conflicts with partial public API v2.3 references; no account permission is established. See `04_PROVIDER_CONTRACTS.md` and DEC-055.
+
+Current PAY and milestone statuses remain those in the canonical tracker: 16 PAY tasks IN_PROGRESS, 9 BLOCKED, 1 VERIFIED, 1 TESTING and 1 NOT_STARTED; M00 VERIFIED, M01/M02/M03/M05/M06/M07/M08 IN_PROGRESS, M04/M09 BLOCKED. The 212 acceptance rows and their prior results/statuses are unchanged. No actual UAT, provider submission, production operation, deployment, push, or test was performed in this audit. Continue independent local/mocked SDK preparation and M01 work; stop only at OPEN-010/011 and unresolved financial-evidence gates.
+
 ## Phase 06B consolidated PAY-task handover (2026-11-28)
 
 This table preserves the canonical tracker statuses and distinguishes source evidence from remaining implementation and acceptance gates. A present source slice does not mean the task is complete. Provider-dependent work is blocked pending official evidence; founder/specialist/device acceptance remains separate.

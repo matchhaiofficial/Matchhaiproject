@@ -1,5 +1,15 @@
 # Milestone and PAY task tracker
 
+## 10 December 2026 — Offline Hosted Checkout preparation
+
+Added `src/features/payments/payfastHostedCheckout.ts` and a focused Jest suite. The helper builds (without network access) the documented UAT or production form, HTML-escapes all dynamic fields, rejects non-HTTPS or cross-origin callbacks and invalid PKR amount strings, and never accepts a secured key. It is not connected to a payment intent, token action, WebView, IPN route or wallet mutation. Focused Jest passed 12/12; `npm run typecheck` passed. No test result for provider/UAT/device acceptance changed. M04 remains BLOCKED; PAY-007/M03 and PAY-021 remain open.
+
+## 9 December 2026 continuation audit and decision update
+
+Current checkout is `c404d89f697cdfb683f85adb9cbce2df37b85b90` on `feature/payfast-gateway-migration`, 201 commits ahead of the verified remote tip `db036d6be3769a0367901f7ce28b7a13df24d908`. The baseline and original migration documentation commit are ancestors. A substantial dirty working tree was preserved; no acceptance result or task status was inferred from those uncommitted changes.
+
+DEC-055 records the Founder-approved narrow PayFast embedded Hosted Checkout exception to DEC-004. It resolves OPEN-003 only for this route. The reviewed SDK requires a secure internal wrapper/server token flow; method-level account entitlement, amount binding and actual-provider verification remain open. The new evidence does not unblock M04, actual UAT (OPEN-010), or production (OPEN-011). Production Merchant ID 795495 and sandbox Merchant ID 14833 are source-observed from sanitized correspondence; the sandbox was described as card-only and no transaction was run. All 212 canonical acceptance statuses and all PAY/milestone statuses below remain unchanged.
+
 ## Authoritative status snapshot — December 6, 2026
 
 Current source reviewed: `8021a3cbe9c732476d30d5fe7415f17361000ab8` on `feature/payfast-gateway-migration` (200 ahead / 0 behind the locally available tracking ref). No canonical requirement status changed in this reconciliation.

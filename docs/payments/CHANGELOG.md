@@ -1,5 +1,18 @@
 # Payment migration changelog
 
+## 2026-12-10 — Offline Hosted Checkout form preparation
+
+- Added a pure form builder for the two documented Hosted Checkout endpoints. The helper encodes dynamic values safely, limits callbacks to HTTPS on a configured origin, requires an explicit environment, and excludes the merchant secured key.
+- Added 12 focused local tests; all passed. TypeScript check passed.
+- This is not wired to the application, Convex token generation, a WebView, provider ingress or financial processing. No PayFast request or transaction occurred; acceptance and milestone statuses remain unchanged.
+
+## 2026-12-09 — DEC-055 and PayFast provider evidence reconciliation
+
+- Recorded the Founder-approved PayFast embedded Hosted Checkout exception as DEC-055 because DEC-044 was already used by the Phase 00 recovery decision. Preserved DEC-004 and all UAT/production approval gates.
+- Reviewed the supplied React Native SDK source and IPN Integration Guide v1.2 from the connected provider archive. The unchanged SDK is unsafe for use: it requires a client-side secured key, hard-codes a test signature, allows broad WebView navigation, uses substring redirect detection, and inadequately escapes HTML fields. The guide's retry, idempotency, POST and validation rules are now recorded in the provider register.
+- Reconciled sanitized correspondence: production Merchant ID 795495, sandbox Merchant ID 14833, and card-only sandbox capability. No credentials were copied, no SDK/provider files were copied into the repository, and no provider transaction or test was performed.
+- Updated the implementation plan, provider contract register, milestone tracker and handover. All 212 acceptance statuses and all PAY/milestone statuses remain unchanged; no source code changed.
+
 ## 2026-11-28 — Phase 06B residual PAY-016 review
 
 - Verified current repository checkpoint and inspected the Super Admin payment list/detail, service, admin queries, payment schema, and existing projection tests.

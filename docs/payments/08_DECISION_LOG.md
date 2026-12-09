@@ -1,5 +1,17 @@
 # Decisions, assumptions and approval boundaries
 
+### DEC-055 — PayFast embedded Hosted Checkout exception (2026-12-09)
+
+The Founder approved Option B for this PayFast integration only: PayFast's embedded Hosted Checkout React Native SDK may handle payment-method selection and issuer/payment authorization as a narrow exception to DEC-004. This does not replace Matchhai's existing financial architecture or approve hosted checkout from another provider. Preserve DEC-004 as historical context. This decision resolves OPEN-003 only for the PayFast Hosted Checkout route.
+
+Matchhai retains the surrounding customer experience, server-created payment intent and canonical amount/purpose, server-side merchant credentials and token generation, provider verification and IPN processing, wallet/booking application, idempotency, audit, recovery, and server-controlled method availability. The supplied SDK is a reviewed starting point, not an approved unchanged dependency. Never put the secured key in the app, WebView, bundle, client logs, or analytics; do not use its client token service; treat redirects as navigation signals only; verify completion from durable, validated provider evidence; constrain navigation to verified destinations; preserve HTTPS and safe form encoding; and fail closed on ambiguous requirements or evidence.
+
+The SDK source review found client-side secured-key requirements even when a pre-fetched token is supplied, a hard-coded test signature, broad WebView navigation, substring redirect matching, and insufficient HTML attribute escaping. Use an internal wrapper or replacement for the checkout form and server-generated token path; do not ship the SDK unchanged. The Hosted Checkout exception does not close per-method entitlement/contract gates or resolve the IPN amount-binding questions.
+
+This decision and the 9 December Founder handover authorize local non-production implementation and mocked/local verification only, resolving OPEN-001 for that scope. They do not authorize an actual UAT transaction or provider submission (OPEN-010), production credential/configuration changes, real-money testing, deployment, customer activation, card payments, or app-store submission (OPEN-011). Keep OPEN-002 and OPEN-005 through OPEN-012 intact. No provider transaction or production action occurred as part of this decision.
+
+The attached 9 December handover expected DEC-044, but DEC-044 is already the 27 November Phase 00 recovery decision and DEC-054 is the latest prior entry. This amendment therefore uses the next available ID, DEC-055, without renumbering or rewriting historical decisions.
+
 ### DEC-051 — Booking Support evidence, access window, and individual recovery refinement (2026-12-05)
 
 Keep Matchroom Details' unified `Report an Issue` entry routed between ordinary `Report Matchroom` moderation and Booking Support. Reports and blocks remain independent; Booking Status gains no support entry. Booking Support opens at scheduled kickoff for an authorized confirmed participant and stops accepting intake at the exact scheduled end plus 48 hours boundary. Existing case history and additional information remain accessible after intake closes. Reuse the existing Super Admin support queue and keep case financial state separate from generic ticket status.
@@ -94,9 +106,9 @@ Prepared November 26, 2026. This register replaces dependence on chat history. [
 
 | ID | Question / recommended default | Affected workstream |
 | --- | --- | --- |
-| OPEN-001 | Authorize application implementation in the separate chat; current direction approval alone is not execution | M00 onward |
+| OPEN-001 | Application implementation authorization | Resolved for the local/non-production scope in the 9 December Founder handover; no release or production authorization |
 | OPEN-002 | Per-method direct entitlements/complete contracts; enable only individually documented/tested methods | M04 / release |
-| OPEN-003 | If only hosted/component support is available, present options and security/effort; no automatic fallback | Affected method only |
+| OPEN-003 | Hosted/component exception | Resolved only for PayFast embedded Hosted Checkout under DEC-055; no other hosted fallback |
 | OPEN-004 | OTP inside Matchhai only if official account-specific model permits; prefer issuer-managed authorization | Method-specific authorization |
 | OPEN-005 | Maker/approver separation for manual financial correction/refund | Recommended safeguard; founder confirms roles/policy before active operations |
 | OPEN-006 | Refund recovery when wallet funds spent, venue allocated or payout completed | No silent negative balances or zone clawback; obtain policy |

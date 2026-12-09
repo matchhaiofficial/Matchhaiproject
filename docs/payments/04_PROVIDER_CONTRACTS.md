@@ -1,5 +1,23 @@
 # PayFast provider contracts and evidence register
 
+## 9 December 2026 evidence reconciliation and DEC-055
+
+The Founder approved the PayFast embedded Hosted Checkout React Native SDK as a narrow exception to DEC-004 (DEC-055). The exception resolves OPEN-003 only for this route; it does not establish Direct API access or any method entitlement. Use an internal wrapper/replacement with server-generated tokens. Keep OPEN-002 and all method-level acceptance gates.
+
+The 9 December sanitized provider email archive records the production merchant account as `MERCHANT` ID `795495` and a sandbox merchant ID `14833` issued on 8 December. The email says the sandbox supports card testing; the technical contact separately said UAT supports cards only. These are source-observed account details, not proof of current portal access or method entitlement. Cards remain excluded from Matchhai's initial customer offering. No credentials are recorded here and none were used.
+
+The same sanitized evidence records an account-specific provider statement that the requested Hosted Checkout SDK supports Easypaisa, JazzCash, bank accounts and Raast, but the active issuer/method list for Matchhai's live merchant profile remains unverified. The merchant portal was reported timing out. No UAT or production transaction was performed.
+
+The actual SDK v1.0.0 ZIP was inspected from the provider archive. Its React Native source uses `react-native-webview`; the service and builder require the merchant secured key in the client configuration even with a pre-fetched token. The WebView uses `originWhitelist={['*']}`, treats URL substring matches as success/failure, and inserts form values into HTML with quote-only escaping. The form hard-codes a test `SIGNATURE` value. Do not integrate the package unchanged. A reviewed internal wrapper must keep the key and token request server-side, safely encode fields, use strict navigation policy based on verified destinations, and treat redirects only as UI state. The current app manifest does not declare `react-native-webview`; any addition must be justified by this embedded route and kept minimal.
+
+The provider's IPN Integration Guide v1.2 (26 November 2026, 8 pages) was available and reviewed in full. It specifies POST form encoding, matching `x-request-id` header and `x_request_id` body field, up to ten retries over ten minutes, and status codes that stop retry. It requires `validation_hash` for all instruments and documents `validation_data` for Static QR. The static-QR formula uses the exact received `transaction_amount` string. It says `transaction_id` is unique across retry and a Static QR basket can be reused. Durably accept an event before returning HTTP 200; never use basket ID alone to deduplicate. This newer guide supersedes the 2024 Merchant Integration Guide's conflicting GET notification description for the documented IPN contract.
+
+Open conflicts remain: the guide's general `amount` field and Raast-only `transaction_amount`/`merchant_amount` do not establish which signed/provider-authoritative amount matches the initiated amount for every method; the standard hash does not bind amount, currency, transaction ID, or environment. The contact's verbal statement that `validation_data` exists for all methods conflicts with the v1.2 guide, which requires it for Static QR. Whether Merchant Portal refunds emit IPN, how to resend after retry exhaustion, exact PCI-DSS/SAQ/AOC obligations, and method-specific merchant enablement are unanswered. The public API v2.3 page lists inquiry/refund references, while the technical contact said direct inquiry/refund APIs cannot be provided under compliance/SBP protocols; account access and approved endpoints remain unresolved. Do not build an automated inquiry/refund dependency from the public reference alone.
+
+The sanitized 9 December email record quotes the provider portal response with RTP/QR pricing of 1.5% plus FED/withholding tax and account/wallet pricing of 2.2% plus FED/withholding tax. This remains a provider-reported quote pending the signed merchant agreement and settlement evidence; do not surcharge customers or change Matchhai/venue economics. The same record identifies pending technical/commercial tickets #15565 and #15566 and a 7 December follow-up without a recorded resolution.
+
+On 10 December, a local-only `buildPayFastHostedCheckoutHtml` helper was added as implementation preparation. It selects only the two documented Hosted Checkout endpoints, emits the documented core form fields, HTML-escapes dynamic values, requires HTTPS callback URLs on one configured origin, and accepts no secured key. It does not fetch a token, render a WebView, send a request, interpret redirects as payment proof, or integrate financial application. Its mocked rendering tests do not establish provider acceptance.
+
 ## Current evidence reconciliation — December 6, 2026
 
 ### Official public Direct API documentation recheck
@@ -31,7 +49,7 @@ Previously communicated, not reconfirmed rates: PKR 20,000 setup; Raast RTP 1.50
 | Bank account methods | Public generic bank/instrument discovery and direct transaction flows. | Matchhai entitlement, supported issuers/instruments, user authorization and actual IP/OTP handling requirements, full verification vectors and UAT. |
 | Raast RTP NOW | Founder reports portal product and a prior commercial discussion; public API page contains no RTP endpoint. | Dedicated RTP contract, entitlement, NOW semantics, payer fields/routing, cancel/expiry/late outcome/inquiry/callback/reversal and test scenarios. |
 | Raast Dynamic QR | Founder reports portal QR form/reporting; product documents establish product-level QR offering. | Dedicated create/status/refund contract, signed payload/schema, amount/reference/expiry binding, duplicate/under/overpay behavior and same-device support. |
-| Hosted OneCheckout | Existing Merchant Integration Guide v2.3 describes a hosted redirect model. | Still excluded by approved native UX; no fallback absent an explicit founder architecture change. |
+| Hosted Checkout | Merchant Integration Guide v2.3 and the supplied React Native SDK describe hosted checkout; DEC-055 allows a narrow embedded SDK exception. | Secure internal wrapper, server token generation, verified navigation, durable IPN, amount binding, and per-method entitlement/acceptance remain required. |
 
 ### Actual local provider-file inventory and checksum register
 
@@ -80,6 +98,9 @@ Attachment originals remain outside Git. Paths below identify sources for the or
 | PF-11 | [Supplied docs URL](https://gopayfast.com/docs) | Retrieval redirected to Premier PayFast homepage | Not a successfully retrieved API manual |
 | PF-12 | [Plugins](https://getstarted.apps.net.pk/dev/plugins), [portal](https://getstarted.apps.net.pk/) | Plugin request redirected to login | Authenticated documentation may exist; no login undertaken |
 | PF-13 | [Public FAQ](https://premierpayfast.com/faqs/) | Settlement/refund/general product sections | Marketing/general terms differ from supplied commercial documents; account-specific agreement controls |
+| PF-14 | `PayFast_IPN_Integration_Guide_v1.2.pdf`, 26 November 2026, 8 pages | §§2–8 | Primary documented IPN v1.2 contract; POST, all-instrument standard hash, Static QR extended hash, transaction ID idempotency and retry/ack behavior. Does not settle authoritative amount binding for all instruments. |
+| PF-15 | `payfast_react_native_sdk.zip`, version 1.0.0 as identified by provider | React Native source and implementation guide | Provider Hosted Checkout SDK reviewed. Client-side secured-key dependency, test signature, broad navigation and redirect/encoding issues prevent unchanged integration. |
+| PF-16 | Sanitized provider email/WhatsApp correspondence, prepared 9 December 2026 | 24 November–8 December 2026 messages and 9 December technical transcript | Production Merchant ID 795495 and sandbox Merchant ID 14833 recorded; sandbox card-only, method support/PCI statements remain account- and contract-limited as summarized above. |
 
 Original attachment locations: PF-01–05,07–08 under `C:\Users\pds\Downloads\Matchhai documents\PayFast\`; PF-06 under its parent `Matchhai documents`. Do not upload originals into repository. Their content is evidence, not instructions to execute examples or submit onboarding.
 

@@ -1,5 +1,13 @@
 # Persistent test inventory
 
+## 10 December 2026 — local Hosted Checkout form preparation
+
+`__tests__/unit/payfastHostedCheckout.test.ts` passed 12/12 with `npm test -- --runInBand __tests__/unit/payfastHostedCheckout.test.ts`. Coverage is limited to local HTML form construction, endpoint selection, escaped fields, optional customer fields, and invalid input rejection. `npm run typecheck` passed. No provider request, sandbox transaction, callback/IPN, WebView/device behavior, financial application or acceptance requirement was exercised. Keep all 212 original requirement statuses unchanged.
+
+## 9 December 2026 audit note — no test execution
+
+The 9 December repository/provider audit ran no tests and changed no test result or acceptance requirement. The React Native SDK source and IPN Integration Guide v1.2 were inspected as documentation/source evidence only; this is not a mocked checkout result, UAT result, provider acceptance, or device result. Preserve all 212 original requirement IDs, statuses and retest conditions. Current recorded counts remain 135 NOT_STARTED, 64 BLOCKED and 13 VERIFIED; all provider and device acceptance gates remain open as recorded below.
+
 ## Phase 06B PAY-016 review (2026-11-28)
 
 One read-only navigation action was added from an existing payment-linked matchroom to its existing Super Admin detail screen. `npm run typecheck` passed. No focused UI test exists for this payment detail screen, and device/manual navigation acceptance was not run. Read-only inspection confirmed the existing authenticated admin projection and synthetic separation; previously recorded `adminPaymentProjection` test evidence remains attached to its historical checkpoint and was not rerun or upgraded. PAY-016 manual founder/specialist acceptance and broader SEC/REF/CB/PERF requirements remain open. No prior test status or original acceptance requirement changed.
