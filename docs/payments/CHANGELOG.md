@@ -1,5 +1,10 @@
 # Payment migration changelog
 
+## 2026-12-10 — PayFast sandbox intent/attempt preparation
+
+- Extended the existing intent/attempt schema additively for `sandbox` and `payfast`; added internal-only owner/KYC-checked idempotent intent and attempt preparation behind an isolated development gate, with globally checked alphanumeric Basket ID/reference generation.
+- Preserved synthetic-only status/history and receipt application. Added 8 focused Convex tests; adjacent intent foundation 131 and lifecycle 41 pass serially; typecheck passes. An initial parallel run's fixture failures and contention timeouts were corrected/rechecked without changing timeouts. No provider request, token, IPN, financial write, UAT, deployment or production configuration occurred. Requirement/milestone statuses remain unchanged.
+
 ## 2026-12-10 — Server-side Hosted Checkout token transport preparation
 
 - Added an isolated Convex-side token transport primitive with fixed documented environment endpoints, encoded request fields, minor-unit amount formatting, User-Agent, redirect rejection, bounded response parsing and generic errors.

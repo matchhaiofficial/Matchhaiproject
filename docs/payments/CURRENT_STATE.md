@@ -1,6 +1,20 @@
 # PayFast migration current state
 
-## Authoritative current state — December 6, 2026
+## Authoritative current state -- December 10, 2026
+
+At the start of this continuation, branch `feature/payfast-gateway-migration` was at `b250cc2ed10b758d87c8d88165d19921ed24ac11`, 204 commits ahead of the locally available tracking reference `db036d6be3769a0367901f7ce28b7a13df24d908`. No fetch or push was performed. The approved baseline and migration-document ancestry remain intact. Pre-existing modified and untracked QA, generated API, package/app and provider-material work was preserved; migration files were staged separately.
+
+### Current PayFast implementation state
+
+- `src/features/payments/payfastHostedCheckout.ts` builds a safely escaped hosted form. `convex/payfastHostedToken.ts` contains a server-side token transport primitive with mocked tests. Neither is wired to a Convex action or app UI; no token/provider request was made.
+- Internal-only `payments.createPayFastSandboxIntent` and `payments.beginPayFastSandboxAttempt` persist an owner/KYC-bound sandbox top-up quote and one idempotent PayFast attempt behind an isolated test/dev feature gate. Provider/environment are not client-selectable; the Basket ID/reference is server-derived. No public invocation, token, IPN, receipt, wallet write or booking fulfillment exists.
+- Synthetic receipt/application and public status/history remain synthetic-only. Direct Easypaisa remains active for compatibility. Provider callback amount binding, method entitlements, written business-model approval, refunds/reconciliation and production contracts remain unresolved.
+- Verification: PayFast preparation 8/8; adjacent payment intent foundation 131/131; lifecycle 41/41; token transport 16/16; hosted form 12/12; TypeScript passes. Initial fixture/contention failures and serial reruns are recorded in `07_TEST_INVENTORY.md`; no timeout was increased.
+
+### Milestones and acceptance
+
+All 212 requirement statuses remain unchanged: 135 `NOT_STARTED`, 64 `BLOCKED`, and 13 `VERIFIED`. M00 is `VERIFIED`; M01/M02/M03/M05/M06/M07/M08 are `IN_PROGRESS`; M04/M09 remain `BLOCKED`. PAY task counts and OPEN-010/OPEN-011 gates remain unchanged. No provider transaction, UAT, production configuration, deployment, push or customer activation occurred.
+## Historical authoritative snapshot - December 6, 2026 (superseded)
 
 This section supersedes the chronological snapshots below. Current checkout: branch `feature/payfast-gateway-migration`; HEAD `8021a3cbe9c732476d30d5fe7415f17361000ab8`; local tracking reference `origin/feature/payfast-gateway-migration`; 200 ahead / 0 behind at inspection. The local tracking reference was not refreshed from GitHub. No fetch, push, merge, deployment, or production operation was performed.
 

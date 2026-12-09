@@ -7,7 +7,8 @@ import { requireCurrentUser } from "./authz";
 import { assertKycFullyVerified } from "./kycGate";
 import { checkedMinorUnits } from "./walletMoney";
 import { assertSyntheticPaymentEnvironment, isSyntheticPaymentEnvironment, configuredMockScenario,
-  paymentIntentViewValidator, paymentStatusViewValidator, paymentPurposeValidator, mockScenarioValidator, mockPaymentStateValidator } from "./paymentModel";
+  assertPayFastSandboxPreparationEnabled, paymentIntentViewValidator, payFastSandboxIntentViewValidator,
+  paymentStatusViewValidator, paymentPurposeValidator, mockScenarioValidator, mockPaymentStateValidator } from "./paymentModel";
 
 // Deterministic simulator timings/budget only; these define no provider SLA.
 const MOCK_PROMPT_DELAY_MS = 500;
@@ -195,6 +196,7 @@ export const cancelMockSimulation = internalMutation({
 });
 
 function intentView(row: Doc<"paymentIntents">) {
+  if (row.environment !== "synthetic") throw new Error("Payment intent is not available through the synthetic interface.");
   return { intentId: row._id, environment: row.environment, purpose: row.purpose,
     quote: row.quote, state: row.state, createdAt: row.createdAt };
 }
@@ -450,6 +452,105 @@ export const createIntent = mutation({
   },
 });
 
+// Internal-only preparation. No client can select the provider/environment or
+// invoke this mutation directly; no network request or financial write occurs.
+export const createPayFastSandboxIntent = internalMutation({
+  args: { purpose: paymentPurposeValidator, amount: v.number(), currency: v.literal("PKR"), requestKey: v.string() },
+  returns: payFastSandboxIntentViewValidator,
+  handler: async (ctx, args) => {
+    assertPayFastSandboxPreparationEnabled(process.env);
+    const actor = await requireCurrentUser(ctx);
+    const user = await ctx.db.get("users", actor.user._id);
+    if (!user) throw new Error("User profile not found.");
+    assertKycFullyVerified(user);
+    if (!/^[A-Za-z0-9._:-]{1,128}$/.test(args.requestKey)) throw new Error("Invalid payment request key.");
+    const amountMinor = checkedMinorUnits(args.amount);
+    const requestIdentity = JSON.stringify([1, "payfast", "sandbox", args.purpose.kind, amountMinor, args.currency]);
+    const existing = await ctx.db.query("paymentIntents")
+      .withIndex("by_userId_and_environment_and_requestKey", (q) => q.eq("userId", user._id)
+        .eq("environment", "sandbox").eq("requestKey", args.requestKey)).take(2);
+    if (existing.length > 1) throw new Error("PayFast intent identity requires review.");
+    if (existing.length) {
+      const row = existing[0];
+      if (row.environment !== "sandbox" || row.requestIdentity !== requestIdentity
+        || row.quote.amountMinor !== amountMinor || row.quote.currency !== args.currency || row.purpose.kind !== args.purpose.kind) {
+        throw new Error("Payment request key is already bound to different financial inputs.");
+      }
+      return { intentId: row._id, environment: "sandbox" as const, purpose: row.purpose,
+        quote: row.quote, state: row.state, createdAt: row.createdAt };
+    }
+    const now = Date.now();
+    const intentId = await ctx.db.insert("paymentIntents", { userId: user._id, environment: "sandbox", purpose: args.purpose,
+      quote: { version: 1, source: "customer_topup", currency: "PKR", amountMinor }, state: "created",
+      requestKey: args.requestKey, requestIdentity, createdAt: now, updatedAt: now });
+    await ctx.db.insert("paymentEvents", { intentId, actorId: user._id, kind: "intent_created", environment: "sandbox", createdAt: now });
+    return { intentId, environment: "sandbox" as const, purpose: args.purpose,
+      quote: { version: 1 as const, source: "customer_topup" as const, currency: "PKR" as const, amountMinor },
+      state: "created" as const, createdAt: now };
+  },
+});
+
+function validatedPayFastSandboxQuote(intent: Doc<"paymentIntents">) {
+  const quote = intent.quote;
+  const amount = quote.amountMinor / 100;
+  if (intent.environment !== "sandbox" || intent.state !== "created" || intent.purpose.kind !== "wallet_topup"
+    || quote.version !== 1 || quote.source !== "customer_topup" || quote.currency !== "PKR"
+    || !Number.isSafeInteger(quote.amountMinor) || quote.amountMinor <= 0
+    || checkedMinorUnits(amount) !== quote.amountMinor
+    || intent.requestIdentity !== JSON.stringify([1, "payfast", "sandbox", "wallet_topup", quote.amountMinor, "PKR"])) {
+    throw new Error("PayFast sandbox intent requires review.");
+  }
+  return { amount, amountMinor: quote.amountMinor, currency: quote.currency };
+}
+
+// Create/reuse one deterministic provider attempt before a later token action.
+// This transition does not contact PayFast or permit paid/receipt/application state.
+export const beginPayFastSandboxAttempt = internalMutation({
+  args: { intentId: v.id("paymentIntents"), requestKey: v.string() },
+  returns: v.object({ attemptId: v.id("paymentTransactions"), environment: v.literal("sandbox"), status: v.literal("created") }),
+  handler: async (ctx, args) => {
+    assertPayFastSandboxPreparationEnabled(process.env);
+    const actor = await requireCurrentUser(ctx);
+    const user = await ctx.db.get("users", actor.user._id);
+    if (!user) throw new Error("User profile not found.");
+    assertKycFullyVerified(user);
+    if (!/^[A-Za-z0-9._:-]{1,128}$/.test(args.requestKey)) throw new Error("Invalid payment attempt key.");
+    const intent = await ctx.db.get(args.intentId);
+    if (!intent || intent.userId !== user._id) throw new Error("Payment intent not found.");
+    const quote = validatedPayFastSandboxQuote(intent);
+    // Keep the provider-facing reference conservatively alphanumeric; do not
+    // assume PayFast accepts punctuation in Basket ID.
+    const orderRefNum = `PF${intent._id}`;
+    const attempts = await ctx.db.query("paymentTransactions")
+      .withIndex("by_paymentIntentId", (q) => q.eq("paymentIntentId", intent._id)).take(2);
+    const references = await ctx.db.query("paymentTransactions")
+      .withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", orderRefNum)).take(2);
+    if (attempts.length > 1) throw new Error("Payment attempt identity requires review.");
+    if (attempts.length) {
+      const row = attempts[0];
+      if (references.length !== 1 || references[0]._id !== row._id || row.provider !== "payfast"
+        || row.environment !== "sandbox" || row.paymentIntentId !== intent._id || row.userId !== user._id
+        || row.kind !== "wallet_topup" || row.currency !== quote.currency || row.amountMinor !== quote.amountMinor
+        || row.amount !== quote.amount || row.attemptRequestKey !== args.requestKey || row.status !== "created"
+        || row.processedAt !== undefined || row.checkoutToken !== undefined || row.authToken !== undefined
+        || row.receiptId !== undefined || row.providerReference !== undefined) {
+        throw new Error("PayFast attempt conflicts with its stored identity or state.");
+      }
+      return { attemptId: row._id, environment: "sandbox" as const, status: "created" as const };
+    }
+    if (references.length) throw new Error("PayFast order reference requires review.");
+    const now = Date.now();
+    const attemptId = await ctx.db.insert("paymentTransactions", {
+      provider: "payfast", paymentIntentId: intent._id, attemptRequestKey: args.requestKey,
+      environment: "sandbox", kind: "wallet_topup", status: "created", userId: user._id,
+      amount: quote.amount, amountMinor: quote.amountMinor, currency: quote.currency, orderRefNum, createdAt: now, updatedAt: now,
+    });
+    await ctx.db.insert("paymentEvents", { intentId: intent._id, actorId: user._id, kind: "attempt_created",
+      attemptId, environment: "sandbox", createdAt: now });
+    return { attemptId, environment: "sandbox" as const, status: "created" as const };
+  },
+});
+
 export const getStatus = query({
   args: { intentId: v.id("paymentIntents") },
   returns: paymentStatusViewValidator,
@@ -491,7 +592,7 @@ export const listMyHistory = query({
       throw new Error("Payment history page size must be an integer from 1 to 50.");
     }
     const result = await ctx.db.query("paymentIntents")
-      .withIndex("by_userId", (q) => q.eq("userId", actor.user._id))
+      .withIndex("by_userId_and_environment_and_createdAt", (q) => q.eq("userId", actor.user._id).eq("environment", "synthetic"))
       .order("desc").paginate(args.paginationOpts);
     const page = await Promise.all(result.page.map(async (intent) => {
       const quote = validatedSyntheticQuote(intent);

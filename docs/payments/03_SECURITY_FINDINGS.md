@@ -1,5 +1,9 @@
 # Financial security findings and threat model
 
+## 10 December 2026 — isolated sandbox intent/attempt preparation
+
+The internal-only preparation mutations add owner-derived identity, KYC enforcement, a disabled-by-default isolated sandbox gate, immutable amount/request-key binding and a global order-reference collision check before a PayFast attempt row is created. The mutations perform no network or financial write. Synthetic flows/history remain environment-scoped. Focused local tests cover ownership, KYC, configuration rejection, idempotent retries, Easypaisa-reference collision and synthetic-flow isolation. No SF finding is closed: no token action/caller, provider authentication, durable verified receipt, IPN replay/amount binding, or wallet/domain application is implemented. Production and deployed state remain unverified.
+
 ## Phase 03 provider-evidence reconciliation (2026-11-27)
 
 The seven files in `docs/payfast-documentation/` do not establish the direct legacy Easypaisa callback contract tracked under SF-10/SF-14. The 2024 PayFast guide's hosted GET notification and hash must not be used to change the separate direct Easypaisa IPN lookup order, callback references, acknowledgments, or retry behavior. The existing M01 dependency remains open; preserve current legacy behavior until authoritative legacy evidence and compatible acceptance are available. No security finding was waived or reclassified by this review. See `PROVIDER_DOCUMENTATION_REVIEW.md`.

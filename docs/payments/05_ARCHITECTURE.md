@@ -1,5 +1,11 @@
 # Payment architecture and financial invariants
 
+## 10 December 2026 — Hosted Checkout sandbox preparation boundary
+
+The existing `paymentIntents` and `paymentTransactions` tables now admit additive `sandbox` and `payfast` values while retaining legacy Easypaisa and synthetic rows. Internal-only `createPayFastSandboxIntent` and `beginPayFastSandboxAttempt` derive user ownership from the authenticated Convex identity, require KYC, use a server gate limited to an isolated test/dev deployment and `PAYFAST_ENV=sandbox`, bind idempotency to the immutable PKR minor-unit quote, reserve one globally unique alphanumeric `PF<ConvexId>` reference, and append sanitized audit events. No client API exposes these mutations. No provider call, token, checkout submission, receipt, IPN, wallet application or booking fulfillment exists in this slice. The existing synthetic history reader explicitly filters to synthetic intents, and synthetic attempt validation refuses sandbox intents.
+
+This is only a persistent preparation boundary for the approved Hosted Checkout route. The Basket ID character/length contract, callback verification and method entitlements remain unverified. Keep the environment gate disabled outside isolated tests; do not treat sandbox attempt creation as provider acceptance or financial evidence.
+
 ## Phase 03 provider boundary note (2026-11-27)
 
 The supplied PayFast Merchant Integration Guide v2.3 documents hosted web checkout and its hosted notification shape. It does not establish an approved native direct method adapter, nor complete financial receipt binding. Keep the provider-neutral intent/attempt/receipt/application core and the synthetic M03 flow unchanged. A future PayFast adapter must use separate method contracts and account entitlements; it must not reuse the hosted hash as proof of amount/currency/provider-transaction identity or import PayFast behavior into the direct Easypaisa legacy callback.

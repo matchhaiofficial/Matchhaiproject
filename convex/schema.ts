@@ -593,11 +593,12 @@ export default defineSchema({
     .index("by_phoneHash_and_status_and_updatedAt", ["phoneHash", "status", "updatedAt"]),
 
   paymentIntents: defineTable({
-    userId: v.id("users"), environment: v.literal("synthetic"), purpose: paymentPurposeValidator,
+    userId: v.id("users"), environment: v.union(v.literal("synthetic"), v.literal("sandbox")), purpose: paymentPurposeValidator,
     quote: paymentQuoteValidator, state: v.literal("created"), requestKey: v.string(), requestIdentity: v.string(),
     createdAt: v.number(), updatedAt: v.number(),
   })
     .index("by_userId_and_environment_and_requestKey", ["userId", "environment", "requestKey"])
+    .index("by_userId_and_environment_and_createdAt", ["userId", "environment", "createdAt"])
     .index("by_userId", ["userId"]),
 
   paymentReceipts: defineTable({
@@ -620,15 +621,15 @@ export default defineSchema({
     attemptId: v.optional(v.id("paymentTransactions")),
     receiptId: v.optional(v.id("paymentReceipts")),
     walletTransactionId: v.optional(v.id("walletTransactions")),
-    environment: v.literal("synthetic"), createdAt: v.number(),
+    environment: v.union(v.literal("synthetic"), v.literal("sandbox")), createdAt: v.number(),
   }).index("by_intentId", ["intentId"]),
 
   paymentTransactions: defineTable({
-    provider: v.union(v.literal("easypaisa"), v.literal("mock")),
+    provider: v.union(v.literal("easypaisa"), v.literal("mock"), v.literal("payfast")),
     paymentIntentId: v.optional(v.id("paymentIntents")),
     attemptRequestKey: v.optional(v.string()),
     receiptId: v.optional(v.id("paymentReceipts")),
-    environment: v.optional(v.literal("synthetic")),
+    environment: v.optional(v.union(v.literal("synthetic"), v.literal("sandbox"))),
     mockScenario: v.optional(mockScenarioValidator),
     mockJobId: v.optional(v.id("_scheduled_functions")),
     mockGeneration: v.optional(v.number()), mockDeadline: v.optional(v.number()), mockRecoveryCount: v.optional(v.number()),

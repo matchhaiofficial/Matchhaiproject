@@ -1,5 +1,9 @@
 # Milestone and PAY task tracker
 
+## 10 December 2026 — owner-bound PayFast sandbox intent/attempt preparation
+
+The existing intent/attempt architecture now supports an internal-only sandbox preparation path: immutable owner/KYC-checked PKR wallet-top-up intent, request-key idempotency, one `payfast` attempt with a server-derived alphanumeric reference, and an audit event. A strict feature/environment/deployment gate limits creation to isolated test/dev deployments. Synthetic history and attempt flows remain separated. No public caller, token/provider request, receipt/IPN, wallet application, booking flow, UAT or production action was added. `payfastIntentPreparation.test.ts` passes 8/8; adjacent synthetic intent foundation passes 131/131; adjacent lifecycle passes 41/41; typecheck passes. A first combined run had two new fixture failures (missing synthetic env flags) and two existing 5-second status-test timeouts under concurrent load; after correcting the fixture, affected suites passed individually without increasing timeouts. No acceptance or task status changed; M04 remains BLOCKED.
+
 ## 10 December 2026 — server-side Hosted Checkout token transport preparation
 
 Added `convex/payfastHostedToken.ts`, an unreferenced server-side transport primitive for the documented Hosted Checkout access-token request. It uses explicit environment URLs, form encoding, PKR minor-unit formatting, a nonempty User-Agent, redirect rejection, a bounded response and generic errors; it returns only a validated `ACCESS_TOKEN`. The module has no Convex action/caller, persisted intent/attempt integration, public route or financial effect. Its fetch is mocked in 16 focused unit tests; no PayFast request or UAT occurred. The focused suite and `npm run typecheck` pass. M04 and all acceptance statuses remain unchanged.

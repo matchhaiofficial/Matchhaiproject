@@ -1,5 +1,9 @@
 # Persistent test inventory
 
+## 10 December 2026 — PayFast sandbox intent/attempt preparation
+
+`npm run test:convex -- convex-test/payfastIntentPreparation.test.ts`: 8/8 passed. `paymentIntentFoundation.test.ts`: 131/131 passed. `paymentSimulationLifecycle.test.ts`: 41/41 passed; its existing fault-injection case prints an expected wallet-validation error while verifying recovery. `npm run typecheck` passed. The first combined run failed two new cases because the fixture omitted the synthetic-environment flags, then timed out two pre-existing status cases at the unchanged 5-second limit while `tsc` and three suites competed. The fixture was corrected; each affected suite then passed serially. No timeout was changed. Tests prove local schema/auth/idempotency/isolation behavior only; no provider request, UAT, IPN, token, wallet credit or booking fulfillment occurred. All 212 requirement statuses remain unchanged.
+
 ## 10 December 2026 — Hosted Checkout token transport unit tests
 
 `__tests__/unit/payfastHostedToken.test.ts` exercises the server-side token transport with a mocked `fetch`: sandbox/production endpoint selection, form field encoding, canonical minor-unit amount, User-Agent, input rejection before network access, provider error handling, exact `ACCESS_TOKEN` parsing, and response-size bounds. The final suite passed 16/16; `npm run typecheck` passed after the first run identified and the patch corrected a Jest mock type mismatch. No request reached PayFast; no token, payment, callback/IPN or financial write was tested. These tests do not change any of the 212 canonical requirement statuses.
