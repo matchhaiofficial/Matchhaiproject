@@ -4,6 +4,8 @@
 
 At the start of this continuation, branch `feature/payfast-gateway-migration` was at `b250cc2ed10b758d87c8d88165d19921ed24ac11`, 204 commits ahead of the locally available tracking reference `db036d6be3769a0367901f7ce28b7a13df24d908`. No fetch or push was performed. The approved baseline and migration-document ancestry remain intact. Pre-existing modified and untracked QA, generated API, package/app and provider-material work was preserved; migration files were staged separately.
 
+Implementation commit: `dc1e72f672e145ccf6541662156c82be6e4a778f`; the local branch is now 205 commits ahead of its available tracking reference. This commit and these docs are local; no push occurred.
+
 ### Current PayFast implementation state
 
 - `src/features/payments/payfastHostedCheckout.ts` builds a safely escaped hosted form. `convex/payfastHostedToken.ts` contains a server-side token transport primitive with mocked tests. Neither is wired to a Convex action or app UI; no token/provider request was made.

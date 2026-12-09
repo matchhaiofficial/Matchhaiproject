@@ -2,6 +2,8 @@
 
 ## 10 December 2026 — server-owned PayFast intent/attempt preparation
 
+Source and canonical payment-state changes are committed locally as `dc1e72f672e145ccf6541662156c82be6e4a778f` on `feature/payfast-gateway-migration`; the branch is now 205 commits ahead of the locally available tracking ref. The implementation and its evidence are local only; nothing was pushed.
+
 Widened the existing intent and transaction provider/environment validators additively and added an owner/environment/createdAt index for intent history. Added internal-only `payments.createPayFastSandboxIntent` and `payments.beginPayFastSandboxAttempt`. They require authenticated identity, verified KYC and `PAYFAST_HOSTED_CHECKOUT_ENABLED=1`, `PAYFAST_ENV=sandbox`, a local/test runtime and a `dev:` or isolated QA deployment. Intent/request identity binds provider, environment, purpose, PKR and integer minor units. Attempt creation reuses one deterministic alphanumeric `PF<ConvexId>` reference and checks both intent and global reference indexes transactionally. Synthetic public status/attempt/history behavior remains restricted to synthetic records; the new attempt carries no token or receipt.
 
 Tests: 8 new PayFast preparation cases, 131 existing payment-intent foundation cases and 41 lifecycle cases pass when run serially; TypeScript passes. An initial parallel run had two fixture errors and two timeout failures in legacy tests under contention; fixture flags were corrected, the affected existing suites passed serially at their original timeouts, and no test timeout changed. See `07_TEST_INVENTORY.md` for the exact run results.
