@@ -12,7 +12,6 @@ import type * as accountDeletion from "../accountDeletion.js";
 import type * as accountStatusPolicy from "../accountStatusPolicy.js";
 import type * as admin from "../admin.js";
 import type * as adminKycPolicy from "../adminKycPolicy.js";
-import type * as adminPasswordRecovery from "../adminPasswordRecovery.js";
 import type * as auth from "../auth.js";
 import type * as authz from "../authz.js";
 import type * as bookingConflicts from "../bookingConflicts.js";
@@ -131,7 +130,6 @@ declare const fullApi: ApiFromModules<{
   accountStatusPolicy: typeof accountStatusPolicy;
   admin: typeof admin;
   adminKycPolicy: typeof adminKycPolicy;
-  adminPasswordRecovery: typeof adminPasswordRecovery;
   auth: typeof auth;
   authz: typeof authz;
   bookingConflicts: typeof bookingConflicts;

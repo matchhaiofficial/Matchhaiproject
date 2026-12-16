@@ -43,14 +43,14 @@ describe("formatPakistaniPhone", () => {
 });
 
 describe("Pakistani mobile network routing", () => {
-  it("exposes the automatic option plus VeevoTech's documented PK route names", () => {
+  it("requires an explicit VeevoTech PK route and omits automatic selection", () => {
     expect(PAKISTANI_MOBILE_NETWORK_OPTIONS).toEqual([
-      { value: "", label: "Automatic (recommended)" },
       { value: "Mobilink-PK", label: "Jazz / Mobilink" },
+      { value: "Zong-PK", label: "Zong" },
       { value: "Telenor-PK", label: "Telenor" },
       { value: "Ufone-PK", label: "Ufone" },
-      { value: "Zong-PK", label: "Zong" },
     ]);
+    expect(PAKISTANI_MOBILE_NETWORK_OPTIONS.some((option) => option.value === "")).toBe(false);
     expect(isPakistaniMobileNetwork("Mobilink-PK")).toBe(true);
     expect(isPakistaniMobileNetwork("carrier.example")).toBe(false);
   });
