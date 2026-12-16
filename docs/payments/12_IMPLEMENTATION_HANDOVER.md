@@ -279,7 +279,7 @@ Protect the two existing local QA databases and original accounts. Do not reset/
 
 ## 16 December 2026 — final security checkpoint and partner QA delivery
 
-Candidate: `feature/task10-final-delivery`; security correction commit is recorded in [the QA handover](../qa/TASK-10_FINAL_SECURITY_AND_PARTNER_QA.md). The correction removes the unused public primary-admin password-recovery mutation. Better Auth email recovery remains configured. Internal bootstrap handlers remain deployment-pinned and disabled on `hip-newt-300`.
+Candidate: `feature/task10-final-delivery`; code commit `5e7e1f99c7eece93b29951f3bc248509ce830970` deployed successfully to `hip-newt-300` at 2026-12-16 12:28:43 PKT. The public recovery endpoint was removed in `33d329980cc2f7be28b88ce3c7d5165ddade69b6`. Better Auth email recovery remains configured. Internal bootstrap handlers remain deployment-pinned and disabled on `hip-newt-300`.
 
 Development-only QA verification now applies only to marked synthetic Player and Zone Admin fixture profiles on the exact `hip-newt-300` deployment. Strict KYC remains required for payment, withdrawal, and external provider paths. Global phone OTP and KYC skips remain off. Didit callbacks were corrected to the current dev webhook and QA app scheme. The isolated provider-independent synthetic payment mock is enabled on development with the `success` scenario; no test payment was started. PayFast production and provider initiation gates remain disabled.
 

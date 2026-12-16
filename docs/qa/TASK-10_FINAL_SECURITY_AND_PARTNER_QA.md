@@ -2,8 +2,9 @@
 
 Date: 2026-12-16  
 Candidate branch: `feature/task10-final-delivery`  
-Security correction commit: recorded in git after this review  
-Development deployment: `hip-newt-300`  
+Candidate code commit deployed: `5e7e1f99c7eece93b29951f3bc248509ce830970`  
+Public recovery endpoint removal commit: `33d329980cc2f7be28b88ce3c7d5165ddade69b6`  
+Development deployment: `hip-newt-300` (Convex reported functions ready at 2026-12-16 12:28:43 PKT)  
 Production deployment: unchanged; no production writes or deployment.
 
 ## Security correction
