@@ -2,6 +2,7 @@
 
 Date: 2026-12-16  
 Candidate branch: `feature/task10-final-delivery`  
+Latest reviewed candidate commit: `c35fa6fc34ceff000a1ab3d97b0fc42978896bb7`  
 Candidate code commit deployed: `5e7e1f99c7eece93b29951f3bc248509ce830970`  
 Public recovery endpoint removal commit: `33d329980cc2f7be28b88ce3c7d5165ddade69b6`  
 Development deployment: `hip-newt-300` (Convex reported functions ready at 2026-12-16 12:28:43 PKT)  
@@ -50,5 +51,5 @@ Read-only Convex inspection of `hip-newt-300` returned:
 
 The existing APK was preserved before any artifact change. Its SHA-256 is `FD3AE51EB55203D1576C6E7DF6BADF8689530FB713DE7703932A4614A948FE86`, size 137,852,594 bytes, package `com.ovaisto.matchhai.qa`, and on-disk timestamp 2026-12-15 18:50:53 UTC. The deployment App Links fingerprint matches the previously recorded QA signing fingerprint. Current local `apksigner` could not run because Java is unavailable; the prior APK’s certificate was not freshly verified.
 
-The embedded bundle still references `happy-otter-123.convex.cloud`; this APK is not the final partner distribution artifact. EAS access is confirmed for `@matchhai/matchhai` project `cc63aac8-7e68-4dbc-9e95-c59e145fb7b4`. The resolved QA profile uses package `com.ovaisto.matchhai.qa`, development backend `hip-newt-300`, isolated EAS Update channel `qa`, and `developmentClient: false`. EAS reports no Android credentials for the QA package. Local SDK tools are present, but bounded searches found only debug keystores and no established QA signing key. No replacement key was generated and no build was started, as required. No emulator or physical device was attached. Distribution remains on hold until the established QA signing key is recovered or the Founder explicitly decides to authorize a new QA signing identity.
+The embedded bundle still references `happy-otter-123.convex.cloud`; this APK is not the final partner distribution artifact. EAS access is confirmed for `@matchhai/matchhai` project `cc63aac8-7e68-4dbc-9e95-c59e145fb7b4` ([dashboard](https://expo.dev/accounts/matchhai/projects/matchhai)). The resolved QA profile uses package `com.ovaisto.matchhai.qa`, development backend `hip-newt-300`, isolated EAS Update channel `qa`, and `developmentClient: false`. EAS reports no Android credentials for the QA package. Local SDK tools are present, but bounded searches found only debug keystores and no established QA signing key. No replacement key was generated and no build was started, as required. No emulator or physical device was attached. Distribution remains on hold until the established QA signing key is recovered or the Founder explicitly decides to authorize a new QA signing identity.
 
