@@ -220,5 +220,3 @@ test("production booking preparation reserves the pilot budget and uses a mocked
   await t.mutation(internal.payments.fulfillPayFastDomainReceipt, { receiptId: reconciled.receiptId });
   expect(await t.run((ctx) => ctx.db.query("walletTransactions").collect())).toHaveLength(1);
 });
-
-\n

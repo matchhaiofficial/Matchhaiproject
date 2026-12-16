@@ -23,5 +23,3 @@ export function payFastSandboxAttemptMerchantId(
   if (snapshot === undefined) return "14833";
   return isPayFastSandboxMerchantId(snapshot) ? snapshot : null;
 }
-
-\n
