@@ -73,7 +73,7 @@ export default function RequestDetail() {
     async function fetchRequest() {
       if (!id) return;
       try {
-        const result = await getAdminZoneById(id, { forceRefresh: true });
+        const result = await getAdminZoneById(id);
         if (result.ok && result.data) {
           setRequest(result.data);
         }

@@ -9,6 +9,7 @@ import {
   type ActionCtx,
 } from "./_generated/server";
 import { assertSyntheticDataResetAllowed, getRuntimeEnv } from "./runtimeEnv";
+import { hasPayFastSubmissionAuditEventsReference } from "./payfastSubmissionEvidence";
 
 const REQUIRED_CONFIRMATION = "WIPE_ALL_MATCHHAI_DATA";
 const RESET_ENABLED_ENV = "MATCHHAI_FULL_RESET_ENABLED";
@@ -25,6 +26,7 @@ const PROTECTED_ZONES = [
 ] as const;
 
 const APP_TABLES_IN_DELETE_ORDER = [
+  "payfastIpnInbox",
   "supportAgentRateLimits",
   "supportAgentAuditLogs",
   "supportTicketNotes",
@@ -71,14 +73,13 @@ const APP_TABLES_IN_DELETE_ORDER = [
   "users",
 ] as const;
 
+// The 0.13 component no longer exposes the legacy OIDC Provider tables;
+// leave their undeclared historical documents untouched. JWKS stays infrastructure.
 const AUTH_MODELS_IN_DELETE_ORDER = [
   "session",
   "account",
   "verification",
   "twoFactor",
-  "oauthAccessToken",
-  "oauthConsent",
-  "oauthApplication",
   "rateLimit",
   "user",
 ] as const;
@@ -87,9 +88,6 @@ const AUTH_MODELS_WITH_USER_ID = new Set([
   "session",
   "account",
   "twoFactor",
-  "oauthAccessToken",
-  "oauthConsent",
-  "oauthApplication",
 ]);
 
 type AppTableName = (typeof APP_TABLES_IN_DELETE_ORDER)[number];
@@ -248,9 +246,6 @@ async function deleteAuthModelBatch(
     case "session":
     case "account":
     case "twoFactor":
-    case "oauthAccessToken":
-    case "oauthConsent":
-    case "oauthApplication":
       return (await ctx.runMutation(components.betterAuth.adapter.deleteMany, {
         input: {
           model,
@@ -305,6 +300,14 @@ export const deleteApplicationTableBatch = internalMutation({
   handler: async (ctx, args) => {
     assertSyntheticDataResetAllowed();
     assertAppTableName(args.tableName);
+    if (args.tableName === "paymentEvents" || args.tableName === "paymentTransactions") {
+      if (await ctx.runQuery(hasPayFastSubmissionAuditEventsReference, {})) {
+        throw new Error("Refusing to reset PayFast provider-submission audit evidence.");
+      }
+    }
+    if (args.tableName === "payfastIpnInbox" && await ctx.db.query("payfastIpnInbox").first()) {
+      throw new Error("Refusing to reset durable PayFast callback evidence; export and resolve it first.");
+    }
     const protectedZoneIds = new Set(args.protectedZoneIds);
     const protectedOwnerIds = new Set(args.protectedOwnerIds);
     const result = await ctx.db.query(args.tableName).paginate({
@@ -410,6 +413,10 @@ export const wipeAllData = action({
     }
     if (!args.includeAuth) {
       throw new Error("includeAuth must be true for a complete MatchHai reset.");
+    }
+
+    if (await ctx.runQuery(hasPayFastSubmissionAuditEventsReference, {})) {
+      throw new Error("Refusing to reset PayFast provider-submission audit evidence.");
     }
 
     const protectedZones = await findProtectedZones(ctx);

@@ -7,20 +7,19 @@
  * deliberately kept separate from the user-facing labels because VeevoTech
  * expects the network names in this exact `*-PK` form.
  *
- * An empty value means automatic routing: the server performs its best-effort
- * MNP/HRL lookup and omits `receivernetwork` when lookup is unavailable.
+ * Registration requires an explicit mobile network selection. Empty string is
+ * retained as the onboarding store's unselected state and is not a valid route.
  */
 export const PAKISTANI_MOBILE_NETWORK_OPTIONS = [
-    { value: "", label: "Automatic (recommended)" },
     { value: "Mobilink-PK", label: "Jazz / Mobilink" },
+    { value: "Zong-PK", label: "Zong" },
     { value: "Telenor-PK", label: "Telenor" },
     { value: "Ufone-PK", label: "Ufone" },
-    { value: "Zong-PK", label: "Zong" },
 ] as const;
 
-export type PakistaniMobileNetwork = typeof PAKISTANI_MOBILE_NETWORK_OPTIONS[number]["value"];
+export type PakistaniMobileNetwork = typeof PAKISTANI_MOBILE_NETWORK_OPTIONS[number]["value"] | "";
 
-export function isPakistaniMobileNetwork(value: string): value is PakistaniMobileNetwork {
+export function isPakistaniMobileNetwork(value: string): value is Exclude<PakistaniMobileNetwork, ""> {
     return PAKISTANI_MOBILE_NETWORK_OPTIONS.some((option) => option.value === value);
 }
 

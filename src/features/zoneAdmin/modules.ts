@@ -71,7 +71,7 @@ export const ZONE_ADMIN_MODULES: ZoneAdminModule[] = [
   {
     id: "wallet",
     title: "Wallet",
-    description: "Earnings, matchroom payouts, and withdrawal requests",
+    description: "Wallet earnings, matchroom credits, and withdrawal requests",
     route: "/zone/wallet",
     icon: "wallet",
     tag: "Finance",

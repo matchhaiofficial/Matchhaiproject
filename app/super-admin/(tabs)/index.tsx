@@ -135,7 +135,7 @@ export default function SuperAdminDashboardTab() {
     else setRefreshing(true);
     try {
       const [summaryResult, roomsResult] = await Promise.all([
-        getDashboardSummary({ forceRefresh: true }),
+        getDashboardSummary(),
         getSuperAdminMatchrooms(),
       ]);
       if (!summaryResult.ok) throw new Error(summaryResult.message);
@@ -368,7 +368,7 @@ export default function SuperAdminDashboardTab() {
                 />
                 <AdminQuickActionCard
                   title="Withdrawals"
-                  description="Process payout requests"
+                  description="Review withdrawal requests"
                   icon="wallet"
                   badgeLabel={badgeLabels.withdrawals}
                   iconColor={COLORS.success}

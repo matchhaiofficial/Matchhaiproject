@@ -96,7 +96,7 @@ async function assertHoldRemainder(ctx: MutationCtx, userId: Id<"users">, refere
   if (remaining < checkedMinorUnits(amount)) throw new Error("Amount exceeds the original wallet hold remainder.");
 }
 
-async function assertRefundRemainder(ctx: MutationCtx, userId: Id<"users">, amount: number, metadata: any) {
+async function assertRefundRemainder(ctx: MutationCtx, userId: Id<"users">, amount: number, metadata: any): Promise<Id<"walletTransactions">> {
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) {
     throw new Error("Refund requires original payment evidence.");
   }
@@ -156,7 +156,20 @@ async function assertRefundRemainder(ctx: MutationCtx, userId: Id<"users">, amou
     remaining -= checkedMinorUnits(row.amount);
     if (remaining < 0) throw new Error("Original payment was already over-refunded; financial review required.");
   }
+  const externalRefunds = await ctx.db.query("paymentRefunds")
+    .withIndex("by_originalWalletTransactionId", (q) => q.eq("originalWalletTransactionId", original._id)).take(513);
+  if (externalRefunds.length > 512) throw new Error("Provider refund history requires financial review.");
+  for (const refund of externalRefunds) {
+    if (refund.kind !== "provider_original_instrument" || refund.status === "failed") continue;
+    if (refund.userId !== userId || refund.originalWalletTransactionId !== original._id
+      || !Number.isSafeInteger(refund.amountMinor) || refund.amountMinor <= 0) {
+      throw new Error("Provider refund accounting requires financial review.");
+    }
+    remaining -= refund.amountMinor;
+    if (remaining < 0) throw new Error("Provider and wallet refunds exceed the original payment; financial review required.");
+  }
   if (remaining < checkedMinorUnits(amount)) throw new Error("Amount exceeds the original payment refund remainder.");
+  return original._id;
 }
 
 export async function interruptAccountDeletionForIncomingFunds(ctx: any, user: any, reason: string) {
@@ -224,7 +237,7 @@ const customerWalletMetadataValidator = v.object({
   source: v.optional(v.string()), matchroomId: v.optional(v.string()), intentId: v.optional(v.string()),
   bookingIntentId: v.optional(v.string()), zoneId: v.optional(v.string()), branchId: v.optional(v.string()),
   bankName: v.optional(v.string()), accountNumberMasked: v.optional(v.string()),
-  provider: v.optional(v.string()), orderRefNum: v.optional(v.string()), paymentMethod: v.optional(v.string()),
+  provider: v.optional(v.string()), orderRefNum: v.optional(v.string()), providerReference: v.optional(v.string()), paymentMethod: v.optional(v.string()),
   environment: v.optional(v.literal("synthetic")), verification: v.optional(v.literal("synthetic")),
 });
 
@@ -233,7 +246,7 @@ function knownPaymentMethod(value: unknown): string | null {
 }
 
 function knownProvider(value: unknown): string | null {
-  return typeof value === "string" && ["easypaisa", "matchhai_wallet", "mock"].includes(value) ? value : null;
+  return typeof value === "string" && ["easypaisa", "matchhai_wallet", "mock", "payfast"].includes(value) ? value : null;
 }
 
 function safeMaskedNumber(value: unknown): string | null {
@@ -246,7 +259,7 @@ function knownPhoneSource(value: unknown): string | null {
 
 function customerWalletMetadata(metadata: any) {
   const result: Record<string, string> = {};
-  for (const key of ["source", "matchroomId", "intentId", "bookingIntentId", "zoneId", "branchId", "bankName", "orderRefNum"]) {
+  for (const key of ["source", "matchroomId", "intentId", "bookingIntentId", "zoneId", "branchId", "bankName", "orderRefNum", "providerReference"]) {
     if (typeof metadata?.[key] === "string" && metadata[key].length <= 256) result[key] = metadata[key];
   }
   const masked = safeMaskedNumber(metadata?.accountNumberMasked);
@@ -805,6 +818,39 @@ export const createZoneWithdrawalTransaction = mutation({
 // WALLET MUTATIONS
 // ============================================
 
+type AddFundsArgs = { amount: number; userId?: Id<"users">; reference: string; metadata?: any };
+
+// Shared transaction-local wallet credit primitive. Receipt application calls
+// this directly so the balance, ledger, receipt, attempt, and payment event all
+// commit or roll back in the same Convex mutation.
+export async function addFundsInTransaction(ctx: MutationCtx, args: AddFundsArgs): Promise<{ newBalance: number }> {
+  checkedMinorUnits(args.amount);
+  const reference = String(args.reference || "").trim();
+  if (!reference) throw new Error("addFunds requires a non-empty deterministic reference for idempotency.");
+  const user = await getWalletUserRecord(ctx, args.userId, { allowInternalUserId: true });
+  const existing = await findMatchingWalletOperation(ctx, user._id, "deposit", args.amount, reference, args.metadata);
+  if (existing) return { newBalance: user.walletBalance ?? 0 };
+
+  const currentBalance = user.walletBalance ?? 0;
+  const newBalance = walletSum(currentBalance, args.amount);
+  const now = Date.now();
+  const deletionPatch = await interruptAccountDeletionForIncomingFunds(ctx, user, "new wallet funds arrived");
+  await ctx.db.patch(user._id, { walletBalance: newBalance, ...deletionPatch, updatedAt: now });
+  const walletTransactionId = await ctx.db.insert("walletTransactions", { userId: user._id, type: "deposit",
+    amount: args.amount, status: "completed", reference, metadata: args.metadata, createdAt: now });
+  if (args.metadata?.source === "matchroom_completion_payout") {
+    const grossMinor = checkedMinorUnits(Number(args.metadata.grossAmount));
+    const commissionMinor = checkedMinorUnits(Number(args.metadata.platformShareAmount), true);
+    const matchroomId = ctx.db.normalizeId("matchrooms", String(args.metadata.matchroomId || ""));
+    if (!matchroomId) throw new Error("Payout revenue event is missing a valid matchroom reference.");
+    if (commissionMinor > grossMinor) throw new Error("Payout commission exceeds the verified gross amount.");
+    await recordMatchhaiRevenueEvent(ctx, { idempotencyKey: `commission_recognized:${reference}`,
+      eventType: "commission_recognized", amountMinor: commissionMinor, matchroomId,
+      sourceReference: reference, walletTransactionId, originalPayoutReference: reference, createdAt: now });
+  }
+  return { newBalance };
+}
+
 // Add funds to wallet (manual top-up)
 export const addFunds = internalMutation({
   args: {
@@ -820,60 +866,7 @@ export const addFunds = internalMutation({
     metadata: v.optional(v.any()),
   },
   returns: v.object({ newBalance: v.number() }),
-  handler: async (ctx, args) => {
-    checkedMinorUnits(args.amount);
-
-    const reference = String(args.reference || "").trim();
-    if (!reference) {
-      throw new Error("addFunds requires a non-empty deterministic reference for idempotency.");
-    }
-
-    const user = await getWalletUserRecord(ctx, args.userId, { allowInternalUserId: true });
-    const existing = await findMatchingWalletOperation(ctx, user._id, "deposit", args.amount, reference, args.metadata);
-    if (existing) {
-      // Idempotent no-op: this credit was already applied under the same reference.
-      return { newBalance: user.walletBalance ?? 0 };
-    }
-
-    const currentBalance = user.walletBalance ?? 0;
-    const newBalance = walletSum(currentBalance, args.amount);
-    const now = Date.now();
-    const deletionPatch = await interruptAccountDeletionForIncomingFunds(ctx, user, "new wallet funds arrived");
-
-    // Update user wallet balance
-    await ctx.db.patch(user._id, {
-      walletBalance: newBalance,
-      ...deletionPatch,
-      updatedAt: now,
-    });
-
-    // Create wallet transaction record
-    const walletTransactionId = await ctx.db.insert("walletTransactions", {
-      userId: user._id,
-      type: "deposit",
-      amount: args.amount,
-      status: "completed",
-      reference,
-      metadata: args.metadata,
-      createdAt: now,
-    });
-
-    if (args.metadata?.source === "matchroom_completion_payout") {
-      const grossMinor = checkedMinorUnits(Number(args.metadata.grossAmount));
-      const commissionMinor = checkedMinorUnits(Number(args.metadata.platformShareAmount), true);
-      const matchroomId = ctx.db.normalizeId("matchrooms", String(args.metadata.matchroomId || ""));
-      if (!matchroomId) throw new Error("Payout revenue event is missing a valid matchroom reference.");
-      if (commissionMinor > grossMinor) throw new Error("Payout commission exceeds the verified gross amount.");
-      await recordMatchhaiRevenueEvent(ctx, {
-        idempotencyKey: `commission_recognized:${reference}`,
-        eventType: "commission_recognized", amountMinor: commissionMinor,
-        matchroomId,
-        sourceReference: reference, walletTransactionId, originalPayoutReference: reference, createdAt: now,
-      });
-    }
-
-    return { newBalance };
-  },
+  handler: addFundsInTransaction,
 });
 
 export const holdFunds = internalMutation({
@@ -927,6 +920,86 @@ export const holdFunds = internalMutation({
       alreadyApplied: false,
     };
   },
+});
+
+// A verified PayFast booking receipt funds this hold directly. It must not be
+// represented as a customer wallet deposit: the provider funds the booking
+// reservation, while the receipt remains the source of payment evidence.
+export async function holdPayFastBookingReceiptFundsInTransaction(
+  ctx: MutationCtx,
+  args: { receiptId: Id<"paymentReceipts">; userId: Id<"users">; intentId: Id<"bookingIntents">;
+    amount: number; reference: string; metadata?: Record<string, unknown> },
+) {
+    checkedMinorUnits(args.amount);
+    const receipt = await ctx.db.get("paymentReceipts", args.receiptId);
+    const intent = await ctx.db.get("bookingIntents", args.intentId);
+    if (!receipt || receipt.provider !== "payfast") throw new Error("PayFast booking hold requires a provider receipt.");
+    const paymentIntent = await ctx.db.get("paymentIntents", receipt.intentId);
+    const attempt = await ctx.db.get("paymentTransactions", receipt.attemptId);
+    const ipnEvidence = await ctx.db.get("payfastIpnInbox", receipt.verificationEvidenceId);
+    const tokenEvent = receipt.environment === "sandbox" ? await ctx.db.get("paymentEvents", receipt.tokenIssueEventId) : null;
+    const financialReview = receipt.environment === "production"
+      ? await ctx.db.get("payfastFinancialReviews", receipt.reconciliationEvidenceId)
+      : null;
+    const sandboxEvidenceValid = receipt.environment !== "sandbox"
+      || Boolean(tokenEvent && tokenEvent.kind === "payfast_token_issued" && tokenEvent.attemptId === attempt?._id);
+    const productionEvidenceValid = receipt.environment !== "production"
+      || Boolean(financialReview && financialReview.attemptId === attempt?._id
+        && financialReview.intentId === paymentIntent?._id && financialReview.inboxId === ipnEvidence?._id
+        && financialReview.transactionId === receipt.providerTransactionId
+        && financialReview.amountMinor === receipt.amountMinor && financialReview.currency === "PKR"
+        && financialReview.merchantId === "795495" && receipt.merchantId === "795495");
+    if (!receipt || receipt.provider !== "payfast" || !["sandbox", "production"].includes(receipt.environment)
+      || receipt.verification !== "payfast_ipn" || receipt.outcome !== "paid"
+      || receipt.applicationState !== "pending" || receipt.fulfillmentState !== "pending"
+      || receipt.userId !== args.userId || receipt.amountMinor !== Math.round(args.amount * 100)
+      || !intent || intent.createdByUid !== args.userId || !paymentIntent || !attempt || !ipnEvidence
+      || paymentIntent.userId !== args.userId || paymentIntent.purpose.kind !== "booking_intent"
+      || paymentIntent.purpose.bookingIntentId !== intent._id || paymentIntent.quote.source !== "booking_intent"
+      || paymentIntent.quote.bookingIntentId !== intent._id || paymentIntent.quote.matchroomId !== intent.matchroomId
+      || paymentIntent.quote.amountMinor !== receipt.amountMinor || paymentIntent.quote.currency !== "PKR"
+      || attempt.paymentIntentId !== paymentIntent._id || attempt.userId !== args.userId
+      || attempt.status !== "paid" || attempt.receiptId !== receipt._id || attempt.amountMinor !== receipt.amountMinor
+      || attempt.environment !== receipt.environment || attempt.currency !== "PKR"
+      || ipnEvidence.environment !== receipt.environment || ipnEvidence.state !== "verified" || ipnEvidence.attemptId !== attempt._id
+      || ipnEvidence.transactionId !== receipt.providerTransactionId || !sandboxEvidenceValid || !productionEvidenceValid) {
+      throw new Error("PayFast booking hold requires verified matching receipt evidence.");
+    }
+
+    const rows = await ctx.db.query("walletTransactions").withIndex("by_reference", (q) => q.eq("reference", args.reference)).take(2);
+    if (rows.length > 1) throw new Error("PayFast booking hold identity requires review.");
+    const existing = rows[0];
+    if (existing) {
+      if (existing.userId !== args.userId || existing.type !== "hold" || existing.status !== "completed"
+        || existing.amount !== args.amount || existing.metadata?.paymentReceiptId !== String(receipt._id)
+        || existing.metadata?.intentId !== String(intent._id)) throw new Error("PayFast booking hold conflicts with existing ledger history.");
+      const [user, resolutions] = await Promise.all([
+        ctx.db.get("users", args.userId),
+        ctx.db.query("walletTransactions").withIndex("by_metadata_originalHoldReference",
+          (q) => q.eq("metadata.originalHoldReference", args.reference)).take(2),
+      ]);
+      if (!user || checkedMinorUnits(Number(user.walletHeldBalance || 0), true) < checkedMinorUnits(args.amount)
+        || resolutions.length) throw new Error("PayFast booking hold history requires review.");
+      return { walletTransactionId: existing._id, alreadyApplied: true };
+    }
+    const user = await ctx.db.get("users", args.userId);
+    if (!user) throw new Error("Booking payer profile not found.");
+    const heldBalance = Number(user.walletHeldBalance || 0);
+    if (!Number.isFinite(heldBalance) || heldBalance < 0) throw new Error("Wallet held balance requires review.");
+    await ctx.db.patch(user._id, { walletHeldBalance: walletSum(heldBalance, args.amount), updatedAt: Date.now() });
+    const walletTransactionId = await ctx.db.insert("walletTransactions", {
+      userId: user._id, type: "hold", amount: args.amount, status: "completed", reference: args.reference,
+      metadata: { ...(args.metadata || {}), source: "booking_intent_payfast_receipt_hold", provider: "payfast",
+        paymentReceiptId: String(receipt._id), intentId: String(intent._id) }, createdAt: Date.now(),
+    });
+    return { walletTransactionId, alreadyApplied: false };
+}
+
+export const holdPayFastBookingReceiptFunds = internalMutation({
+  args: { receiptId: v.id("paymentReceipts"), userId: v.id("users"), intentId: v.id("bookingIntents"),
+    amount: v.number(), reference: v.string(), metadata: v.optional(v.any()) },
+  returns: v.object({ walletTransactionId: v.id("walletTransactions"), alreadyApplied: v.boolean() }),
+  handler: holdPayFastBookingReceiptFundsInTransaction,
 });
 
 export const releaseHeldFunds = internalMutation({
@@ -1159,7 +1232,12 @@ export async function refundFundsInTransaction(ctx: MutationCtx, args: {
       };
     }
 
-    await assertRefundRemainder(ctx, user._id, args.amount, args.metadata);
+    const originalWalletTransactionId = await assertRefundRemainder(ctx, user._id, args.amount, args.metadata);
+    const refundKey = args.reference.trim();
+    if (!refundKey) throw new Error("Refund reference is required.");
+    const priorRefundRecords = await ctx.db.query("paymentRefunds")
+      .withIndex("by_refundKey", (q) => q.eq("refundKey", refundKey)).take(2);
+    if (priorRefundRecords.length > 0) throw new Error("Refund register identity conflicts with the wallet ledger.");
     const currentBalance = Number(user.walletBalance || 0);
     const newBalance = walletSum(currentBalance, args.amount);
     const now = Date.now();
@@ -1170,7 +1248,7 @@ export async function refundFundsInTransaction(ctx: MutationCtx, args: {
       updatedAt: now,
     });
 
-    await ctx.db.insert("walletTransactions", {
+    const refundWalletTransactionId = await ctx.db.insert("walletTransactions", {
       userId: user._id,
       type: "refund",
       amount: args.amount,
@@ -1178,6 +1256,21 @@ export async function refundFundsInTransaction(ctx: MutationCtx, args: {
       reference: args.reference,
       metadata: args.metadata,
       createdAt: now,
+    });
+    const amountMinor = checkedMinorUnits(args.amount);
+    await ctx.db.insert("paymentRefunds", {
+      refundKey,
+      kind: "internal_wallet",
+      status: "completed",
+      userId: user._id,
+      currency: "PKR",
+      amountMinor,
+      originalWalletTransactionId,
+      refundWalletTransactionId,
+      reason: typeof args.metadata?.reason === "string" ? args.metadata.reason.slice(0, 500) : undefined,
+      createdAt: now,
+      updatedAt: now,
+      completedAt: now,
     });
 
     return {

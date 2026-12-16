@@ -74,7 +74,11 @@ const SIDEBAR_MODULE_IDS = new Set([
     "bookings_matchrooms",
     "resources",
     "pricing_promotions",
+    "support_safety",
     "insights_security",
+    "venue_settings",
+    "migration_tools",
+    "audit_security",
     "notifications_center",
 ]);
 

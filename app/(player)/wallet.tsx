@@ -25,7 +25,6 @@ import AppHeader from "../../src/components/AppHeader";
 import { AppIcon } from "../../src/components/AppIcon";
 import {
     AppDrawer,
-    AppDialog,
     AppModalBody,
     AppModalFooter,
     AppModalHeader,
@@ -37,6 +36,7 @@ import {
 } from "../../src/components/AppPrimitives";
 import Screen from "../../src/components/Screen";
 import NativePaymentPanel from "../../src/features/payments/NativePaymentPanel";
+import PayFastSandboxRecoveryPanel from "../../src/features/payments/PayFastSandboxRecoveryPanel";
 import ChallengeRefundRecovery, { type ChallengeRefundRepairResult } from "../../src/features/payments/ChallengeRefundRecovery";
 import AppErrorBoundary from "../../src/components/AppErrorBoundary";
 import SegmentedTabs from "../../src/components/SegmentedTabs";
@@ -58,18 +58,9 @@ import {
 } from "../../src/utils/paymentUiCopy";
 import { Perf } from "../../src/utils/perfInstrumentation";
 import {
-    formatPakistaniPhone,
-    isValidPakistaniPhone,
-    normalizePakistaniPhone,
-} from "../../src/utils/phoneUtils";
-import {
     getCheckoutStatusLabel,
     getPaymentStatusLabel
 } from "../../src/utils/statusLabels";
-import {
-    cleanConvexErrorMessage,
-    getUserFacingErrorMessage,
-} from "../../src/utils/userFacingErrors";
 import styles from "../../app-shared/(player)/wallet.styles";
 
 type WalletTab = "overview" | "transactions";
@@ -266,34 +257,6 @@ const isInAmountRange = (item: any, filter: WalletAmountRange) => {
   return amount > 5000;
 };
 
-const getWalletTopupErrorMessage = (error: unknown) => {
-  const raw = error instanceof Error ? error.message : String(error);
-  const lower = raw.toLowerCase();
-  const fallback = "Could not start the Easypaisa top-up. Please try again.";
-  const cleaned = cleanConvexErrorMessage(error, fallback);
-
-  if (
-    lower.includes("taking too long to respond") ||
-    lower.includes("aborted due to timeout") ||
-    lower.includes("timeout")
-  ) {
-    return "Easypaisa is taking too long to respond. Please try again in a moment.";
-  }
-
-  if (
-    lower.includes("system error") ||
-    cleaned.toLowerCase() === "system error"
-  ) {
-    return "Easypaisa did not complete the top-up. Please try again.";
-  }
-
-  if (lower.includes("unauthenticated") || lower.includes("please sign in")) {
-    return "Please sign in to continue.";
-  }
-
-  return getUserFacingErrorMessage(error, fallback);
-};
-
 const WalletTransactionRow = React.memo(function WalletTransactionRow({
   item,
 }: {
@@ -328,7 +291,7 @@ const WalletTransactionRow = React.memo(function WalletTransactionRow({
         </Text>
       ) : null}
       <Text style={styles.transactionMeta}>
-        Reference: {formatReferenceLabel(item.reference)}
+        Reference: {formatReferenceLabel(item.support?.providerReference || item.reference)}
       </Text>
       <Text style={styles.transactionMeta}>
         Created:{" "}
@@ -436,12 +399,8 @@ export default function WalletScreen() {
   const [requestsCount, setRequestsCount] = useState(0);
   const [offersCount, setOffersCount] = useState(0);
   const [serviceDataError, setServiceDataError] = useState(false);
-  const [addAmount, setAddAmount] = useState("");
-  const [addingFunds, setAddingFunds] = useState(false);
-  const [phoneModalVisible, setPhoneModalVisible] = useState(false);
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [transactionFilters, setTransactionFilters] = useState<WalletFilters>(DEFAULT_WALLET_FILTERS);
-  const [checkoutPhone, setCheckoutPhone] = useState("");
   const [serviceLoading, setServiceLoading] = useState(true);
   const serviceRequestRef = useRef(0);
   const [activeOrderRef, setActiveOrderRef] = useState<string | null>(null);
@@ -454,7 +413,6 @@ export default function WalletScreen() {
   currentWalletUserRef.current = userId;
   const [refundRemainder, setRefundRemainder] = useState<{ ownerId: Id<"users">; hasMore: boolean } | null>(null);
   const [refundRepairErrorFor, setRefundRepairErrorFor] = useState<Id<"users"> | null>(null);
-  const startCheckout = useAction((api as any).easypaisa.startCheckout);
   const repairRejectedRefunds = useMutation(api.teamChallenges.repairRejectedRefundsForCaptain);
   const handleRefundRepairResult = useCallback((ownerId: Id<"users">, result: ChallengeRefundRepairResult) => {
     if (currentWalletUserRef.current !== ownerId) return;
@@ -518,8 +476,6 @@ export default function WalletScreen() {
       ? { userId, orderRefNum: String(activeOrderRef || params.orderRefNum) }
       : "skip",
   );
-  const easypaisaCapability = useQuery(api.easypaisa.getCapability, {});
-  const easypaisaAvailable = easypaisaCapability?.available === true;
   const syncCheckoutStatus = useAction(
     (api as any).easypaisa.syncTransactionStatus,
   );
@@ -738,7 +694,6 @@ export default function WalletScreen() {
     serviceLoading ||
     walletSummaryPending ||
     (Boolean(userId) && walletHistoryLoading && walletHistory.length === 0);
-  const quickAmounts = [500, 1000, 2000, 5000];
   const activeTransactionFilterCount =
     Number(transactionFilters.type !== DEFAULT_WALLET_FILTERS.type) +
     Number(transactionFilters.status !== DEFAULT_WALLET_FILTERS.status) +
@@ -787,15 +742,6 @@ export default function WalletScreen() {
       setActiveOrderRef(String(params.orderRefNum));
     }
   }, [params.orderRefNum]);
-
-  useEffect(() => {
-    if (!phoneModalVisible) {
-      const formatted = user?.phone
-        ? formatPakistaniPhone(String(user.phone))
-        : "";
-      setCheckoutPhone(formatted);
-    }
-  }, [phoneModalVisible, user?.phone]);
 
   useEffect(() => {
     const orderRefNum = String(activeOrderRef || params.orderRefNum || "");
@@ -959,86 +905,6 @@ export default function WalletScreen() {
     showToast,
   ]);
 
-  const handleAddFunds = async () => {
-    if (!userId || addingFunds) return;
-    if (!easypaisaAvailable) {
-      showToast({
-        type: "warning",
-        title: "Easypaisa unavailable",
-        message: easypaisaCapability?.reason || "Easypaisa is unavailable for wallet top-ups in this environment.",
-      });
-      return;
-    }
-    const amount = Number(addAmount);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      showToast({
-        type: "warning",
-        title: "Invalid amount",
-        message: "Enter a valid amount to add funds.",
-      });
-      return;
-    }
-
-    setPhoneModalVisible(true);
-  };
-
-  const handleConfirmTopup = async () => {
-    if (!userId || addingFunds) return;
-    const amount = Number(addAmount);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      showToast({
-        type: "warning",
-        title: "Invalid amount",
-        message: "Enter a valid amount to add funds.",
-      });
-      return;
-    }
-    if (!isValidPakistaniPhone(checkoutPhone)) {
-      showToast({
-        type: "warning",
-        title: "Invalid number",
-        message: "Enter a valid Pakistani mobile number for Easypaisa.",
-      });
-      return;
-    }
-
-    setAddingFunds(true);
-    try {
-      const normalizedPhone = normalizePakistaniPhone(checkoutPhone);
-      const checkout: any = await Perf.measureAsync(
-        "Wallet.StartCheckout",
-        () =>
-          startCheckout({
-            kind: "wallet_topup",
-            amount,
-            userId,
-            phone: normalizedPhone.phoneE164 || checkoutPhone,
-            transactionType: "MA",
-          }),
-      );
-      setActiveOrderRef(String(checkout.orderRefNum));
-      setAddAmount("");
-      setPhoneModalVisible(false);
-      const instruction =
-        checkout.transactionType === "OTC"
-          ? `Use token ${checkout.paymentToken || "generated by Easypaisa"} before it expires. MatchHai will keep checking the status.`
-          : "Approve the payment in your Easypaisa app or mobile account flow. MatchHai will keep checking the status.";
-      const attemptMessage = String(checkout.attemptMessage || "Starting a new payment attempt.");
-      showToast({
-        type: "info",
-        title: "Payment started",
-        message: `${attemptMessage} ${instruction}`,
-      });
-    } catch (error) {
-      // Avoid triggering LogBox red-screen for expected gateway failures (e.g. user cancels in Easypaisa).
-      Logger.warn("Wallet", "Failed to add funds", error);
-      const message = getWalletTopupErrorMessage(error);
-      showToast({ type: "error", title: "Failed to add funds", message });
-    } finally {
-      setAddingFunds(false);
-    }
-  };
-
   return (
     <Screen style={styles.screen} scroll={false} keyboardAvoiding routeKey="/(player)/wallet">
       <AppHeader title="Wallet" onBack={() => router.back()} inlineTitle />
@@ -1158,62 +1024,24 @@ export default function WalletScreen() {
                 </AppCard>
               )}><NativePaymentPanel /></AppErrorBoundary> : null}
 
+              {userId ? <AppErrorBoundary key={`payfast-sandbox-history:${userId}`} fallback={(reset) => (
+                <AppCard>
+                  <Text style={styles.addFundsSubtext}>PayFast sandbox history is unavailable. No payment status has been assumed.</Text>
+                  <AppButton accessibilityRole="button" variant="secondary" onPress={reset}>Retry PayFast history</AppButton>
+                </AppCard>
+              )}><PayFastSandboxRecoveryPanel ownerId={String(userId)} /></AppErrorBoundary> : null}
+
               <AppCard style={styles.addFundsCard}>
-                <Text style={styles.addFundsTitle}>Add Funds</Text>
+                <Text style={styles.addFundsTitle}>PayFast wallet top-up</Text>
                 <Text style={styles.addFundsSubtext}>
-                  {easypaisaAvailable
-                    ? "Choose a quick amount and start an Easypaisa payment without leaving MatchHai."
-                    : easypaisaCapability?.reason || "Easypaisa is unavailable for wallet top-ups in this environment."}
+                  Hosted checkout is disabled in this development QA build. No charge can be started here. Existing payment history and legacy Easypaisa records remain available below.
                 </Text>
-                <View style={styles.quickAmountRow}>
-                  {quickAmounts.map((amount) => (
-                    <AppButton
-                      key={amount}
-                      onPress={() => setAddAmount(String(amount))}
-                      variant={
-                        Number(addAmount) === amount ? "primary" : "secondary"
-                      }
-                      size="sm"
-                      style={[styles.quickAmountBtn]}
-                    >
-                      <Text style={styles.quickAmountText}>
-                        {formatCurrency(amount)}
-                      </Text>
-                    </AppButton>
-                  ))}
-                </View>
-                <View style={styles.addFundsRow}>
-                  <TextInput
-                    style={styles.amountInput}
-                    keyboardType="numeric"
-                    value={addAmount}
-                    onChangeText={(text) =>
-                      setAddAmount(text.replace(/[^0-9]/g, ""))
-                    }
-                    placeholder="Enter amount"
-                    placeholderTextColor={COLORS.textSecondary}
-                  />
-                  <AppButton
-                    style={styles.addFundsBtn}
-                    onPress={handleAddFunds}
-                    disabled={!userId || addingFunds || !easypaisaAvailable}
-                    loading={addingFunds}
-                    perf={{
-                      actionKey: "wallet_topup_start",
-                      meta: {
-                        source: "wallet",
-                      },
-                    }}
-                  >
-                    {!userId ? "Profile unavailable" : !easypaisaAvailable ? "Unavailable" : "Top up"}
-                  </AppButton>
-                </View>
               </AppCard>
 
               {checkoutStatus && hasActiveCheckout ? (
                 <AppCard>
                   <Text style={styles.summaryTitle}>
-                    Pending Easypaisa Payment
+                    Legacy Easypaisa payment
                   </Text>
                   <Text style={styles.summarySubText}>
                     Status: {getCheckoutStatusLabel(checkoutStatus.status)}
@@ -1229,7 +1057,7 @@ export default function WalletScreen() {
                       Next step:{" "}
                       {checkoutStatus.actionRequired === "pay_with_token"
                         ? "Use the OTC token shown when this payment started"
-                        : "Approve in Easypaisa"}
+                        : "Follow the instructions from the original payment session"}
                     </Text>
                   ) : null}
                   {checkoutStatus.hasSyncIssue ? (
@@ -1283,7 +1111,7 @@ export default function WalletScreen() {
                       },
                     }}
                   >
-                    Refresh Easypaisa Status
+                    Refresh legacy payment status
                   </AppButton>
                 </AppCard>
               ) : null}
@@ -1408,68 +1236,6 @@ export default function WalletScreen() {
           </AppModalFooter>
         </View>
       </AppDrawer>
-
-      <AppDialog
-        visible={phoneModalVisible}
-        onClose={() => !addingFunds && setPhoneModalVisible(false)}
-        dismissDisabled={addingFunds}
-        cardStyle={styles.phoneDialogCard}
-        keyboardAware={true}
-      >
-        <AppModalHeader
-          title="Confirm Easypaisa Number"
-          subtitle="Use the number you want to pay with for this top-up."
-          onClose={() => !addingFunds && setPhoneModalVisible(false)}
-          closeDisabled={addingFunds}
-        />
-        <AppModalBody
-          scroll
-          style={styles.phoneDialogContent}
-          contentContainerStyle={styles.phoneModalContent}
-        >
-          <Text style={styles.phoneAmountLabel}>
-            Top-up amount: {formatCurrency(Number(addAmount || 0))}
-          </Text>
-          <Text style={styles.phoneSectionLabel}>Mobile Account Number</Text>
-          <TextInput
-            style={[styles.amountInput, styles.phoneInput]}
-            keyboardType="phone-pad"
-            value={checkoutPhone}
-            onChangeText={(value) =>
-              setCheckoutPhone(formatPakistaniPhone(value))
-            }
-            placeholder="03XX XXX XXXX"
-            placeholderTextColor={COLORS.textSecondary}
-            editable={!addingFunds}
-          />
-        </AppModalBody>
-        <AppModalFooter style={styles.phoneFooter}>
-          <View style={styles.phoneActionsRow}>
-            <AppButton
-              variant="secondary"
-              style={styles.phoneActionBtn}
-              onPress={() => setPhoneModalVisible(false)}
-              disabled={addingFunds}
-            >
-              Cancel
-            </AppButton>
-            <AppButton
-              style={styles.phoneActionBtn}
-              onPress={handleConfirmTopup}
-              loading={addingFunds}
-              disabled={addingFunds}
-              perf={{
-                actionKey: "wallet_topup_confirm_phone",
-                meta: {
-                  source: "wallet",
-                },
-              }}
-            >
-              Continue to Pay
-            </AppButton>
-          </View>
-        </AppModalFooter>
-      </AppDialog>
     </Screen>
   );
 }

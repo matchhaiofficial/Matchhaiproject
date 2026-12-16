@@ -17,10 +17,9 @@ export type PayFastHostedTokenInput = {
 
 export type PayFastHostedFetch = typeof fetch;
 
-const TOKEN_ENDPOINTS: Record<PayFastHostedEnvironment, string> = {
-  sandbox: "https://ipguat.apps.net.pk/Ecommerce/api/Transaction/GetAccessToken",
-  production: "https://ipg1.apps.net.pk/Ecommerce/api/Transaction/GetAccessToken",
-};
+const SANDBOX_TOKEN_ENDPOINT = "https://ipguat.apps.net.pk/Ecommerce/api/Transaction/GetAccessToken";
+const PRODUCTION_TOKEN_PATH = "/Ecommerce/api/Transaction/GetAccessToken";
+const PRODUCTION_TOKEN_ENDPOINT = `https://ipg1.apps.net.pk${PRODUCTION_TOKEN_PATH}`;
 
 const MAX_TOKEN_RESPONSE_BYTES = 16 * 1024;
 const TOKEN_REQUEST_TIMEOUT_MS = 15_000;
@@ -64,7 +63,7 @@ async function readBoundedResponse(response: Response): Promise<string> {
 
   if (!response.body) return "";
   const reader = response.body.getReader();
-  const decoder = new TextDecoder();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
   let totalBytes = 0;
   let text = "";
   try {
@@ -76,12 +75,85 @@ async function readBoundedResponse(response: Response): Promise<string> {
         await reader.cancel().catch(() => undefined);
         throw new Error("PayFast token response is too large.");
       }
-      text += decoder.decode(value, { stream: true });
+      try {
+        text += decoder.decode(value, { stream: true });
+      } catch {
+        throw new Error("PayFast returned an invalid token response.");
+      }
     }
-    return text + decoder.decode();
+    try {
+      return text + decoder.decode();
+    } catch {
+      throw new Error("PayFast returned an invalid token response.");
+    }
   } finally {
     reader.releaseLock();
   }
+}
+
+function hasDuplicateRootProperty(json: string, target: string): boolean {
+  let index = 0;
+  const skipWhitespace = () => {
+    while (/[\t\n\r ]/.test(json[index] || "")) index += 1;
+  };
+  const readString = (): string => {
+    const start = index;
+    index += 1;
+    let escaped = false;
+    while (index < json.length) {
+      const character = json[index++];
+      if (escaped) escaped = false;
+      else if (character === "\\") escaped = true;
+      else if (character === '"') return JSON.parse(json.slice(start, index)) as string;
+    }
+    throw new Error("PayFast returned an invalid token response.");
+  };
+  const skipValue = () => {
+    skipWhitespace();
+    if (json[index] === '"') {
+      readString();
+      return;
+    }
+    if (json[index] !== "{" && json[index] !== "[") {
+      while (index < json.length && !/[,\]}\t\n\r ]/.test(json[index])) index += 1;
+      return;
+    }
+
+    const closers = [json[index] === "{" ? "}" : "]"];
+    index += 1;
+    let inString = false;
+    let escaped = false;
+    while (index < json.length && closers.length) {
+      const character = json[index++];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (character === "\\") escaped = true;
+        else if (character === '"') inString = false;
+      } else if (character === '"') inString = true;
+      else if (character === "{") closers.push("}");
+      else if (character === "[") closers.push("]");
+      else if (character === "}" || character === "]") closers.pop();
+    }
+  };
+
+  skipWhitespace();
+  if (json[index] !== "{") return false;
+  index += 1;
+  const seen = new Set<string>();
+  while (index < json.length) {
+    skipWhitespace();
+    if (json[index] === "}") return false;
+    const key = readString();
+    if (key === target && seen.has(key)) return true;
+    seen.add(key);
+    skipWhitespace();
+    index += 1; // JSON.parse has already validated the colon.
+    skipValue();
+    skipWhitespace();
+    if (json[index] !== ",") return false;
+    index += 1;
+  }
+  return false;
 }
 
 function parseAccessToken(responseBody: string): string {
@@ -91,13 +163,20 @@ function parseAccessToken(responseBody: string): string {
   } catch {
     throw new Error("PayFast returned an invalid token response.");
   }
+  if (hasDuplicateRootProperty(responseBody, "ACCESS_TOKEN")) {
+    throw new Error("PayFast returned an invalid token response.");
+  }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("PayFast returned an invalid token response.");
   }
   const value = (parsed as Record<string, unknown>).ACCESS_TOKEN;
   if (typeof value !== "string") throw new Error("PayFast did not return an access token.");
   const token = value.trim();
-  if (!token || token.length > 4096 || /[\u0000-\u001f\u007f]/.test(token)) {
+  const validUnicode = new TextDecoder("utf-8", { fatal: true }).decode(new TextEncoder().encode(token)) === token;
+  // Access tokens are opaque credentials: reject padding instead of silently
+  // changing the provider's value before delivering it to the checkout caller.
+  // Also reject lone surrogates that Convex string serialization cannot preserve.
+  if (!token || token !== value || !validUnicode || token.length > 4096 || /[\u0000-\u001f\u007f]/.test(token)) {
     throw new Error("PayFast returned an invalid access token.");
   }
   return token;
@@ -112,6 +191,44 @@ export async function requestPayFastAccessToken(
   input: PayFastHostedTokenInput,
   fetchImpl: PayFastHostedFetch = fetch,
 ): Promise<string> {
+  const env = process.env;
+  if (input.environment === "production"
+    && (env.PAYFAST_OPEN_010_PROVIDER_SUBMISSION_AUTHORIZED !== "1"
+      || env.PAYFAST_OPEN_011_PRODUCTION_AUTHORIZED !== "1"
+      || env.PAYFAST_PRODUCTION_ENABLED !== "1"
+      || env.PAYFAST_PRODUCTION_PILOT_ENABLED !== "1"
+      || env.PAYFAST_PRODUCTION_TOKEN_REQUEST_ENABLED !== "1"
+      || env.PAYFAST_PRODUCTION_HOSTED_CHECKOUT_ENABLED !== "1"
+      || env.PAYFAST_PRODUCTION_IPN_ENABLED !== "1"
+      || env.PAYFAST_PRODUCTION_WITHDRAWALS_ENABLED !== "0"
+      || env.PAYFAST_ENV !== "production"
+      || env.MATCHHAI_ENV !== "production"
+      || env.CONVEX_CLOUD_URL !== "https://graceful-ant-859.convex.cloud"
+      || env.CONVEX_SITE_URL !== "https://graceful-ant-859.convex.site")) {
+    throw new Error("PayFast production token request requires separate OPEN-010 and OPEN-011 authorization.");
+  }
+  let endpoint = SANDBOX_TOKEN_ENDPOINT;
+  if (input.environment === "production") {
+    const productionMerchantId = String(env.PAYFAST_PRODUCTION_MERCHANT_ID || "");
+    const productionSecuredKey = String(env.PAYFAST_PRODUCTION_SECURED_KEY || "");
+    if (productionMerchantId !== "795495" || input.merchantId !== productionMerchantId
+      || !productionSecuredKey || input.securedKey !== productionSecuredKey
+      || productionSecuredKey === String(env.PAYFAST_SANDBOX_SECURED_KEY || "")) {
+      throw new Error("PayFast production merchant credentials are unavailable or do not match this environment.");
+    }
+    const configuredEndpoint = String(env.PAYFAST_PRODUCTION_TOKEN_ENDPOINT_URL || PRODUCTION_TOKEN_ENDPOINT);
+    try {
+      const url = new URL(configuredEndpoint);
+      if (configuredEndpoint !== configuredEndpoint.trim() || url.protocol !== "https:"
+        || url.hostname !== "ipg1.apps.net.pk" || url.port || url.username || url.password
+        || url.pathname !== PRODUCTION_TOKEN_PATH || url.search || url.hash || url.toString() !== configuredEndpoint) {
+        throw new Error("invalid");
+      }
+      endpoint = url.toString();
+    } catch {
+      throw new Error("PayFast production token endpoint configuration is unavailable or invalid.");
+    }
+  }
   const checked = validateTokenInput(input);
   const body = new URLSearchParams({
     MERCHANT_ID: checked.merchantId,
@@ -125,7 +242,7 @@ export async function requestPayFastAccessToken(
   try {
     let response: Response;
     try {
-      response = await fetchImpl(TOKEN_ENDPOINTS[input.environment], {
+      response = await fetchImpl(endpoint, {
         method: "POST",
         headers: {
           Accept: "application/json",

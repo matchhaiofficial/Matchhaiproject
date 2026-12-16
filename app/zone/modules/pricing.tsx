@@ -42,6 +42,7 @@ import {
 import { subscribeZoneBranches, type ZoneBranch } from "../../../src/services/convex/zoneAdminResourceService";
 import { COLORS, SPACING } from "../../../src/theme";
 import { formatVenueClock } from "../../../src/utils/matchroomTime";
+import { removePricingRuleFromList } from "../../../src/utils/pricingRuleList";
 import { getZoneMigrationLabel, isZoneMigrationReady } from "../../../src/utils/zoneLifecycle";
 import styles from "../../../app-shared/zone/modules/pricing.styles";
 
@@ -407,7 +408,10 @@ export default function ZonePricingModule() {
         const result = await deleteZonePricingRule(zone.id, rule.id, user._id);
         if (!result.ok) {
             showToast({ type: "error", title: "Delete failed", message: result.message });
+            return;
         }
+        setRules((current) => removePricingRuleFromList(current, rule.id));
+        showToast({ type: "success", title: "Rule deleted", message: "Pricing rule was removed." });
     }, [ruleToDelete, showToast, user?._id, zone?.id]);
 
     const summary = useMemo(() => {

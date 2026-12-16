@@ -132,6 +132,16 @@ function useBetterAuthConvexAuth() {
         warnedTokenFailureForSessionRef.current = effectiveSessionId;
         Logger.warn("ConvexAuthBridge", "Convex token fetch returned no token for active session", {
           sessionId: effectiveSessionId,
+          // Better Auth returns endpoint failures as { error } when throw:false.
+          // Record only the non-sensitive status/code fields so a failed
+          // handoff can be distinguished from a transient empty response.
+          status: result?.error?.status ?? result?.response?.status ?? null,
+          statusText: typeof result?.error?.statusText === "string"
+            ? result.error.statusText.slice(0, 80)
+            : null,
+          code: typeof result?.error?.code === "string"
+            ? result.error.code.slice(0, 80)
+            : null,
         });
       }
       if (token) {
@@ -159,14 +169,22 @@ function useBetterAuthConvexAuth() {
     }
   }, [effectiveSessionId]);
 
-  return useMemo(
-    () => ({
-      isLoading: !sessionChecked || (isPending && !effectiveSession?.session),
-      isAuthenticated: Boolean(effectiveSession?.session),
+  return useMemo(() => {
+    const isLoading = !sessionChecked || (isPending && !effectiveSession?.session);
+
+    return {
+      isLoading,
+      // ConvexProviderWithAuth calls setAuth again when authProviderLoading
+      // changes, even if authProviderAuthenticated remains true. Reporting a
+      // cached session as authenticated while session discovery is still
+      // loading can pause an opening Convex socket twice and skip its initial
+      // Connect/query-set frames (Convex 1.51.x), leaving the client at a
+      // mismatched query-set base version. Wait until auth discovery settles
+      // before exposing the session to Convex.
+      isAuthenticated: !isLoading && Boolean(effectiveSession?.session),
       fetchAccessToken,
-    }),
-    [effectiveSession?.session, fetchAccessToken, isPending, sessionChecked]
-  );
+    };
+  }, [effectiveSession?.session, fetchAccessToken, isPending, sessionChecked]);
 }
 
 export default function AuthenticatedConvexProvider({ children }: { children: ReactNode }) {

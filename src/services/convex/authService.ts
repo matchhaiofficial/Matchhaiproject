@@ -7,7 +7,7 @@ import { clearCachedAuthSession } from "../../lib/authSessionCache";
 import { convex } from "../../lib/convex";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
-import { isKycAccessAllowed, isKycVerificationBypassEnabled } from "../../utils/verificationGate";
+import { isKycAccessAllowed } from "../../utils/verificationGate";
 import { getUserFacingErrorMessage } from "../../utils/userFacingErrors";
 import {
   cancelPendingPushRegistrationSync,
@@ -793,7 +793,7 @@ export async function requireKycAccess(): Promise<SimpleResult> {
       };
     }
 
-    if (!isKycAccessAllowed(profile.kycVerificationStatus)) {
+    if (!isKycAccessAllowed(profile.kycVerificationStatus, profile)) {
       return { ok: false, code: "auth/kyc-required", message: EMAIL_VERIFICATION_REQUIRED_MESSAGE };
     }
 
@@ -812,7 +812,6 @@ export async function ensureVerifiedEmailAccess(): Promise<SimpleResult> {
 }
 
 export async function sendCurrentUserVerificationEmail(): Promise<SimpleResult> {
-  if (isKycVerificationBypassEnabled()) return { ok: true };
   return { ok: false, code: "auth/kyc-required", message: EMAIL_VERIFICATION_REQUIRED_MESSAGE };
 }
 

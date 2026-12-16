@@ -18,6 +18,12 @@ import { AppButton, StatusPill } from "../../src/components/AppPrimitives";
 import Screen from "../../src/components/Screen";
 import SegmentedTabs from "../../src/components/SegmentedTabs";
 import { DiscoverFilterRow } from "../../src/features/discover/components/DiscoverShared";
+import {
+  getZoneWithdrawalDisplayStatus,
+  ZONE_FINANCE_EVIDENCE_NOTE,
+  ZONE_WITHDRAWAL_APPROVAL_NOTICE,
+  ZONE_WITHDRAWAL_BANK_DETAILS_NOTE,
+} from "../../src/features/zoneAdmin/withdrawalPresentation";
 import { useTabBarClearance } from "../../src/hooks/useTabBarClearance";
 import { useToast } from "../../src/hooks/useToast";
 import {
@@ -71,8 +77,7 @@ function zoneStatusTone(status?: string | null) {
 }
 
 function derivedStatusLabel(item: Pick<SuperAdminWithdrawalRequest, "status" | "adminDecision">) {
-  if (item.adminDecision === "rejected") return "rejected";
-  return item.status;
+  return getZoneWithdrawalDisplayStatus(item.status, item.adminDecision);
 }
 
 const ALL = "All";
@@ -81,7 +86,7 @@ type StatusTabKey = "all" | "pending" | "completed" | "rejected" | "failed";
 const STATUS_TABS: { key: StatusTabKey; label: string }[] = [
   { key: "all", label: "All" },
   { key: "pending", label: "Pending" },
-  { key: "completed", label: "Completed" },
+  { key: "completed", label: "Processed" },
   { key: "rejected", label: "Rejected" },
   { key: "failed", label: "Failed" },
 ];
@@ -170,23 +175,23 @@ function SummaryMetrics({
         <View style={s.metricCard}>
           <Text style={s.metricLabel}>Today</Text>
           <Text style={s.metricValue}>{formatAmount(withdrawnToday)}</Text>
-          <Text style={s.metricSub}>processed</Text>
+          <Text style={s.metricSub}>wallet debits</Text>
         </View>
       </View>
       <View style={s.metricsRow}>
         <View style={s.metricCard}>
           <Text style={s.metricLabel}>This week</Text>
           <Text style={s.metricValue}>{formatAmount(withdrawnThisWeek)}</Text>
-          <Text style={s.metricSub}>processed</Text>
+          <Text style={s.metricSub}>wallet debits</Text>
         </View>
         <View style={s.metricCard}>
           <Text style={s.metricLabel}>This month</Text>
           <Text style={s.metricValue}>{formatAmount(withdrawnThisMonth)}</Text>
-          <Text style={s.metricSub}>processed</Text>
+          <Text style={s.metricSub}>wallet debits</Text>
         </View>
       </View>
       <Text style={s.metricsFootnote}>
-        Pending and processed totals from zone finance data (Karachi time).{zoneFinanceCapped ? " Showing first 80 zones." : ""}
+        Approved withdrawal wallet debits from zone finance data (Karachi time); bank transfers are not recorded here.{zoneFinanceCapped ? " Showing first 80 zones." : ""}
       </Text>
     </View>
   );
@@ -233,7 +238,7 @@ const WithdrawalRow = React.memo(function WithdrawalRow({
           ) : null}
         </View>
 
-        {/* Bank payout row */}
+        {/* Bank account details supplied with the withdrawal request */}
         <View style={s.cardBankRow}>
           <AppIcon name="account-balance-wallet" size={14} color={COLORS.textSecondary} />
           <Text style={s.cardBankText} numberOfLines={1}>
@@ -282,7 +287,7 @@ function ZoneFinanceRow({ item }: { item: SuperAdminZoneFinanceSummary }) {
         <Text style={s.financeValue}>{formatAmount(item.earnedToday)} / {formatAmount(item.earnedThisWeek)} / {formatAmount(item.earnedThisMonth)}</Text>
       </View>
       <View style={s.financeMetric}>
-        <Text style={s.financeLabel}>Withdrawn</Text>
+        <Text style={s.financeLabel}>Wallet debits</Text>
         <Text style={s.financeValue}>{formatAmount(item.withdrawnToday)} / {formatAmount(item.withdrawnThisWeek)} / {formatAmount(item.withdrawnThisMonth)}</Text>
       </View>
       <View style={s.financeMetricSmall}>
@@ -467,8 +472,10 @@ export default function SuperAdminWithdrawalsScreen() {
     }
     showToast({
       type: result.changed ? "success" : "info",
-      title: result.changed ? "Withdrawal approved" : "Already processed",
-      message: result.changed ? "The reserved funds were marked for payout." : "This withdrawal was already processed.",
+      title: result.changed ? "Withdrawal approved internally" : "Already processed",
+      message: result.changed
+        ? ZONE_WITHDRAWAL_APPROVAL_NOTICE
+        : "This withdrawal request was already processed internally; bank transfer status is not recorded here.",
     });
     setSelectedId(null);
     setSelectedPayoutDetails(null);
@@ -573,11 +580,11 @@ export default function SuperAdminWithdrawalsScreen() {
         ) : (
           <AdminEmptyStateCard
             title="No zone finance rows"
-            description="Completed venue payouts and zone withdrawal requests will appear here."
+            description="Venue wallet credits and zone withdrawal requests will appear here."
             icon="wallet"
           />
         )}
-        <Text style={s.financeFootnote}>Earned uses completed venue payout wallet deposits. Withdrawn uses completed zone withdrawal requests; pending is shown separately.</Text>
+        <Text style={s.financeFootnote}>{ZONE_FINANCE_EVIDENCE_NOTE} Pending requests are shown separately.</Text>
       </View>
     </View>
   ), [zoneFinance, zoneFinanceCapped, visibleZoneFinance, withdrawals]);
@@ -688,11 +695,12 @@ export default function SuperAdminWithdrawalsScreen() {
                   <AdminInfoLine label="Branch" value={selected.branchName || "N/A"} />
                 </DetailSection>
 
-                {/* Bank Payout */}
-                <DetailSection title="Bank Payout">
+                {/* Requested bank details; this record does not prove an external transfer. */}
+                <DetailSection title="Requested bank details">
                   <AdminInfoLine label="Bank" value={selected.bankName || "N/A"} />
                   <AdminInfoLine label="Account" value={selected.accountNumberFull || selected.accountNumberMasked || "N/A"} />
                   <AdminInfoLine label="Reference" value={selected.reference || selected.id} />
+                  <AdminInfoLine label="Transfer evidence" value={ZONE_WITHDRAWAL_BANK_DETAILS_NOTE} />
                 </DetailSection>
 
                 {/* Wallet */}
@@ -767,8 +775,8 @@ export default function SuperAdminWithdrawalsScreen() {
         <AppModalBody contentContainerStyle={s.confirmBody}>
           <Text style={s.confirmText}>
             {selected
-              ? `Approve ${formatAmount(selected.amount)} for ${selected.ownerName || "this zone admin"}? This will deduct the zone admin wallet balance once.`
-              : "Approve this withdrawal for payout? This will deduct the zone admin wallet balance once."}
+              ? `Approve the ${formatAmount(selected.amount)} withdrawal request for ${selected.ownerName || "this zone admin"}? This debits the zone wallet once. ${ZONE_WITHDRAWAL_APPROVAL_NOTICE}`
+              : `Approve this withdrawal request? This debits the zone wallet once. ${ZONE_WITHDRAWAL_APPROVAL_NOTICE}`}
           </Text>
         </AppModalBody>
         <AppModalFooter>

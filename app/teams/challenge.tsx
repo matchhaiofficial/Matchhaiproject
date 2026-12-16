@@ -1,14 +1,14 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useAction, useQuery } from "convex/react";
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, AppState, Pressable, Share, ScrollView, Text, TextInput, View } from "react-native";
+import { useQuery } from "convex/react";
+import React, { useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Alert, Pressable, Share, ScrollView, Text, View } from "react-native";
 
 import AppHeader from "../../src/components/AppHeader";
 import { AppIcon } from "../../src/components/AppIcon";
 import { api } from "../../convex/_generated/api";
 import { Id } from "../../convex/_generated/dataModel";
 import { AppButton, StatusPill } from "../../src/components/AppPrimitives";
-import { AppDialog, AppModalBody, AppModalFooter, AppModalHeader } from "../../src/components/AppModalPrimitives";
+import { PayFastDomainCheckoutPanel } from "../../src/features/payments/PayFastDomainCheckoutPanel";
 import { DetailSectionCard } from "../../src/components/DetailSurface";
 import Screen from "../../src/components/Screen";
 import { useAuth } from "../../src/context/AuthContext";
@@ -29,9 +29,9 @@ import { getUserFacingErrorMessage } from "../../src/utils/userFacingErrors";
 import { formatTeamChallengeShare } from "../../src/utils/shareContent";
 import { getTeamMainRosterSize } from "../../src/constants/teamRosterRules";
 import ZonePicker from "../../app-shared/matchrooms/create/components/ZonePicker";
-import { formatPakistaniPhone, isValidPakistaniPhone, normalizePakistaniPhone } from "../../src/utils/phoneUtils";
 import styles from "../../app-shared/teams/challenge.styles";
 import { getZoneBranchDisplayName, getZoneBranchId } from "../../src/utils/zoneBranch";
+import { formatTeamChallengePricePerPlayer } from "../../src/utils/teamChallengePresentation";
 
 const formatGameLabel = (value?: string | null) => {
     const key = String(value || "").trim().toLowerCase();
@@ -57,10 +57,6 @@ const paymentStateLabel = (state?: string | null) => {
     }
 };
 
-const getEasypaisaStatus = (value: any) => String(value?.status || "").trim().toLowerCase();
-const isEasypaisaPaid = (value: any) => getEasypaisaStatus(value) === "paid";
-const isEasypaisaStopped = (value: any) => ["failed", "cancelled", "expired"].includes(getEasypaisaStatus(value));
-
 const getChallengeDurationMinutes = (gameKey?: string | null, seriesType?: string | null) => {
     const game = String(gameKey || "").toLowerCase();
     const series = String(seriesType || "BO1").toUpperCase();
@@ -77,33 +73,11 @@ export default function TeamMatchChallengeDetails() {
     const { user, loading: authLoading } = useAuth();
     const { showToast } = useToast();
     const challengeId = Array.isArray(params.id) ? params.id[0] : params.id;
-    const startCheckout = useAction((api as any).easypaisa.startCheckout);
-    const syncCheckoutStatus = useAction((api as any).easypaisa.syncTransactionStatus);
-    const easypaisaCapability = useQuery(api.easypaisa.getCapability, {});
-    const easypaisaAvailable = easypaisaCapability?.available === true;
-
     const [submitting, setSubmitting] = useState(false);
     const [selectedZone, setSelectedZone] = useState<Zone | null>(null);
     const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
     const [selectedLineup, setSelectedLineup] = useState<string[]>([]);
 
-    const [easypaisaModalVisible, setEasypaisaModalVisible] = useState(false);
-    const [easypaisaCheckoutPhone, setEasypaisaCheckoutPhone] = useState("");
-    const [startingEasypaisa, setStartingEasypaisa] = useState(false);
-    const [finishingEasypaisa, setFinishingEasypaisa] = useState(false);
-    const [activeEasypaisaOrderRef, setActiveEasypaisaOrderRef] = useState<string | null>(null);
-    const [easypaisaPay, setEasypaisaPay] = useState<{
-        side: "teamA" | "teamB";
-        amount: number;
-    } | null>(null);
-    const resumedOrderRef = useRef<string | null>(null);
-
-    const checkoutStatus = useQuery(
-        api.easypaisa.getCheckoutStatus,
-        user?._id && activeEasypaisaOrderRef
-            ? { userId: user._id as Id<"users">, orderRefNum: activeEasypaisaOrderRef }
-            : "skip",
-    );
     const challenge = useQuery(
         api.teamChallenges.getById,
         challengeId && user?._id
@@ -336,191 +310,6 @@ export default function TeamMatchChallengeDetails() {
         });
     };
 
-    const handlePayMyTeamEasypaisa = () => {
-        if (!mySide || myAmountDue <= 0) return;
-        if (!easypaisaAvailable) {
-            showToast({
-                type: "warning",
-                title: "Easypaisa unavailable",
-                message: easypaisaCapability?.reason || "Easypaisa is unavailable. Use your existing MatchHai Wallet balance instead.",
-            });
-            return;
-        }
-        setEasypaisaPay({ side: mySide, amount: myAmountDue });
-        setEasypaisaCheckoutPhone(formatPakistaniPhone(String(user?.phone || "")));
-        setEasypaisaModalVisible(true);
-    };
-
-    const handleStoppedEasypaisaPayment = React.useCallback((statusLike: any) => {
-        const status = getEasypaisaStatus(statusLike);
-        setActiveEasypaisaOrderRef(null);
-        resumedOrderRef.current = null;
-        showToast({
-            type: status === "expired" ? "warning" : "error",
-            title: status === "expired" ? "Payment expired" : "Payment failed",
-            message: status === "expired"
-                ? "This Easypaisa payment expired before confirmation."
-                : "Easypaisa did not confirm this payment.",
-        });
-    }, [showToast]);
-
-    const finishAfterEasypaisaPayment = React.useCallback(async (orderRefNum: string, statusLike: any) => {
-        if (!easypaisaPay || !challengeId) return;
-        if (resumedOrderRef.current === orderRefNum) return;
-        resumedOrderRef.current = orderRefNum;
-        setFinishingEasypaisa(true);
-        try {
-            // The captain's escrow hold is placed SERVER-SIDE by the provider flow
-            // (applyProviderUpdate -> holdSideFromProvider) once Easypaisa confirms
-            // payment. There is nothing more to charge here — just close the modal;
-            // the challenge/payment-summary queries refresh reactively.
-            setEasypaisaModalVisible(false);
-            setEasypaisaPay(null);
-            setActiveEasypaisaOrderRef(null);
-            const holdWasPlaced = statusLike?.teamChallengeHoldStatus === "held";
-            showToast(holdWasPlaced ? {
-                type: "success",
-                title: "Payment held",
-                message: "Your Easypaisa payment is held for your team.",
-            } : {
-                type: "warning",
-                title: "Payment added to wallet",
-                message: "Payment was received, but the challenge hold was not placed. The funds remain available in your MatchHai wallet.",
-            });
-        } finally {
-            setFinishingEasypaisa(false);
-        }
-    }, [challengeId, easypaisaPay, showToast]);
-
-    const refreshEasypaisaPaymentStatus = React.useCallback(async (orderRefNum: string) => {
-        if (!user?._id || !orderRefNum) return;
-        try {
-            const result = await syncCheckoutStatus({ orderRefNum, userId: user._id as Id<"users"> } as any);
-            if (isEasypaisaPaid(result)) {
-                await finishAfterEasypaisaPayment(orderRefNum, result);
-                return;
-            }
-            if (isEasypaisaStopped(result)) {
-                handleStoppedEasypaisaPayment(result);
-            }
-        } catch {
-            // Keep polling; transient gateway inquiry errors should not strand the modal.
-        }
-    }, [finishAfterEasypaisaPayment, handleStoppedEasypaisaPayment, syncCheckoutStatus, user?._id]);
-
-    const handleStartEasypaisaTopup = async () => {
-        if (!user?._id || !easypaisaPay || !challengeId) return;
-        if (!easypaisaAvailable) return;
-        const amount = Math.max(0, Math.ceil(Number(easypaisaPay.amount || 0)));
-        if (amount <= 0) return;
-        if (!isValidPakistaniPhone(easypaisaCheckoutPhone)) {
-            showToast({ type: "warning", title: "Invalid number", message: "Enter a valid Pakistani mobile number for Easypaisa." });
-            return;
-        }
-
-        setStartingEasypaisa(true);
-        try {
-            const normalized = normalizePakistaniPhone(easypaisaCheckoutPhone);
-            // Carry the team-challenge hold context so the backend, on confirmed
-            // payment, tops up the wallet AND moves it into the captain's team
-            // escrow hold (see applyProviderUpdate -> holdSideFromProvider).
-            const teamChallengeHold = {
-                challengeId,
-                side: easypaisaPay.side,
-                captainUid: String(user._id),
-                amount,
-            };
-            let checkout: any;
-            try {
-                checkout = await startCheckout({
-                    kind: "wallet_topup",
-                    amount,
-                    userId: user._id as Id<"users">,
-                    phone: normalized.phoneE164 || easypaisaCheckoutPhone,
-                    transactionType: "MA",
-                    teamChallengeHold,
-                });
-            } catch (error: any) {
-                const message = String(error?.message || error || "");
-                if (!/ACCOUNT DOES N[O']?T? EXIST/i.test(message) && !/ACCOUNT DOES NO EXIST/i.test(message)) {
-                    throw error;
-                }
-                checkout = await startCheckout({
-                    kind: "wallet_topup",
-                    amount,
-                    userId: user._id as Id<"users">,
-                    phone: normalized.phoneE164 || easypaisaCheckoutPhone,
-                    transactionType: "OTC",
-                    teamChallengeHold,
-                });
-            }
-
-            const orderRefNum = String(checkout.orderRefNum || "");
-            setActiveEasypaisaOrderRef(orderRefNum || null);
-            const paidImmediately = isEasypaisaPaid(checkout);
-            const attemptMessage = String(checkout.attemptMessage || "Starting a new payment attempt.");
-            showToast({
-                type: paidImmediately ? "success" : "info",
-                title: paidImmediately ? "Payment confirmed" : "Payment started",
-                message: paidImmediately
-                    ? checkout?.teamChallengeHoldStatus === "held"
-                        ? "Payment received and held for your team."
-                        : "Payment received. Confirming whether the team hold was placed."
-                    : checkout.transactionType === "OTC"
-                    ? `${attemptMessage} Use token ${checkout.paymentToken || "generated by Easypaisa"} before it expires.`
-                    : `${attemptMessage} Approve the payment in Easypaisa. MatchHai will keep checking the status.`,
-            });
-            if (paidImmediately && orderRefNum) {
-                await finishAfterEasypaisaPayment(orderRefNum, checkout);
-                return;
-            }
-            if (orderRefNum) {
-                setTimeout(() => {
-                    void refreshEasypaisaPaymentStatus(orderRefNum);
-                }, 1200);
-            }
-        } catch (error: any) {
-            showToast({ type: "error", title: "Payment failed", message: getUserFacingErrorMessage(error, "Could not start the Easypaisa payment.") });
-        } finally {
-            setStartingEasypaisa(false);
-        }
-    };
-
-    useEffect(() => {
-        if (!activeEasypaisaOrderRef || !checkoutStatus || !easypaisaPay || !challengeId) return;
-        if (isEasypaisaPaid(checkoutStatus)) {
-            void finishAfterEasypaisaPayment(activeEasypaisaOrderRef, checkoutStatus);
-            return;
-        }
-        if (isEasypaisaStopped(checkoutStatus)) {
-            handleStoppedEasypaisaPayment(checkoutStatus);
-        }
-    }, [activeEasypaisaOrderRef, checkoutStatus, challengeId, finishAfterEasypaisaPayment, handleStoppedEasypaisaPayment, easypaisaPay]);
-
-    useEffect(() => {
-        if (!activeEasypaisaOrderRef || !user?._id) return;
-        const timer = setInterval(() => {
-            void refreshEasypaisaPaymentStatus(activeEasypaisaOrderRef);
-        }, 2000);
-        return () => clearInterval(timer);
-    }, [activeEasypaisaOrderRef, refreshEasypaisaPaymentStatus, user?._id]);
-
-    useEffect(() => {
-        if (!activeEasypaisaOrderRef) return;
-        const subscription = AppState.addEventListener("change", (state) => {
-            if (state === "active") {
-                void refreshEasypaisaPaymentStatus(activeEasypaisaOrderRef);
-            }
-        });
-        return () => subscription.remove();
-    }, [activeEasypaisaOrderRef, refreshEasypaisaPaymentStatus]);
-
-    const easypaisaStatusMessage = activeEasypaisaOrderRef
-        ? finishingEasypaisa || isEasypaisaPaid(checkoutStatus)
-            ? "Payment confirmed. Holding your team's payment..."
-            : "Waiting for payment confirmation..."
-        : null;
-
     const handleRejectChallenge = async () => {
         if (!challengeId || !isPending) return;
         setSubmitting(true);
@@ -630,88 +419,6 @@ export default function TeamMatchChallengeDetails() {
                     </View>
                 )}
             />
-            <AppDialog
-                visible={easypaisaModalVisible}
-                onClose={() => !startingEasypaisa && !finishingEasypaisa && setEasypaisaModalVisible(false)}
-                dismissDisabled={startingEasypaisa || finishingEasypaisa}
-                keyboardAware={true}
-            >
-                <AppModalHeader
-                    title="Confirm Easypaisa Number"
-                    subtitle={`Pay PKR ${Math.max(0, Math.ceil(Number(easypaisaPay?.amount || 0)))} — your team's payment will be held until the challenge is confirmed.`}
-                    onClose={() => !startingEasypaisa && !finishingEasypaisa && setEasypaisaModalVisible(false)}
-                    closeDisabled={startingEasypaisa || finishingEasypaisa}
-                />
-                <AppModalBody scroll>
-                    <Text style={{ color: COLORS.textSecondary, marginBottom: 10 }}>
-                        Mobile Account Number
-                    </Text>
-                    <TextInput
-                        style={{
-                            backgroundColor: COLORS.inputBackground,
-                            borderRadius: 14,
-                            paddingHorizontal: 16,
-                            paddingVertical: 10,
-                            color: COLORS.text,
-                            borderWidth: 1,
-                            borderColor: COLORS.cardBorder,
-                        }}
-                        keyboardType="phone-pad"
-                        value={easypaisaCheckoutPhone}
-                        onChangeText={(value) => setEasypaisaCheckoutPhone(formatPakistaniPhone(value))}
-                        placeholder="03XX XXX XXXX"
-                        placeholderTextColor={COLORS.textSecondary}
-                        editable={!startingEasypaisa && !finishingEasypaisa && !activeEasypaisaOrderRef}
-                    />
-                    {easypaisaStatusMessage ? (
-                        <Text style={{ color: COLORS.warning, marginTop: 12 }}>
-                            {easypaisaStatusMessage}
-                        </Text>
-                    ) : null}
-                </AppModalBody>
-                <AppModalFooter>
-                    <View style={{ flexDirection: "row", gap: 10 }}>
-                        {activeEasypaisaOrderRef ? (
-                            <>
-                                <AppButton
-                                    variant="secondary"
-                                    style={{ flex: 1 }}
-                                    onPress={() => setEasypaisaModalVisible(false)}
-                                >
-                                    Do this later
-                                </AppButton>
-                                <AppButton
-                                    style={{ flex: 1 }}
-                                    onPress={() => refreshEasypaisaPaymentStatus(activeEasypaisaOrderRef)}
-                                    loading={finishingEasypaisa}
-                                    disabled={startingEasypaisa || finishingEasypaisa}
-                                >
-                                    I've paid / Continue
-                                </AppButton>
-                            </>
-                        ) : (
-                            <>
-                                <AppButton
-                                    variant="secondary"
-                                    style={{ flex: 1 }}
-                                    onPress={() => setEasypaisaModalVisible(false)}
-                                    disabled={startingEasypaisa || finishingEasypaisa}
-                                >
-                                    Cancel
-                                </AppButton>
-                                <AppButton
-                                    style={{ flex: 1 }}
-                                    onPress={handleStartEasypaisaTopup}
-                                    loading={startingEasypaisa || finishingEasypaisa}
-                                    disabled={startingEasypaisa || finishingEasypaisa}
-                                >
-                                    Continue to Pay
-                                </AppButton>
-                            </>
-                        )}
-                    </View>
-                </AppModalFooter>
-            </AppDialog>
             <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
                 <DetailSectionCard
                     title={`${challenge.challengerTeamName} vs ${challenge.opponentTeamName}`}
@@ -741,7 +448,10 @@ export default function TeamMatchChallengeDetails() {
                     <Text style={styles.meta}>Series: {String(challenge.seriesType || "BO1").toUpperCase()}</Text>
                     <Text style={styles.meta}>Date: {challenge.scheduledDate || "TBD"}</Text>
                     <Text style={styles.meta}>Time: {challenge.scheduledTime || "TBD"}</Text>
-                    <Text style={styles.meta}>Price per player: {challenge.pricePerPlayer ? `PKR ${challenge.pricePerPlayer}` : "TBD"}</Text>
+                    <Text style={styles.meta}>Price per player: {formatTeamChallengePricePerPlayer(
+                        challenge.pricePerPlayer,
+                        paymentSummary?.paymentMode || challenge.paymentMode,
+                    )}</Text>
                     {challenge.zoneRateLabel ? <Text style={styles.meta}>Resource type: {challenge.zoneRateLabel}</Text> : null}
                     <Text style={styles.meta}>Team A payment: {paymentStateLabel(paymentSummary?.teamA?.state)}</Text>
                     <Text style={styles.meta}>Team B payment: {paymentStateLabel(paymentSummary?.teamB?.state)}</Text>
@@ -780,15 +490,9 @@ export default function TeamMatchChallengeDetails() {
                                     >
                                         Pay with Wallet
                                     </AppButton>
-                                    <AppButton
-                                        variant="secondary"
-                                        style={{ flex: 1 }}
-                                        onPress={handlePayMyTeamEasypaisa}
-                                        disabled={submitting}
-                                    >
-                                        Pay with Easypaisa
-                                    </AppButton>
                                 </View>
+                                {challengeId ? <PayFastDomainCheckoutPanel purpose={{ kind: "team_challenge_hold",
+                                    challengeId: challengeId as Id<"teamChallenges">, side: mySide }} /> : null}
                             </>
                         ) : mySidePaymentState === "held" ? (
                             <Text style={[styles.meta, { marginTop: 6 }]}>Your team&apos;s payment is held.</Text>

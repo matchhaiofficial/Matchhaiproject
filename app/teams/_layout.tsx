@@ -8,9 +8,9 @@ import { COLORS } from "../../src/theme";
 import { getDefaultSignedInRoute, isZoneAccount, isSuperAdminProfile } from "../../src/utils/accountRouting";
 
 export default function TeamsLayout() {
-    const { user, loading } = useAuth();
+    const { user, loading, profileLoading } = useAuth();
 
-    if (loading) {
+    if (loading || profileLoading) {
         return (
             <View
                 style={{

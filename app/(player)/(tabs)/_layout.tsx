@@ -156,9 +156,9 @@ export default function PlayerTabsLayout() {
     const verificationDocLoading = Boolean(user?.identityVerificationId) && currentKyc === undefined;
     const kycStatus = currentKyc?.status || user?.kycVerificationStatus;
     const kycAccessAllowed =
-        isKycAccessAllowed(kycStatus) &&
+        isKycAccessAllowed(kycStatus, user) &&
         !verificationDocLoading &&
-        (!currentKyc || isKycAccessAllowed(currentKyc.status));
+        (!currentKyc || isKycAccessAllowed(currentKyc.status, user));
     const bottomPad = Math.max(getSystemBottomInset(insets.bottom), 8);
     const tabBarClearance = HIDE_PLAYER_TAB_BAR ? 0 : TAB_BAR_H + bottomPad;
 

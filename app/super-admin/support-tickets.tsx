@@ -146,8 +146,9 @@ export default function SuperAdminSupportTicketsScreen() {
 
     const result = await getSupportTicketsPage({
       status: tab,
-      caseType: caseTypeFilter as "all" | "ordinary" | "booking_support",
-      bookingCaseStatus: caseStatusFilter as any,
+      caseType: caseTypeFilter === ALL ? "all" : caseTypeFilter as "ordinary" | "booking_support",
+      bookingCaseStatus: caseStatusFilter === ALL ? "all" : caseStatusFilter as
+        "submitted" | "under_review" | "awaiting_info" | "resolved_no_refund" | "refund_approved" | "refund_pending" | "refund_complete" | "rejected" | "financial_review",
       limit: PAGE_SIZE,
       cursor: mode === "more" ? cursor : null,
     });

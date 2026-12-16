@@ -123,7 +123,7 @@ const withTimeout = async <T,>(promise: Promise<T>, timeoutMs: number, message: 
 
 export default function EditProfile() {
     const convex = useConvex();
-    const { user, authUser, refreshUser } = useAuth();
+    const { user, authUser, loading: authLoading, refreshUser } = useAuth();
     const params = useLocalSearchParams<{ focus?: string }>();
     const { showToast } = useToast();
     const touchDebugEnabled = __DEV__ && process.env.EXPO_PUBLIC_TOUCH_DEBUG === '1';
@@ -155,6 +155,7 @@ export default function EditProfile() {
     const [emailUpdating, setEmailUpdating] = useState(false);
     const [pendingEmail, setPendingEmail] = useState(""); // Email awaiting verification
     const [selectedAreas, setSelectedAreas] = useState<string[]>([]);
+    const [preferredAreasTouched, setPreferredAreasTouched] = useState(false);
 
     // Platform Links
     const [steamProfileUrl, setSteamProfileUrl] = useState("");
@@ -263,72 +264,61 @@ export default function EditProfile() {
     };
 
     useEffect(() => {
-        const fetchProfile = async () => {
-            if (!user?._id) return;
-            try {
-                const data = await convex.query(api.users.getById, { userId: user._id as Id<"users"> });
-                if (data) {
-                    console.log("EditProfile loaded data:", JSON.stringify(data, null, 2));
-                    setFullName((data as any).fullName || "");
-                    setUsername((data as any).username || "");
-                    setOriginalUsername((data as any).username || "");
-                    setAgeRange((data as any).ageRange || "");
-                    // Store full email as-is
-                    const session = await authClient.getSession();
-                    const userEmail = session?.data?.user?.email || (data as any).email || "";
-                    setEmail(userEmail);
-                    setOriginalEmail(userEmail);
-                    setPhone((data as any).phone || "");
-                    setOriginalPhone((data as any).phone || "");
-                    setPhoneVerified(Boolean((data as any).phoneValidated));
-                    setSelectedAreas(normalizeSelectableAreas((data as any).areasPreferred || []));
+        if (authLoading) return;
+        if (!user?._id) {
+            setLoading(false);
+            return;
+        }
 
-                    // Load pending email if exists
-                    setPendingEmail((data as any).pendingEmail || "");
+        // AuthContext already holds the authenticated user's full profile. Use
+        // that hydrated record directly so this screen does not wait on a
+        // second profile query and Better Auth session request before rendering.
+        const data = user as any;
+        setFullName(data.fullName || "");
+        setUsername(data.username || "");
+        setOriginalUsername(data.username || "");
+        setAgeRange(data.ageRange || "");
+        const userEmail = authUser?.email || data.email || "";
+        setEmail(userEmail);
+        setOriginalEmail(userEmail);
+        setPhone(data.phone || "");
+        setOriginalPhone(data.phone || "");
+        setPhoneVerified(Boolean(data.phoneValidated));
+        setSelectedAreas(normalizeSelectableAreas(data.areasPreferred || []));
+        setPendingEmail(data.pendingEmail || "");
+        setSteamProfileUrl(data.steamProfileUrl || "");
+        setFaceitProfileUrl(data.faceitProfileUrl || "");
+        setPsnOnlineId(data.psnOnlineId || "");
+        setHideAreasPublicly(data.hideAreasPublicly || false);
+        setHidePlatformsPublicly(data.hidePlatformsPublicly || false);
+        setRestrictInvitesToFriends(data.restrictInvitesToFriends || false);
 
-                    setSteamProfileUrl((data as any).steamProfileUrl || "");
-                    setFaceitProfileUrl((data as any).faceitProfileUrl || "");
-                    setPsnOnlineId((data as any).psnOnlineId || "");
+        if (data.steamId) {
+            setSteamProfile({
+                steamId: data.steamId,
+                personaName: data.steamPersonaName,
+                cs2Hours: data.steamCs2Hours,
+            } as SteamProfileSummary);
+            setSteamStatus("available");
+        }
 
-                    setHideAreasPublicly((data as any).hideAreasPublicly || false);
-                    setHidePlatformsPublicly((data as any).hidePlatformsPublicly || false);
-                    setRestrictInvitesToFriends((data as any).restrictInvitesToFriends || false);
+        if (data.faceitId) {
+            setFaceitProfile({
+                faceitId: data.faceitId,
+                nickname: data.faceitNickname,
+                game: data.faceitGame,
+                elo: data.faceitElo,
+                skillLevel: data.faceitSkillLevel,
+            } as FaceitProfileSummary);
+            setFaceitStatus("available");
+        }
 
-                    // Hydrate verified profiles if available
-                    if ((data as any).steamId) {
-                        setSteamProfile({
-                            steamId: (data as any).steamId,
-                            personaName: (data as any).steamPersonaName,
-                            cs2Hours: (data as any).steamCs2Hours,
-                        } as SteamProfileSummary);
-                        setSteamStatus("available");
-                    }
-
-                    if ((data as any).faceitId) {
-                        setFaceitProfile({
-                            faceitId: (data as any).faceitId,
-                            nickname: (data as any).faceitNickname,
-                            game: (data as any).faceitGame,
-                            elo: (data as any).faceitElo,
-                            skillLevel: (data as any).faceitSkillLevel,
-                        } as FaceitProfileSummary);
-                        setFaceitStatus("available");
-                    }
-
-                    if ((data as any).psnStats) {
-                        setPsnStats((data as any).psnStats);
-                        setPsnStatus("available");
-                    }
-                }
-            } catch (e) {
-                console.error("Failed to load profile", e);
-                showToast({ type: "error", title: "Error", message: "Failed to load profile" });
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchProfile();
-    }, [user?._id]);
+        if (data.psnStats) {
+            setPsnStats(data.psnStats);
+            setPsnStatus("available");
+        }
+        setLoading(false);
+    }, [authLoading, authUser?.email, user]);
 
     useEffect(() => {
         if (loading || params.focus !== "areas" || preferredAreasSectionY <= 0) return;
@@ -392,6 +382,7 @@ export default function EditProfile() {
 
     // Area validation
     const toggleArea = (area: string) => {
+        setPreferredAreasTouched(true);
         const canonicalArea = normalizeKarachiAreaLabel(area);
         setSelectedAreas((prev) => {
             const normalizedPrev = normalizeSelectableAreas(prev);
@@ -1363,7 +1354,7 @@ export default function EditProfile() {
                                 );
                             })}
                         </View>
-                        {selectedDisplayAreas.length === 0 && (
+                        {preferredAreasTouched && selectedDisplayAreas.length === 0 && (
                             <Text style={[styles.helperText, styles.helperError]}>Select at least one area.</Text>
                         )}
                     </View>

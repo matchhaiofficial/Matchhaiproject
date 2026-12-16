@@ -348,9 +348,9 @@ export default function PlayerDashboard() {
 
   const verificationDocLoading = Boolean(user?.identityVerificationId) && currentKyc === undefined;
   const kycAccessAllowed =
-    isKycAccessAllowed(kycStatus) &&
+    isKycAccessAllowed(kycStatus, user) &&
     !verificationDocLoading &&
-    (!currentKyc || isKycAccessAllowed(currentKyc.status));
+    (!currentKyc || isKycAccessAllowed(currentKyc.status, user));
   const kycReviewActive = isKycReviewActive(kycStatus);
   const hasKycAttempt = Boolean(currentKyc?._id);
   const kycStartActionLabel =

@@ -9,6 +9,8 @@ import { COLORS, FONTS } from "../../theme";
 import { formatVenueTimestamp } from "../../utils/matchroomTime";
 
 type Status = FunctionReturnType<typeof api.payments.getStatus>;
+const PAYMENT_SIMULATION_UI_ENABLED = __DEV__
+  && process.env.EXPO_PUBLIC_MATCHHAI_PAYMENT_SIMULATION_UI_ENABLED === "1";
 
 export function PaymentStatus({ status }: { status: Status }) {
   const payment = status.payment;
@@ -36,10 +38,11 @@ export function PaymentStatus({ status }: { status: Status }) {
 
 // One bounded history page and one selected owned status subscription. No timer,
 // forced refresh, financial input in URLs, local financial persistence or logging.
-export default function NativePaymentPanel() {
-  const capabilities = useQuery(api.payments.getCapabilities, {});
+export default function NativePaymentPanel({ enabled = PAYMENT_SIMULATION_UI_ENABLED }: { enabled?: boolean }) {
+  const capabilities = useQuery(api.payments.getCapabilities, enabled ? {} : "skip");
   const [cursor, setCursor] = useState<string | null>(null);
-  const history = useQuery(api.payments.listMyHistory, { paginationOpts: { numItems: 10, cursor } });
+  const history = useQuery(api.payments.listMyHistory,
+    enabled ? { paginationOpts: { numItems: 10, cursor } } : "skip");
   const [selectedId, setSelectedId] = useState<Id<"paymentIntents"> | null>(null);
   const status = useQuery(api.payments.getStatus, selectedId ? { intentId: selectedId } : "skip");
   const createIntent = useMutation(api.payments.createIntent);
@@ -82,7 +85,7 @@ export default function NativePaymentPanel() {
     });
   }
 
-  if (!capabilities || (!writes && !history?.page.length && !selectedId && !cursor)) return null;
+  if (!enabled || !capabilities || (!writes && !history?.page.length && !selectedId && !cursor)) return null;
   const payment = status?.payment;
   const terminal = !!payment && ["failed", "expired", "cancelled"].includes(payment.paymentState);
   const received = payment?.verificationState === "synthetic";

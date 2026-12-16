@@ -48,6 +48,7 @@ export interface TeamMatchChallenge {
   maxPlayers: number;
   scheduledDate?: string;
   scheduledTime?: string;
+  paymentMode?: "free" | "paid" | null;
   pricePerPlayer?: number | null;
   zoneRateKey?: string | null;
   zoneRateLabel?: string | null;

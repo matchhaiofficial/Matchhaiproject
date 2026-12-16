@@ -333,6 +333,20 @@ export default function SuperAdminPaymentsTab() {
   return (
     <Screen style={styles.screen} contentStyle={styles.screenContent} scroll={false} edges={["top"]}>
       <AdminPageHeader title="Payments" subtitle="Auto-refreshes while focused. Pull down to refresh immediately." inlineTitle />
+      <View style={styles.reviewAction}>
+        <AppButton size="sm" variant="secondary" leadingIcon="visibility"
+          onPress={() => router.push("/super-admin/payfast-ipn-review" as any)}>
+          Review PayFast callback evidence
+        </AppButton>
+        <AppButton size="sm" variant="secondary" leadingIcon="paymentWallet"
+          onPress={() => router.push("/super-admin/refunds" as any)}>
+          Refund history
+        </AppButton>
+        <AppButton size="sm" variant="secondary" leadingIcon="paymentWallet"
+          onPress={() => router.push("/super-admin/payfast-reconciliation" as any)}>
+          PayFast reconciliation
+        </AppButton>
+      </View>
       <AdminSearchFilterBar
         value={search}
         onChangeText={setSearch}
@@ -386,6 +400,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.backgroundDark },
   screenContent: { paddingTop: 0 },
   searchBar: { marginBottom: SPACING.md },
+  reviewAction: { alignItems: "flex-start", gap: SPACING.xs, marginBottom: SPACING.sm },
   loaderWrap: { flex: 1, alignItems: "center", justifyContent: "center" },
   content: { gap: SPACING.md },
   cardBody: { gap: SPACING.sm },

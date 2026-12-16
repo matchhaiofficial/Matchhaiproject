@@ -247,6 +247,7 @@ export function AppModalBody({
   keyboardFocusKey,
   keyboardExtraClearance = SPACING.md,
 }: AppModalBodyProps) {
+  const insets = useSafeAreaInsets();
   const bodyRef = React.useRef<View | null>(null);
   const scrollRef = React.useRef<ScrollView | null>(null);
   const scrollOffsetYRef = React.useRef(0);
@@ -370,8 +371,8 @@ export function AppModalBody({
           // content from exceeding the viewport, which breaks scrolling. Override it.
           contentContainerStyle={[
             styles.bodyContent,
-            { flexShrink: 0 },
             contentContainerStyle,
+            { flexShrink: 0, paddingBottom: Math.max(insets.bottom || 0, SPACING.xl) },
           ]}
           nestedScrollEnabled
           keyboardShouldPersistTaps="handled"
@@ -563,13 +564,13 @@ export function AppBottomSheet({
             style={styles.sheetWrap}
             onLayout={handleSheetViewportLayout}
           >
-            <Animated.View style={entrance.animatedStyle}>
+            <Animated.View style={[entrance.animatedStyle, { flexShrink: 1, maxHeight: maxSheetHeight }]}>
               <View
                 style={[
                   styles.sheet,
                   sheetStyle,
                   contentStyle,
-                  { maxHeight: maxSheetHeight },
+                  { maxHeight: maxSheetHeight, paddingBottom: bottomInset || SPACING.md },
                 ]}
               >
                 {children}

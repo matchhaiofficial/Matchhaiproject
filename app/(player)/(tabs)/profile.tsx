@@ -549,6 +549,14 @@ export default function Profile() {
                     </View>
                 </AppCard>
 
+                {user?.qaVerificationExemption === "manual_qa_hip_newt_300" && (
+                    <AppCard style={styles.profileCard}>
+                        <Text style={styles.profileMetaText}>
+                            QA access simulation is active for this synthetic account. Didit and SMS were not contacted; identity and phone checks are not genuinely verified.
+                        </Text>
+                    </AppCard>
+                )}
+
                 {/* My Games */}
                 <View style={styles.section}>
                     <PlayerSectionHeader title="My Games" />

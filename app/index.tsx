@@ -9,7 +9,7 @@ const LAUNCH_MIN_DURATION_MS = 1000;
 const LAUNCH_EXIT_DURATION_MS = 180;
 
 export default function IndexGate() {
-  const { user, loading } = useAuth();
+  const { user, loading, profileLoading } = useAuth();
   const [minimumElapsed, setMinimumElapsed] = useState(false);
   const [exitingLaunch, setExitingLaunch] = useState(false);
   const [canRedirect, setCanRedirect] = useState(false);
@@ -23,7 +23,7 @@ export default function IndexGate() {
   }, []);
 
   useEffect(() => {
-    if (loading || !minimumElapsed || canRedirect) return;
+    if (loading || profileLoading || !minimumElapsed || canRedirect) return;
 
     setExitingLaunch(true);
     const timer = setTimeout(() => {
@@ -31,9 +31,9 @@ export default function IndexGate() {
     }, LAUNCH_EXIT_DURATION_MS);
 
     return () => clearTimeout(timer);
-  }, [canRedirect, loading, minimumElapsed]);
+  }, [canRedirect, loading, minimumElapsed, profileLoading]);
 
-  if (loading || !canRedirect) {
+  if (loading || profileLoading || !canRedirect) {
     return <MatchhaiLaunchScreen exiting={exitingLaunch} />;
   }
 

@@ -9,7 +9,7 @@ import { COLORS } from "../../src/theme";
 import { isSuperAdminProfile, isZoneAccount } from "../../src/utils/accountRouting";
 
 export default function ZoneLayout() {
-    const { user, loading } = useAuth();
+    const { user, loading, profileLoading } = useAuth();
     const resetLoginForm = useLoginFormStore((state) => state.reset);
     const registrationPhase = useZoneOnboardingStore((state) => state.registrationPhase);
     const resetOnboarding = useZoneOnboardingStore((state) => state.resetAll);
@@ -17,16 +17,16 @@ export default function ZoneLayout() {
     const isSuperAdmin = isSuperAdminProfile(user);
 
     useEffect(() => {
-        if (!loading && user && isZoneUser && registrationPhase === "success") {
+        if (!loading && !profileLoading && user && isZoneUser && registrationPhase === "success") {
             resetOnboarding();
         }
-        if (!loading && user && isZoneUser) {
+        if (!loading && !profileLoading && user && isZoneUser) {
             resetLoginForm();
         }
-    }, [isZoneUser, loading, registrationPhase, resetLoginForm, resetOnboarding, user]);
+    }, [isZoneUser, loading, profileLoading, registrationPhase, resetLoginForm, resetOnboarding, user]);
 
     // Show loading while checking auth state
-    if (loading) {
+    if (loading || profileLoading) {
         return (
             <View style={{ flex: 1, backgroundColor: COLORS.backgroundDark, alignItems: 'center', justifyContent: 'center' }}>
                 <ActivityIndicator color={COLORS.accent} />

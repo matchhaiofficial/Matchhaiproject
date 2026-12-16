@@ -95,15 +95,15 @@ export function getUserFacingErrorMessage(
   }
 
   if (/PAYMENT METHOD NOT ENABLED/i.test(raw)) {
-    return "Easypaisa is unavailable right now. Try again or use MatchHai Wallet.";
+    return "Direct Easypaisa payments have been retired. Use MatchHai Wallet or an available PayFast checkout.";
   }
 
   if (/\bSYSTEM ERROR\b|\bresponse(?:\s+)?code\s*[:=]?\s*0001\b/i.test(raw)) {
-    return "Easypaisa could not start this payment. Please wait a moment and try again.";
+    return "Direct Easypaisa payments have been retired. Use MatchHai Wallet or an available PayFast checkout.";
   }
 
   if (/ACCOUNT DOES N[O']?T? EXIST|ACCOUNT DOES NO EXIST/i.test(raw)) {
-    return "This Easypaisa account was not found. Check the number and try again.";
+    return "Direct Easypaisa payments have been retired. Use MatchHai Wallet or an available PayFast checkout.";
   }
 
   return cleanConvexErrorMessage(raw, fallback);

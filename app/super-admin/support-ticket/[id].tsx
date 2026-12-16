@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 
 import AppHeader from "../../../src/components/AppHeader";
 import { AdminInfoLine } from "../../../src/components/AdminSurface";
@@ -13,7 +13,6 @@ import {
   processAccountDeletion,
   replyToSupportTicketUser,
   resolveSupportTicket,
-  subscribeSupportTicketById,
   type SuperAdminSupportTicket,
   type SuperAdminSupportTicketStatus,
   updateSupportTicketStatus,
@@ -21,6 +20,7 @@ import {
 } from "../../../src/services/convex/superAdminService";
 import { COLORS, FONTS, RADII, SPACING } from "../../../src/theme";
 import { formatVenueTimestamp } from "../../../src/utils/matchroomTime";
+import { MANUAL_REFUND_AFTER_VENUE_CREDIT_NOTE } from "../../../src/features/zoneAdmin/withdrawalPresentation";
 
 function formatDate(value?: number) {
   if (!value) return "N/A";
@@ -71,6 +71,7 @@ export default function SuperAdminSupportTicketDetail() {
   activeTicketIdRef.current = ticketId;
   const ticket = ticketState.ticketId === ticketId ? ticketState.value : null;
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [busyStatus, setBusyStatus] = useState<SuperAdminSupportTicketStatus | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [replyText, setReplyText] = useState("");
@@ -111,7 +112,7 @@ export default function SuperAdminSupportTicketDetail() {
         ticketStateRef.current.ticketId === requestedTicketId
         && ticketStateRef.current.value
       ) {
-        setLiveUpdateWarning(`${result.message} Saved ticket data remains visible.`);
+        setLiveUpdateWarning(`${result.message} Previously loaded ticket details remain visible.`);
       } else {
         setError(result.message);
       }
@@ -122,7 +123,7 @@ export default function SuperAdminSupportTicketDetail() {
         ticketStateRef.current.ticketId === requestedTicketId
         && ticketStateRef.current.value
       ) {
-        setLiveUpdateWarning(`${message} Saved ticket data remains visible.`);
+        setLiveUpdateWarning(`${message} Previously loaded ticket details remain visible.`);
       } else {
         setError(message);
       }
@@ -137,23 +138,14 @@ export default function SuperAdminSupportTicketDetail() {
     void loadTicket();
   }, [ticketId]);
 
-  useEffect(() => {
-    if (!ticketId) return;
-    return subscribeSupportTicketById(
-      ticketId,
-      (nextTicket) => {
-        if (activeTicketIdRef.current !== ticketId) return;
-        setTicketForId(ticketId, nextTicket);
-        setError(nextTicket ? null : "Support ticket not found.");
-        setLiveUpdateWarning(null);
-        setLoading(false);
-      },
-      () => {
-        if (activeTicketIdRef.current !== ticketId) return;
-        setLiveUpdateWarning("Live updates are temporarily unavailable. Saved ticket data remains visible.");
-      },
-    );
-  }, [ticketId]);
+  const refreshTicket = async () => {
+    setRefreshing(true);
+    try {
+      await loadTicket();
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const updateStatus = async (status: SuperAdminSupportTicketStatus) => {
     if (!ticket) return;
@@ -281,7 +273,12 @@ export default function SuperAdminSupportTicketDetail() {
           <Text style={styles.emptyTitle}>{error || "Support ticket not found."}</Text>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshTicket} />}
+        >
           {liveUpdateWarning ? (
             <Pressable
               accessibilityRole="button"
@@ -408,7 +405,7 @@ export default function SuperAdminSupportTicketDetail() {
               <Text style={styles.metadataText}>Internal note · {formatDate(note.createdAt)}</Text>
               <Text style={styles.messageText}>{note.text}</Text>
             </View>)}
-            <Text style={styles.helperText}>Manual refunds require an individually attributed captured booking contribution. After payout, execution requires exact payout and commission evidence and sufficient venue funds; venue recovery and player credit are atomic. Otherwise the case moves to financial review without money movement. Approval and execution are separate audited actions.</Text>
+            <Text style={styles.helperText}>Manual refunds require an individually attributed captured booking contribution. {MANUAL_REFUND_AFTER_VENUE_CREDIT_NOTE} Otherwise the case moves to financial review without money movement. Approval and execution are separate audited actions.</Text>
             <View style={styles.inputGroup}>
               <Text style={styles.contextLabel}>Reason / update</Text>
               <TextInput value={resolutionText} onChangeText={setResolutionText} placeholder="Document investigation reason, venue response, or decision basis" placeholderTextColor={COLORS.textSecondary} multiline style={styles.textArea} />

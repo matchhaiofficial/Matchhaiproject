@@ -11,6 +11,7 @@ import { requireOwnedZone, requireSelf, requireSuperAdmin } from "./authz";
 import { validateBranchOperatingHours } from "../constants/branchOperatingHours";
 import { refreshBranchResourceCapacitySnapshot } from "./resourceCapacity";
 import { findActiveBranchAssignment, findActiveResourceAssignment } from "./bookingConflicts";
+import { insertSuperAdminAuditLog } from "./superAdminAudit";
 
 const ZONE_LIVE_NEARBY_NOTIFICATION_TYPE = "zone.live_nearby";
 
@@ -399,6 +400,24 @@ export const listPendingReview = query({
       .query("zones")
       .withIndex("by_status", (q) => q.eq("status", "pending-review"))
       .collect();
+  },
+})
+
+export const listPendingReviewAudited = mutation({
+  args: {},
+  handler: async (ctx) => {
+    const admin = await requireSuperAdmin(ctx);
+    const zones = await ctx.db
+      .query("zones")
+      .withIndex("by_status", (q) => q.eq("status", "pending-review"))
+      .collect();
+    await insertSuperAdminAuditLog(ctx, { authUser: admin.authUser, profile: admin.user }, {
+      action: "view_zone",
+      module: "zones",
+      status: "success",
+      metadataSafe: { status: "pending-review", count: zones.length },
+    });
+    return zones;
   },
 });
 

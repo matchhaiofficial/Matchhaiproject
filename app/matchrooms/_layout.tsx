@@ -7,9 +7,9 @@ import { APP_ROUTES } from "../../src/navigation/routes";
 import { COLORS } from "../../src/theme";
 
 export default function MatchroomsLayout() {
-    const { user, loading } = useAuth();
+    const { user, loading, profileLoading } = useAuth();
 
-    if (loading) {
+    if (loading || profileLoading) {
         return (
             <View
                 style={{

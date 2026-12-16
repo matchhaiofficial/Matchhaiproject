@@ -1,10 +1,10 @@
-import { hashPassword } from "better-auth/crypto";
+import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 
 import { components, internal } from "./_generated/api";
 import { Id, type Doc } from "./_generated/dataModel";
-import { mutation, query } from "./_generated/server";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { authComponent } from "./auth";
 import { migrateZoneBranchesInternal } from "./zoneBranchMigration";
 import { notifyKycStatusUpdated } from "./kycNotifications";
@@ -20,25 +20,20 @@ import { cumulativeCommissionReversal, recordMatchhaiRevenueEvent } from "./reve
 import { safeProviderStatus, safePaymentMethod, safePaymentError, safeProviderDescription, safeProviderContext, safeProviderAnomaly } from "./paymentDiagnosticProjection";
 import { getSafeScheduleAt } from "./schedulingSafety";
 import { assertCanManuallyVerifyKyc } from "./adminKycPolicy";
+import { insertSuperAdminAuditLog, resolveSuperAdminAuditIdentity } from "./superAdminAudit";
 import {
   SUPER_ADMIN_ROLE,
   LEGACY_SUPER_ADMIN_ROLE,
-  SUPER_ADMIN_PRIMARY_EMAIL,
   getSuperAdminAllowlist,
-  findSuperAdminAllowlistEntry,
   isAuthorizedSuperAdmin,
   isSuperAdminRole,
   resolveSuperAdminAccessSource,
 } from "./superAdminAccess";
 
 // Super Admin role/allowlist resolution is centralized in ./superAdminAccess so
-// every server gate authorizes identically. SUPER_ADMIN_EMAIL below is only the
-// bootstrap mutation's canonical first-admin email; the allowlist itself lives
-// in the shared module.
-const SUPER_ADMIN_EMAIL = SUPER_ADMIN_PRIMARY_EMAIL;
+// every server gate authorizes identically. The one-time primary bootstrap reads
+// its target only from server-side SUPER_ADMIN_EMAIL.
 const ACTIVE_USER_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
-
-type SuperAdminAuditStatus = "success" | "failed" | "denied";
 
 function normalizeEmail(email: string) {
   return String(email || "").trim().toLowerCase();
@@ -75,47 +70,6 @@ function addMonthsClamped(timestamp: number, months: number) {
   const lastDayOfTargetMonth = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
   target.setDate(Math.min(day, lastDayOfTargetMonth));
   return target.getTime();
-}
-
-function resolveSuperAdminAuditIdentity(authUser: any, profile: any) {
-  const email = normalizeEmail(authUser?.email || profile?.email || "");
-  const allowlistEntry = findSuperAdminAllowlistEntry(email);
-  return {
-    superAdminUserId: profile?._id,
-    superAdminAuthId: String(authUser?._id || authUser?.id || profile?.authId || ""),
-    superAdminName: allowlistEntry?.displayName || profile?.fullName || profile?.username || "Unknown Super Admin",
-    superAdminEmail: email || "unknown",
-  };
-}
-
-function sanitizeAuditMetadata(value: any): any {
-  if (value === null || value === undefined) return undefined;
-  if (typeof value === "string") return value.slice(0, 240);
-  if (typeof value === "number" || typeof value === "boolean") return value;
-  if (Array.isArray(value)) return value.slice(0, 20).map(sanitizeAuditMetadata);
-  if (typeof value === "object") {
-    const out: Record<string, any> = {};
-    for (const [key, rawValue] of Object.entries(value).slice(0, 30)) {
-      const lowerKey = key.toLowerCase();
-      if (
-        lowerKey.includes("password") ||
-        lowerKey.includes("token") ||
-        lowerKey.includes("secret") ||
-        lowerKey.includes("cnic") ||
-        lowerKey.includes("payload") ||
-        lowerKey.includes("body") ||
-        lowerKey.includes("conversation") ||
-        lowerKey.includes("bankaccount") ||
-        lowerKey.includes("accountnumber") ||
-        lowerKey.includes("phone")
-      ) {
-        continue;
-      }
-      out[key] = sanitizeAuditMetadata(rawValue);
-    }
-    return out;
-  }
-  return undefined;
 }
 
 function redactSupportText(input: string) {
@@ -270,36 +224,6 @@ async function getOwnedAdminNotification(ctx: any, adminUserId: Id<"users">, not
   return notification;
 }
 
-async function insertSuperAdminAuditLog(
-  ctx: any,
-  admin: { authUser?: any; profile?: any } | null,
-  input: {
-    action: string;
-    module: string;
-    targetType?: string;
-    targetId?: string;
-    status: SuperAdminAuditStatus;
-    reason?: string;
-    metadataSafe?: any;
-  },
-) {
-  const identity = resolveSuperAdminAuditIdentity(admin?.authUser, admin?.profile);
-  await ctx.db.insert("superAdminAuditLogs", {
-    superAdminUserId: identity.superAdminUserId,
-    superAdminAuthId: identity.superAdminAuthId || undefined,
-    superAdminName: identity.superAdminName,
-    superAdminEmail: identity.superAdminEmail,
-    action: input.action,
-    module: input.module,
-    targetType: input.targetType,
-    targetId: input.targetId,
-    status: input.status,
-    reason: input.reason?.slice(0, 240),
-    metadataSafe: sanitizeAuditMetadata(input.metadataSafe),
-    createdAt: Date.now(),
-  });
-}
-
 async function getAuthenticatedAdmin(ctx: any, sessionToken: string) {
   const session = await ctx.runQuery(components.betterAuth.adapter.findOne, {
     model: "session",
@@ -310,19 +234,18 @@ async function getAuthenticatedAdmin(ctx: any, sessionToken: string) {
     throw new Error("Unauthenticated");
   }
 
-  const authUser = await ctx.runQuery(components.betterAuth.adapter.findOne, {
-    model: "user",
-    where: [{ field: "_id", operator: "eq", value: session.userId }],
-  });
+  const [authUser, profile] = await Promise.all([
+    ctx.runQuery(components.betterAuth.adapter.findOne, {
+      model: "user",
+      where: [{ field: "_id", operator: "eq", value: session.userId }],
+    }),
+    ctx.db
+      .query("users")
+      .withIndex("by_authId", (q: any) => q.eq("authId", session.userId))
+      .unique(),
+  ]);
 
-  if (!authUser) {
-    throw new Error("Unauthenticated");
-  }
-
-  const profile = await ctx.db
-    .query("users")
-    .withIndex("by_authId", (q: any) => q.eq("authId", session.userId))
-    .unique();
+  if (!authUser) throw new Error("Unauthenticated");
 
   const email = normalizeEmail(authUser.email || "");
   const isSuperAdmin = isAuthorizedSuperAdmin(profile, email);
@@ -475,6 +398,41 @@ function sanitizeWithdrawalDecisionReason(reason: string) {
     .replace(/\+?\d[\d\s().-]{6,}\d/g, "[number]")
     .slice(0, 300);
 }
+
+const withdrawalNullableString = v.union(v.string(), v.null());
+const withdrawalNullableDecisionTime = v.union(v.number(), v.string(), v.null());
+const adminZoneWithdrawalBaseFields = {
+  id: v.string(),
+  _id: v.id("walletTransactions"),
+  userId: v.string(),
+  amount: v.number(),
+  status: v.union(v.literal("pending"), v.literal("completed"), v.literal("failed")),
+  reference: withdrawalNullableString,
+  createdAt: v.number(),
+  branchId: withdrawalNullableString,
+  branchName: withdrawalNullableString,
+  venueName: withdrawalNullableString,
+  bankName: withdrawalNullableString,
+  accountNumberMasked: withdrawalNullableString,
+  accountNumberLast4: withdrawalNullableString,
+  ownerName: withdrawalNullableString,
+  ownerEmail: withdrawalNullableString,
+  adminDecision: withdrawalNullableString,
+  decidedAt: withdrawalNullableDecisionTime,
+  rejectionReason: withdrawalNullableString,
+};
+const adminZoneWithdrawalValidator = v.object(adminZoneWithdrawalBaseFields);
+const adminZoneWithdrawalEnrichedValidator = v.object({
+  ...adminZoneWithdrawalBaseFields,
+  ownerPhone: withdrawalNullableString,
+  ownerCity: withdrawalNullableString,
+  ownerKycStatus: withdrawalNullableString,
+  ownerAccountStatus: withdrawalNullableString,
+  availableBalance: v.union(v.number(), v.null()),
+  zoneStatus: withdrawalNullableString,
+  zoneCity: withdrawalNullableString,
+  zoneName: withdrawalNullableString,
+});
 
 function serializeAdminZoneWithdrawal(row: any) {
   const metadata = row.metadata || {};
@@ -1016,6 +974,178 @@ export const getDashboardSummary = query({
       },
     };
   },
+})
+
+export const getDashboardSummaryAudited = mutation({
+  args: { sessionToken: v.string() },
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const badgeCountLimit = 100;
+    const unreadNotificationLimit = 300;
+
+    const [
+      allUsers,
+      activeZones,
+      pendingZones,
+      pendingMigrationZones,
+      rejectedZones,
+      suspendedZones,
+      pendingReports,
+      reviewedReports,
+      resolvedReports,
+      openMatches,
+      inProgressMatches,
+      completedMatches,
+      legacyPaidBookingPayments,
+      capturedBookingPayments,
+      legacyBookingWalletPayments,
+      teams,
+      notStartedKyc,
+      pendingKyc,
+      inProgressKyc,
+      inReviewKyc,
+      openSupportTickets,
+      inReviewSupportTickets,
+      pendingWithdrawalCandidates,
+      unreadNotifications,
+    ] = await Promise.all([
+      ctx.db.query("users").collect(),
+      ctx.db.query("zones").withIndex("by_status", (q) => q.eq("status", "active")).collect(),
+      ctx.db.query("zones").withIndex("by_status", (q) => q.eq("status", "pending-review")).collect(),
+      ctx.db.query("zones").withIndex("by_status", (q) => q.eq("status", "approved_pending_migration")).collect(),
+      ctx.db.query("zones").withIndex("by_status", (q) => q.eq("status", "rejected")).collect(),
+      ctx.db.query("zones").withIndex("by_status", (q) => q.eq("status", "suspended")).collect(),
+      ctx.db.query("reports").withIndex("by_status", (q) => q.eq("status", "pending")).collect(),
+      ctx.db.query("reports").withIndex("by_status", (q) => q.eq("status", "reviewed")).collect(),
+      ctx.db.query("reports").withIndex("by_status", (q) => q.eq("status", "resolved")).collect(),
+      ctx.db.query("matchrooms").withIndex("by_status", (q) => q.eq("status", "open")).collect(),
+      ctx.db.query("matchrooms").withIndex("by_status", (q) => q.eq("status", "in-progress")).collect(),
+      ctx.db.query("matchrooms").withIndex("by_status", (q) => q.eq("status", "completed")).collect(),
+      ctx.db.query("paymentTransactions").withIndex("by_provider_and_status_and_createdAt", (q) => q.eq("provider", "easypaisa").eq("status", "paid")).collect(),
+      ctx.db.query("walletTransactions").withIndex("by_type", (q) => q.eq("type", "hold_capture")).collect(),
+      ctx.db.query("walletTransactions").withIndex("by_type", (q) => q.eq("type", "booking_payment")).collect(),
+      ctx.db.query("teams").collect(),
+      ctx.db.query("identityVerifications").withIndex("by_status_and_submittedAt", (q) => q.eq("status", "not_started")).take(badgeCountLimit),
+      ctx.db.query("identityVerifications").withIndex("by_status_and_submittedAt", (q) => q.eq("status", "pending")).take(badgeCountLimit),
+      ctx.db.query("identityVerifications").withIndex("by_status_and_submittedAt", (q) => q.eq("status", "in_progress")).take(badgeCountLimit),
+      ctx.db.query("identityVerifications").withIndex("by_status_and_submittedAt", (q) => q.eq("status", "in_review")).take(badgeCountLimit),
+      ctx.db.query("supportTickets").withIndex("by_status_createdAt", (q) => q.eq("status", "open")).take(badgeCountLimit),
+      ctx.db.query("supportTickets").withIndex("by_status_createdAt", (q) => q.eq("status", "in_review")).take(badgeCountLimit),
+      ctx.db.query("walletTransactions").withIndex("by_type_and_status", (q) => q.eq("type", "withdrawal").eq("status", "pending")).take(badgeCountLimit),
+      countUnreadSuperAdminNotifications(ctx, admin.profile._id, unreadNotificationLimit),
+    ]);
+
+    const pendingKycRows = [
+      ...notStartedKyc,
+      ...pendingKyc,
+      ...inProgressKyc,
+      ...inReviewKyc,
+    ];
+    const pendingZoneWithdrawalRows = pendingWithdrawalCandidates.filter(isZoneWithdrawalRequest);
+
+    const legacyBookingWalletReferences = new Set(
+      legacyBookingWalletPayments
+        .map((row) => String(row.reference || ""))
+        .filter(Boolean),
+    );
+    const legacyPaymentRevenue = legacyPaidBookingPayments
+      .filter((row) => row.kind === "booking_intent")
+      .filter((row) => row.providerPayload?.bookingFundsMode !== "wallet_hold")
+      .filter((row) => !legacyBookingWalletReferences.has(`easypaisa:${row.orderRefNum}`))
+      .reduce((sum, row) => sum + Number(row.amount || 0), 0);
+    const capturedBookingRevenue = capturedBookingPayments.reduce(
+      (sum, row) => sum + Number(row.amount || 0),
+      0,
+    );
+    const legacyBookingWalletRevenue = legacyBookingWalletPayments.reduce(
+      (sum, row) => sum + Number(row.amount || 0),
+      0,
+    );
+
+    const dayMs = 24 * 60 * 60 * 1000;
+    const todayStartAt = Math.floor(Date.now() / dayMs) * dayMs;
+    const revenueWindowStartAt = todayStartAt - 29 * dayMs;
+    const revenueDays = await ctx.db.query("matchhaiRevenueDailyTotals")
+      .withIndex("by_dayStartAt", (q) => q.gte("dayStartAt", revenueWindowStartAt))
+      .order("asc")
+      .take(31);
+    const commissionRecognizedMinor = revenueDays.reduce((sum, day) => sum + day.commissionRecognizedMinor, 0);
+    const commissionReversedMinor = revenueDays.reduce((sum, day) => sum + day.commissionReversedMinor, 0);
+    const cancellationFeeMinor = revenueDays.reduce((sum, day) => sum + day.cancellationFeeMinor, 0);
+
+    const userRoles = toCountMap(allUsers.map((user) => user.role || "none"));
+    const accountTypes = toCountMap(allUsers.map((user) => user.accountType || "unknown"));
+    const activeCutoff = Date.now() - ACTIVE_USER_WINDOW_MS;
+    const activeUsers30d = allUsers.filter((user) => Number(user.lastActiveAt || 0) >= activeCutoff).length;
+
+    const result = {
+      counts: {
+        users: allUsers.length,
+        zones: activeZones.length + pendingZones.length + pendingMigrationZones.length + rejectedZones.length + suspendedZones.length,
+        reports: pendingReports.length + reviewedReports.length + resolvedReports.length,
+        matchrooms: openMatches.length + inProgressMatches.length + completedMatches.length,
+        teams: teams.length,
+      },
+      users: {
+        active30d: activeUsers30d || allUsers.length,
+        activeSource: activeUsers30d ? "lastActiveAt" : "totalUsersFallback",
+        players: accountTypes["player"] || 0,
+        zoneAdmins: accountTypes["zone"] || 0,
+        // Count both canonical "super_admin" and legacy "super-admin" (CR-05).
+        superAdmins: allUsers.filter((user) => isSuperAdminRole(user.role)).length,
+      },
+      zones: {
+        pending: pendingZones.length,
+        pendingMigration: pendingMigrationZones.length,
+        active: activeZones.length,
+        rejected: rejectedZones.length,
+        suspended: suspendedZones.length,
+      },
+      reports: {
+        pending: pendingReports.length,
+        reviewed: reviewedReports.length,
+        resolved: resolvedReports.length,
+      },
+      matchrooms: {
+        open: openMatches.length,
+        inProgress: inProgressMatches.length,
+        completed: completedMatches.length,
+      },
+      revenue: {
+        total: capturedBookingRevenue + legacyBookingWalletRevenue + legacyPaymentRevenue,
+        currency: "PKR",
+      },
+      platformRevenue: {
+        last30Days: (commissionRecognizedMinor + commissionReversedMinor + cancellationFeeMinor) / 100,
+        commissionRecognized: commissionRecognizedMinor / 100,
+        commissionReversed: Math.abs(commissionReversedMinor) / 100,
+        cancellationFees: cancellationFeeMinor / 100,
+        currency: "PKR",
+        windowStartAt: revenueWindowStartAt,
+        recordedEventCount: revenueDays.reduce((sum, day) => sum + day.eventCount, 0),
+      },
+      badges: {
+        pendingZones: pendingZones.length + pendingMigrationZones.length,
+        pendingZonesCapped: false,
+        pendingKyc: pendingKycRows.length,
+        pendingKycCapped: [notStartedKyc, pendingKyc, inProgressKyc, inReviewKyc].some((rows) => rows.length >= badgeCountLimit),
+        supportNeedsAttention: openSupportTickets.length + inReviewSupportTickets.length,
+        supportNeedsAttentionCapped: [openSupportTickets, inReviewSupportTickets].some((rows) => rows.length >= badgeCountLimit),
+        pendingReports: pendingReports.length,
+        pendingWithdrawals: pendingZoneWithdrawalRows.length,
+        pendingWithdrawalsCapped: pendingWithdrawalCandidates.length >= badgeCountLimit,
+        unreadNotifications: unreadNotifications.count,
+        unreadNotificationsCapped: unreadNotifications.capped,
+      },
+    };
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_dashboard_summary",
+      module: "dashboard",
+      status: "success",
+      metadataSafe: { section: "overview", includesFinancialAggregates: true },
+    });
+    return result;
+  },
 });
 
 export const getSuperAdminAllowlistConfig = query({
@@ -1029,6 +1159,27 @@ export const getSuperAdminAllowlistConfig = query({
       permissions: entry.permissions || [],
       isActive: entry.isActive,
     }));
+  },
+})
+
+export const getSuperAdminAllowlistConfigAudited = mutation({
+  args: { sessionToken: v.string() },
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const result = getSuperAdminAllowlist().map((entry) => ({
+      displayName: entry.displayName,
+      email: entry.email,
+      role: entry.role,
+      permissions: entry.permissions || [],
+      isActive: entry.isActive,
+    }));
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_super_admin_access_configuration",
+      module: "super_admin",
+      status: "success",
+      metadataSafe: { scope: "allowlist_config", count: result.length },
+    });
+    return result;
   },
 });
 
@@ -1114,6 +1265,94 @@ export const listSuperAdminAuditLogs = query({
       createdAt: row.createdAt,
     }));
   },
+})
+
+export const listSuperAdminAuditLogsAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    superAdminEmail: v.optional(v.string()),
+    action: v.optional(v.string()),
+    module: v.optional(v.string()),
+    status: v.optional(v.union(v.literal("success"), v.literal("failed"), v.literal("denied"))),
+    targetId: v.optional(v.string()),
+    from: v.optional(v.number()),
+    to: v.optional(v.number()),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const limit = Math.max(1, Math.min(args.limit || 100, 200));
+    let rows = await ctx.db.query("superAdminAuditLogs").withIndex("by_createdAt").order("desc").take(limit * 3);
+    rows = rows.filter((row) => {
+      if (args.superAdminEmail && row.superAdminEmail !== normalizeEmail(args.superAdminEmail)) return false;
+      if (args.action && row.action !== args.action) return false;
+      if (args.module && row.module !== args.module) return false;
+      if (args.status && row.status !== args.status) return false;
+      if (args.targetId && !String(row.targetId || "").toLowerCase().includes(args.targetId.toLowerCase())) return false;
+      if (args.from && row.createdAt < args.from) return false;
+      if (args.to && row.createdAt > args.to) return false;
+      return true;
+    });
+    const result = rows.slice(0, limit).map((row) => ({
+      id: row._id,
+      superAdminUserId: row.superAdminUserId || null,
+      superAdminAuthId: row.superAdminAuthId || null,
+      superAdminName: row.superAdminName,
+      superAdminEmail: row.superAdminEmail,
+      action: row.action,
+      module: row.module,
+      targetType: row.targetType || null,
+      targetId: row.targetId || null,
+      status: row.status,
+      reason: row.reason || null,
+      metadataSafe: row.metadataSafe || null,
+      createdAt: row.createdAt,
+    }));
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_super_admin_audit_logs",
+      module: "super_admin",
+      status: "success",
+      metadataSafe: {
+        filtered: Boolean(args.superAdminEmail || args.action || args.module || args.status || args.targetId || args.from !== undefined || args.to !== undefined),
+        count: result.length,
+      },
+    });
+    return result;
+  },
+});
+
+const identityVerificationStatuses = new Set([
+  "not_started", "pending", "in_progress", "in_review", "verified", "rejected", "expired", "all",
+]);
+const identityVerificationRoles = new Set([
+  "player", "zone_owner", "venue_admin", "high_risk_dispute", "tournament_organizer", "all",
+]);
+function safeIdentityVerificationAuditFilter(value: string | undefined, allowed: Set<string>): string {
+  if (!value) return "all";
+  return allowed.has(value) ? value : "other";
+}
+
+const identityVerificationValidator = v.object({
+  id: v.id("identityVerifications"),
+  userId: v.id("users"),
+  userName: v.string(),
+  userEmail: v.union(v.string(), v.null()),
+  role: v.union(v.literal("player"), v.literal("zone_owner"), v.literal("venue_admin"),
+    v.literal("high_risk_dispute"), v.literal("tournament_organizer")),
+  provider: v.literal("didit"),
+  workflowId: v.string(),
+  status: v.union(v.literal("not_started"), v.literal("pending"), v.literal("in_progress"),
+    v.literal("in_review"), v.literal("verified"), v.literal("rejected"), v.literal("expired")),
+  submittedAt: v.number(),
+  verifiedAt: v.union(v.number(), v.null()),
+  rejectedAt: v.union(v.number(), v.null()),
+  rejectionReason: v.union(v.string(), v.null()),
+  emailVerificationStatus: v.union(v.string(), v.null()),
+  idVerificationStatus: v.union(v.string(), v.null()),
+  livenessStatus: v.union(v.string(), v.null()),
+  faceMatchStatus: v.union(v.string(), v.null()),
+  amlStatus: v.union(v.string(), v.null()),
+  ipAnalysisStatus: v.union(v.string(), v.null()),
 });
 
 export const listIdentityVerifications = query({
@@ -1167,6 +1406,72 @@ export const listIdentityVerifications = query({
         };
       }),
     );
+  },
+})
+
+export const listIdentityVerificationsAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    status: v.optional(v.string()),
+    role: v.optional(v.string()),
+    limit: v.optional(v.number()),
+  },
+  returns: v.array(identityVerificationValidator),
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const limit = Math.max(1, Math.min(args.limit || 100, 200));
+    const pendingLikeStatuses = new Set(["not_started", "pending", "in_progress", "in_review"]);
+    const rows = args.status === "pending"
+      ? (await ctx.db
+          .query("identityVerifications")
+          .order("desc")
+          .take(Math.min(limit * 4, 500)))
+          .filter((row) => pendingLikeStatuses.has(row.status))
+          .slice(0, limit)
+      : args.status
+        ? await ctx.db
+          .query("identityVerifications")
+          .withIndex("by_status_and_submittedAt", (q) => q.eq("status", args.status as any))
+          .order("desc")
+          .take(limit)
+        : await ctx.db.query("identityVerifications").order("desc").take(limit);
+    const filtered = args.role ? rows.filter((row) => row.role === args.role) : rows;
+    const result = await Promise.all(
+      filtered.map(async (row) => {
+        const user = await ctx.db.get(row.userId);
+        return {
+          id: row._id,
+          userId: row.userId,
+          userName: user?.fullName || user?.username || "Unknown user",
+          userEmail: user?.email || null,
+          role: row.role,
+          provider: row.provider,
+          workflowId: row.workflowId,
+          status: row.status,
+          submittedAt: row.submittedAt,
+          verifiedAt: row.verifiedAt || null,
+          rejectedAt: row.rejectedAt || null,
+          rejectionReason: row.rejectionReason || null,
+          emailVerificationStatus: row.emailVerificationStatus || null,
+          idVerificationStatus: row.idVerificationStatus || null,
+          livenessStatus: row.livenessStatus || null,
+          faceMatchStatus: row.faceMatchStatus || null,
+          amlStatus: row.amlStatus || null,
+          ipAnalysisStatus: row.ipAnalysisStatus || null,
+        };
+      }),
+    );
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_identity_verifications",
+      module: "identity",
+      status: "success",
+      metadataSafe: {
+        status: safeIdentityVerificationAuditFilter(args.status, identityVerificationStatuses),
+        role: safeIdentityVerificationAuditFilter(args.role, identityVerificationRoles),
+        count: result.length,
+      },
+    });
+    return result;
   },
 });
 
@@ -1332,6 +1637,26 @@ export const listSuperAdminMatchrooms = query({
     const docs = await ctx.db.query("matchrooms").withIndex("by_createdAt").order("desc").take(limit);
     return docs.map(mapAdminMatchroom);
   },
+})
+
+export const listSuperAdminMatchroomsAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const limit = Math.max(1, Math.min(args.limit || 100, 200));
+    const docs = await ctx.db.query("matchrooms").withIndex("by_createdAt").order("desc").take(limit);
+    const result = docs.map(mapAdminMatchroom);
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_matchrooms",
+      module: "matchrooms",
+      status: "success",
+      metadataSafe: { count: result.length },
+    });
+    return result;
+  },
 });
 
 export const listSuperAdminMatchroomsPage = query({
@@ -1354,6 +1679,36 @@ export const listSuperAdminMatchroomsPage = query({
       continueCursor: docs.length < takeLimit || page.length < limit ? null : String(nextOffset),
       total: docs.length,
     };
+  },
+})
+
+export const listSuperAdminMatchroomsPageAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    limit: v.optional(v.number()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+  },
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const limit = Math.max(1, Math.min(args.limit || 50, 100));
+    const offset = Math.max(0, Number(args.cursor || 0) || 0);
+    const takeLimit = offset + limit;
+    const docs = await ctx.db.query("matchrooms").withIndex("by_createdAt").order("desc").take(takeLimit);
+    const page = docs.slice(offset, offset + limit).map(mapAdminMatchroom);
+    const nextOffset = offset + page.length;
+    const result = {
+      page,
+      isDone: docs.length < takeLimit || page.length < limit,
+      continueCursor: docs.length < takeLimit || page.length < limit ? null : String(nextOffset),
+      total: docs.length,
+    };
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_matchrooms",
+      module: "matchrooms",
+      status: "success",
+      metadataSafe: { paginated: true, count: page.length },
+    });
+    return result;
   },
 });
 
@@ -1384,6 +1739,55 @@ export const getSuperAdminMatchroomById = query({
       slotsB: room.slotsB || [],
       pricing: room.pricing,
     };
+  },
+})
+
+export const getSuperAdminMatchroomByIdAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    matchroomId: v.id("matchrooms"),
+  },
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const room = await ctx.db.get(args.matchroomId);
+    if (!room) {
+      await insertSuperAdminAuditLog(ctx, admin, {
+        action: "view_matchroom",
+        module: "matchrooms",
+        targetType: "matchroom",
+        targetId: String(args.matchroomId),
+        status: "success",
+        metadataSafe: { found: false },
+      });
+      return null;
+    }
+    const [zone, host] = await Promise.all([
+      room.zoneId ? ctx.db.get(room.zoneId as Id<"zones">) : Promise.resolve(null),
+      ctx.db
+        .query("users")
+        .withIndex("by_authId", (q: any) => q.eq("authId", String(room.hostUid || "")))
+        .unique()
+        .catch(() => null),
+    ]);
+    const result = {
+      ...mapAdminMatchroom(room),
+      description: room.description || null,
+      zoneName: zone?.venueBrandName || zone?.name || null,
+      hostUserName: host?.fullName || host?.username || room.hostName || null,
+      players: room.players || [],
+      slotsA: room.slotsA || [],
+      slotsB: room.slotsB || [],
+      pricing: room.pricing,
+    };
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_matchroom",
+      module: "matchrooms",
+      targetType: "matchroom",
+      targetId: String(args.matchroomId),
+      status: "success",
+      metadataSafe: { found: true },
+    });
+    return result;
   },
 });
 
@@ -1504,6 +1908,96 @@ export const listEasypaisaTransactions = query({
         },
       };
     }));
+  },
+})
+
+export const listEasypaisaTransactionsAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    orderRefNum: v.optional(v.string()),
+    limit: v.optional(v.number()),
+  },
+  returns: v.array(paymentListRowValidator),
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+
+    const limit = Math.max(1, Math.min(args.limit || 20, 50));
+    const orderRefFilter = String(args.orderRefNum || "").trim().toLowerCase();
+    const statuses = [
+      "created",
+      "redirected",
+      "token_received",
+      "pending",
+      "paid",
+      "failed",
+      "expired",
+      "cancelled",
+    ] as const;
+
+    const grouped = await Promise.all(
+      statuses.map((status) =>
+        ctx.db
+          .query("paymentTransactions")
+          .withIndex("by_provider_and_status_and_createdAt", (q) => q.eq("provider", "easypaisa").eq("status", status))
+          .order("desc")
+          .take(limit)
+      )
+    );
+
+    const deduped = new Map<string, any>();
+    for (const rows of grouped) {
+      for (const row of rows) {
+        deduped.set(String(row._id), row);
+      }
+    }
+
+    const filtered = [...deduped.values()]
+      .filter((row) => {
+        if (row.provider !== "easypaisa") return false;
+        if (!orderRefFilter) return true;
+        return String(row.orderRefNum || "").toLowerCase().includes(orderRefFilter);
+      })
+      .sort((left, right) => Number(right.createdAt || 0) - Number(left.createdAt || 0))
+      .slice(0, limit);
+
+    const result = await Promise.all(filtered.map(async (row) => {
+      const owner: any = await ctx.db.get(row.userId);
+      return {
+        id: row._id,
+        _id: row._id,
+        kind: row.kind,
+        amount: row.amount,
+        currency: row.currency,
+        orderRefNum: row.orderRefNum,
+        status: row.status,
+        accountOwnerName: owner?.fullName || owner?.username || "Unknown user",
+        providerStatus: safeProviderStatus(row.providerStatus),
+        providerDescription: safeProviderDescription(row.providerDescription).text,
+        providerReference: row.providerReference || null,
+        processedAt: row.processedAt || null,
+        lastError: safePaymentError(row.lastError),
+        callbackCount: row.callbackCount || 0,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+        providerPayload: {
+          ipn: null,
+          hosted: null,
+          ...safeProviderContext(row.providerPayload),
+        },
+      };
+    }));
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_payment_transaction",
+      module: "payments",
+      status: "success",
+      metadataSafe: {
+        provider: "easypaisa",
+        list: "legacy",
+        orderRefNum: orderRefFilter ? "filtered" : "all",
+        count: result.length,
+      },
+    });
+    return result;
   },
 });
 
@@ -1663,12 +2157,187 @@ export const getPaymentDetailByOrderRefNum = query({
       },
     };
   },
+})
+
+export const getPaymentDetailByOrderRefNumAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    orderRefNum: v.string(),
+  },
+  returns: v.union(v.null(), paymentDetailValidator),
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const recordPaymentDetailRead = async (found: boolean, targetId?: string) => insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_payment_detail",
+      module: "payments",
+      targetType: "payment",
+      targetId,
+      status: "success",
+      metadataSafe: { found },
+    });
+
+    const orderRefNum = String(args.orderRefNum || "").trim();
+    if (!orderRefNum) {
+      await recordPaymentDetailRead(false);
+      return null;
+    }
+
+    const paymentRows = await ctx.db
+      .query("paymentTransactions")
+      .withIndex("by_orderRefNum", (q) => q.eq("orderRefNum", orderRefNum))
+      .take(2);
+
+    if (paymentRows.length > 1) throw new Error("Ambiguous payment reference requires financial review.");
+
+    const payment = paymentRows
+      .filter((row) => row.provider === "easypaisa")
+      .sort((left, right) => {
+        const createdDiff = Number(right.createdAt || 0) - Number(left.createdAt || 0);
+        if (createdDiff !== 0) return createdDiff;
+        return Number(right._creationTime || 0) - Number(left._creationTime || 0);
+      })[0];
+
+    if (!payment) {
+      await recordPaymentDetailRead(false);
+      return null;
+    }
+
+    const walletRows = await ctx.db
+      .query("walletTransactions")
+      .withIndex("by_reference", (q) => q.eq("reference", `easypaisa:${orderRefNum}`))
+      .take(2);
+    if (walletRows.length > 1) throw new Error("Ambiguous wallet reference requires financial review.");
+    const walletTransaction = walletRows
+      .sort((left, right) => Number(right.createdAt || 0) - Number(left.createdAt || 0))[0] || null;
+
+    const [bookingIntent, linkedUser] = await Promise.all([
+      payment.bookingIntentId ? ctx.db.get(payment.bookingIntentId as Id<"bookingIntents">) : Promise.resolve(null),
+      ctx.db.get(payment.userId),
+    ]);
+    const linkedMatchroom = bookingIntent?.matchroomId
+      ? await ctx.db.get(bookingIntent.matchroomId as Id<"matchrooms">)
+      : null;
+
+    const providerDescription = truncateAdminProviderText(payment.providerDescription || null);
+    const providerAnomaly = safeProviderAnomaly(payment.providerPayload?.anomaly);
+    const paymentIsPaid = payment.status === "paid";
+    const walletTxExists = Boolean(walletTransaction);
+    const bookingIntentMissing = payment.kind === "booking_intent" && Boolean(payment.bookingIntentId) && !bookingIntent;
+    const matchroomMissing = Boolean(bookingIntent?.matchroomId) && !linkedMatchroom;
+    const reconciliationMessages = [
+      paymentIsPaid && !walletTxExists ? "Payment is paid but no linked wallet transaction was found." : null,
+      walletTxExists && !paymentIsPaid ? "A linked wallet transaction exists while the payment is not paid." : null,
+      paymentIsPaid && bookingIntent?.paymentStatus === "unpaid" ? "Payment is paid but the linked booking intent is still unpaid." : null,
+      payment.status === "failed" && walletTxExists ? "Payment failed but a linked wallet transaction exists." : null,
+      ["created", "redirected", "token_received", "pending"].includes(payment.status) && Boolean(payment.expiresAt) && Number(payment.expiresAt) < Date.now()
+        ? "Payment is still pending after its expiry time."
+        : null,
+      bookingIntentMissing ? "Payment points to a booking intent that was not found." : null,
+      matchroomMissing ? "Booking intent points to a matchroom that was not found." : null,
+      providerAnomaly?.reason === "provider_amount_mismatch"
+        ? "Provider amount does not match the expected payment amount."
+        : null,
+      providerAnomaly?.reason === "provider_order_reference_mismatch"
+        ? "Provider order reference does not match this payment transaction."
+        : null,
+    ].filter(Boolean) as string[];
+
+    const detail = {
+      paymentTransaction: {
+        _id: String(payment._id),
+        orderRefNum: payment.orderRefNum,
+        kind: payment.kind,
+        status: payment.status,
+        amount: payment.amount,
+        currency: payment.currency,
+        provider: payment.provider,
+        paymentMethod: safePaymentMethod(payment.paymentMethod),
+        providerReference: payment.providerReference || null,
+        providerStatus: safeProviderStatus(payment.providerStatus),
+        providerDescription: providerDescription.text,
+        providerDescriptionTruncated: providerDescription.truncated,
+        createdAt: payment.createdAt,
+        expiresAt: payment.expiresAt || null,
+        processedAt: payment.processedAt || null,
+        updatedAt: payment.updatedAt,
+        callbackCount: payment.callbackCount || 0,
+        lastCallbackAt: payment.lastCallbackAt || null,
+        lastError: safePaymentError(payment.lastError),
+      },
+      providerContext: {
+        ...safeProviderContext(payment.providerPayload),
+        anomaly: providerAnomaly,
+      },
+      linkedWalletTransaction: walletTransaction
+        ? {
+            _id: String(walletTransaction._id),
+            type: walletTransaction.type,
+            status: walletTransaction.status,
+            amount: walletTransaction.amount,
+            createdAt: walletTransaction.createdAt,
+            reference: walletTransaction.reference || null,
+            metadataSource: walletTransaction.metadata?.source || null,
+          }
+        : null,
+      linkedBookingIntent: bookingIntent
+        ? {
+            _id: String(bookingIntent._id),
+            matchroomId: String(bookingIntent.matchroomId),
+            paymentStatus: bookingIntent.paymentStatus,
+            pricingTotalCost: bookingIntent.pricing?.totalCost || null,
+            createdAt: bookingIntent.createdAt,
+          }
+        : null,
+      linkedMatchroom: linkedMatchroom
+        ? {
+            _id: String(linkedMatchroom._id),
+            title: linkedMatchroom.title || linkedMatchroom.matchCode || "Untitled matchroom",
+            status: linkedMatchroom.status,
+            scheduledDate: linkedMatchroom.scheduledDate || null,
+            scheduledTime: linkedMatchroom.scheduledTime || null,
+            scheduledStartAt: linkedMatchroom.scheduledStartAt || null,
+            createdAt: linkedMatchroom.createdAt,
+          }
+        : null,
+      linkedUser: linkedUser
+        ? {
+            _id: String(linkedUser._id),
+            displayName: linkedUser.fullName || linkedUser.username || "Unknown user",
+            username: linkedUser.username || null,
+            emailMasked: maskAdminEmail(linkedUser.email),
+          }
+        : null,
+      support: {
+        orderRefNum: payment.orderRefNum,
+        paymentTransactionId: String(payment._id),
+        walletTransactionId: walletTransaction ? String(walletTransaction._id) : null,
+        bookingIntentId: bookingIntent ? String(bookingIntent._id) : payment.bookingIntentId ? String(payment.bookingIntentId) : null,
+        matchroomId: linkedMatchroom ? String(linkedMatchroom._id) : bookingIntent?.matchroomId ? String(bookingIntent.matchroomId) : null,
+        userId: String(payment.userId),
+      },
+      reconciliation: {
+        paymentPaidNoWalletTx: paymentIsPaid && !walletTxExists,
+        walletTxWithoutPaid: walletTxExists && !paymentIsPaid,
+        bookingIntentUnpaidButPaymentPaid: paymentIsPaid && bookingIntent?.paymentStatus === "unpaid",
+        paymentFailedButWalletTxExists: payment.status === "failed" && walletTxExists,
+        paymentPendingPastExpiry: ["created", "redirected", "token_received", "pending"].includes(payment.status)
+          && Boolean(payment.expiresAt)
+          && Number(payment.expiresAt) < Date.now(),
+        bookingIntentMissing,
+        matchroomMissing,
+        messages: reconciliationMessages,
+      },
+    };
+    await recordPaymentDetailRead(true, String(payment._id));
+    return detail;
+  },
 });
 
-// Read-only, additive payments list. Unlike listEasypaisaTransactions (per-status take +
+// Additive payments list. Financial/provider data is read-only; the mutation writes only
+// the safe Super Admin access audit. Unlike listEasypaisaTransactions (per-status take +
 // dedupe of ~20 rows), this orders by createdAt via index and supports server-side status,
 // kind, date and amount filtering so the admin UI filters are honest. No payment/wallet/
-// reconciliation WRITES occur here. Reconciliation flags are page-scoped and opt-in
+// reconciliation writes occur here. Reconciliation flags are page-scoped and opt-in
 // (includeReconciliation), computed only over the returned rows — never the full table.
 export const listPaymentsV2 = query({
   args: {
@@ -1809,6 +2478,161 @@ export const listPaymentsV2 = query({
       }),
     );
   },
+})
+
+export const listPaymentsV2Audited = mutation({
+  args: {
+    sessionToken: v.string(),
+    status: v.optional(
+      v.union(
+        v.literal("created"),
+        v.literal("redirected"),
+        v.literal("token_received"),
+        v.literal("pending"),
+        v.literal("paid"),
+        v.literal("failed"),
+        v.literal("expired"),
+        v.literal("cancelled"),
+      ),
+    ),
+    kind: v.optional(v.union(v.literal("booking_intent"), v.literal("wallet_topup"))),
+    dateFrom: v.optional(v.number()),
+    dateTo: v.optional(v.number()),
+    amountMin: v.optional(v.number()),
+    amountMax: v.optional(v.number()),
+    search: v.optional(v.string()),
+    includeReconciliation: v.optional(v.boolean()),
+    limit: v.optional(v.number()),
+  },
+  returns: v.array(paymentListRowValidator),
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+
+    const limit = Math.max(1, Math.min(args.limit || 50, 100));
+    // Scan a wider window than `limit` because kind/amount/search are applied in memory.
+    const scanLimit = Math.min(Math.max(limit * 5, limit), 500);
+    const searchNeedle = String(args.search || "").trim().toLowerCase();
+
+    // Push status + date bounds into the index range; createdAt ordering comes from the index.
+    const rows = args.status
+      ? await ctx.db
+          .query("paymentTransactions")
+          .withIndex("by_provider_and_status_and_createdAt", (q: any) => {
+            let r = q.eq("provider", "easypaisa").eq("status", args.status);
+            if (args.dateFrom !== undefined) r = r.gte("createdAt", args.dateFrom);
+            if (args.dateTo !== undefined) r = r.lte("createdAt", args.dateTo);
+            return r;
+          })
+          .order("desc")
+          .take(scanLimit)
+      : await ctx.db
+          .query("paymentTransactions")
+          .withIndex("by_provider_and_createdAt", (q: any) => {
+            let r = q.eq("provider", "easypaisa");
+            if (args.dateFrom !== undefined) r = r.gte("createdAt", args.dateFrom);
+            if (args.dateTo !== undefined) r = r.lte("createdAt", args.dateTo);
+            return r;
+          })
+          .order("desc")
+          .take(scanLimit);
+
+    const filtered = rows
+      .filter((row) => {
+        if (row.provider !== "easypaisa") return false;
+        if (args.kind && row.kind !== args.kind) return false;
+        const amount = Number(row.amount || 0);
+        if (args.amountMin !== undefined && amount < args.amountMin) return false;
+        if (args.amountMax !== undefined && amount > args.amountMax) return false;
+        if (searchNeedle) {
+          const haystack = `${row.orderRefNum || ""} ${row.providerReference || ""}`.toLowerCase();
+          if (!haystack.includes(searchNeedle)) return false;
+        }
+        return true;
+      })
+      .slice(0, limit);
+
+    const result = await Promise.all(
+      filtered.map(async (row) => {
+        const owner: any = await ctx.db.get(row.userId);
+        const providerDescription = truncateAdminProviderText(row.providerDescription || null);
+
+        let reconciliation: {
+          paidNoWalletTx: boolean;
+          walletTxWithoutPaid: boolean;
+          bookingIntentUnpaidButPaymentPaid: boolean;
+          pendingPastExpiry: boolean;
+          failedButWalletTxExists: boolean;
+        } | null = null;
+
+        if (args.includeReconciliation) {
+          // Page-scoped joins only (same lookups as getPaymentDetailByOrderRefNum). Read-only.
+          const pendingPastExpiry =
+            ["created", "redirected", "token_received", "pending"].includes(row.status) &&
+            Boolean(row.expiresAt) &&
+            Number(row.expiresAt) < Date.now();
+
+          const walletRows = await ctx.db
+            .query("walletTransactions")
+            .withIndex("by_reference", (q) => q.eq("reference", `easypaisa:${row.orderRefNum}`))
+            .take(2);
+          const walletTxExists = walletRows.length > 0;
+
+          const bookingIntent = row.bookingIntentId
+            ? await ctx.db.get(row.bookingIntentId as Id<"bookingIntents">)
+            : null;
+          const paymentIsPaid = row.status === "paid";
+
+          reconciliation = {
+            paidNoWalletTx: paymentIsPaid && !walletTxExists,
+            walletTxWithoutPaid: walletTxExists && !paymentIsPaid,
+            bookingIntentUnpaidButPaymentPaid: paymentIsPaid && bookingIntent?.paymentStatus === "unpaid",
+            pendingPastExpiry,
+            failedButWalletTxExists: row.status === "failed" && walletTxExists,
+          };
+        }
+
+        return {
+          id: row._id,
+          _id: row._id,
+          paymentTransactionId: String(row._id),
+          orderRefNum: row.orderRefNum,
+          kind: row.kind,
+          status: row.status,
+          amount: row.amount,
+          currency: row.currency,
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+          processedAt: row.processedAt || null,
+          expiresAt: row.expiresAt || null,
+          providerStatus: safeProviderStatus(row.providerStatus),
+          providerReference: row.providerReference || null,
+          providerDescription: providerDescription.text,
+          accountOwnerName: owner?.fullName || owner?.username || "Unknown user",
+          bookingIntentId: row.bookingIntentId ? String(row.bookingIntentId) : null,
+          lastError: safePaymentError(row.lastError),
+          callbackCount: row.callbackCount || 0,
+          providerPayload: {
+            ...safeProviderContext(row.providerPayload),
+          },
+          reconciliation,
+        };
+      }),
+    );
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_payment_transaction",
+      module: "payments",
+      status: "success",
+      metadataSafe: {
+        provider: "easypaisa",
+        list: "v2",
+        status: args.status || "any",
+        kind: args.kind || "any",
+        reconciliation: args.includeReconciliation ? "on" : "off",
+        count: result.length,
+      },
+    });
+    return result;
+  },
 });
 
 export const listPaymentsPageV2 = query({
@@ -1917,6 +2741,696 @@ export const listPaymentsPageV2 = query({
       capped,
     };
   },
+})
+
+export const listPaymentsPageV2Audited = mutation({
+  args: {
+    sessionToken: v.string(),
+    status: v.optional(v.union(
+      v.literal("created"),
+      v.literal("redirected"),
+      v.literal("token_received"),
+      v.literal("pending"),
+      v.literal("paid"),
+      v.literal("failed"),
+      v.literal("expired"),
+      v.literal("cancelled"),
+    )),
+    kind: v.optional(v.union(v.literal("booking_intent"), v.literal("wallet_topup"))),
+    dateFrom: v.optional(v.number()),
+    dateTo: v.optional(v.number()),
+    amountMin: v.optional(v.number()),
+    amountMax: v.optional(v.number()),
+    search: v.optional(v.string()),
+    includeReconciliation: v.optional(v.boolean()),
+    limit: v.optional(v.number()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+  },
+  returns: v.object({ page: v.array(paymentListRowValidator), isDone: v.boolean(), continueCursor: paymentDiagnosticString, total: v.number(), capped: v.boolean() }),
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const limit = Math.max(1, Math.min(args.limit || 50, 100));
+    const offset = Math.max(0, Number(args.cursor || 0) || 0);
+    const scanLimit = Math.min(Math.max((offset + limit) * 5, limit), 1000);
+    const searchNeedle = String(args.search || "").trim().toLowerCase();
+    const rows = args.status
+      ? await ctx.db
+          .query("paymentTransactions")
+          .withIndex("by_provider_and_status_and_createdAt", (q: any) => {
+            let r = q.eq("provider", "easypaisa").eq("status", args.status);
+            if (args.dateFrom !== undefined) r = r.gte("createdAt", args.dateFrom);
+            if (args.dateTo !== undefined) r = r.lte("createdAt", args.dateTo);
+            return r;
+          })
+          .order("desc")
+          .take(scanLimit)
+      : await ctx.db
+          .query("paymentTransactions")
+          .withIndex("by_provider_and_createdAt", (q: any) => {
+            let r = q.eq("provider", "easypaisa");
+            if (args.dateFrom !== undefined) r = r.gte("createdAt", args.dateFrom);
+            if (args.dateTo !== undefined) r = r.lte("createdAt", args.dateTo);
+            return r;
+          })
+          .order("desc")
+          .take(scanLimit);
+
+    const filtered = rows.filter((row) => {
+      if (row.provider !== "easypaisa") return false;
+      if (args.kind && row.kind !== args.kind) return false;
+      const amount = Number(row.amount || 0);
+      if (args.amountMin !== undefined && amount < args.amountMin) return false;
+      if (args.amountMax !== undefined && amount > args.amountMax) return false;
+      if (searchNeedle) {
+        const haystack = `${row.orderRefNum || ""} ${row.providerReference || ""}`.toLowerCase();
+        if (!haystack.includes(searchNeedle)) return false;
+      }
+      return true;
+    });
+    const pageRows = filtered.slice(offset, offset + limit);
+    const page = await Promise.all(
+      pageRows.map(async (row) => {
+        const owner: any = await ctx.db.get(row.userId);
+        const providerDescription = truncateAdminProviderText(row.providerDescription || null);
+        return {
+          id: row._id,
+          _id: row._id,
+          paymentTransactionId: String(row._id),
+          orderRefNum: row.orderRefNum,
+          kind: row.kind,
+          status: row.status,
+          amount: row.amount,
+          currency: row.currency,
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+          processedAt: row.processedAt || null,
+          expiresAt: row.expiresAt || null,
+          providerStatus: safeProviderStatus(row.providerStatus),
+          providerReference: row.providerReference || null,
+          providerDescription: providerDescription.text,
+          accountOwnerName: owner?.fullName || owner?.username || "Unknown user",
+          bookingIntentId: row.bookingIntentId ? String(row.bookingIntentId) : null,
+          lastError: safePaymentError(row.lastError),
+          callbackCount: row.callbackCount || 0,
+          providerPayload: {
+            ...safeProviderContext(row.providerPayload),
+          },
+          reconciliation: null,
+        };
+      }),
+    );
+    const nextOffset = offset + page.length;
+    const capped = rows.length >= scanLimit;
+    const result = {
+      page,
+      isDone: nextOffset >= filtered.length && !capped,
+      continueCursor: nextOffset >= filtered.length && !capped ? null : String(nextOffset),
+      total: filtered.length,
+      capped,
+    };
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_payment_transaction",
+      module: "payments",
+      status: "success",
+      metadataSafe: { status: args.status || "any", kind: args.kind || "any", paginated: true, count: page.length },
+    });
+    return result;
+  },
+});
+
+const payFastIpnReviewRowValidator = v.object({
+  id: v.id("payfastIpnInbox"),
+  attemptId: v.union(v.id("paymentTransactions"), v.null()),
+  attemptStatus: v.union(v.literal("created"), v.literal("redirected"), v.literal("token_received"),
+    v.literal("pending"), v.literal("paid"), v.literal("failed"), v.literal("expired"), v.literal("cancelled"), v.null()),
+  attemptAmountMinor: v.union(v.number(), v.null()),
+  attemptCurrency: v.union(v.string(), v.null()),
+  basketId: v.union(v.string(), v.null()),
+  transactionId: v.string(),
+  state: v.union(v.literal("needs_review"), v.literal("conflict")),
+  currency: v.string(),
+  reportedAmount: v.string(),
+  transactionAmount: v.union(v.string(), v.null()),
+  errorCode: v.string(),
+  qrType: v.union(v.string(), v.null()),
+  amountBinding: v.union(v.literal("common_hash_only"), v.literal("static_qr")),
+  amountMatchesQuote: v.union(v.boolean(), v.null()),
+  issueCodes: v.array(v.string()),
+  hasValidationData: v.boolean(),
+  deliveryCount: v.number(),
+  conflictCount: v.number(),
+  firstReceivedAt: v.number(),
+  lastReceivedAt: v.number(),
+  ownerDisplayName: v.string(),
+});
+
+/** Bounded Super Admin queue; return only when its access audit commits. */
+export const listPayFastIpnReviewPage = mutation({
+  args: {
+    sessionToken: v.string(),
+    state: v.optional(v.union(v.literal("needs_review"), v.literal("conflict"))),
+    paginationOpts: v.optional(paginationOptsValidator),
+  },
+  returns: v.object({
+    page: v.array(payFastIpnReviewRowValidator),
+    isDone: v.boolean(),
+    continueCursor: v.union(v.string(), v.null()),
+  }),
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const state = args.state ?? "needs_review";
+    const pagination = args.paginationOpts ?? { numItems: 50, cursor: null };
+    const result = await ctx.db.query("payfastIpnInbox")
+      .withIndex("by_state_and_firstReceivedAt", (q) => q.eq("state", state))
+      .order("desc")
+      .paginate({ ...pagination, numItems: Math.min(100, Math.max(1, Math.floor(pagination.numItems))) });
+
+    const page = await Promise.all(result.page.map(async (row) => {
+      const [attempt, owner] = await Promise.all([
+        row.attemptId ? ctx.db.get(row.attemptId) : Promise.resolve(null),
+        row.userId ? ctx.db.get(row.userId) : Promise.resolve(null),
+      ]);
+      const linkedAttempt = attempt?.provider === "payfast"
+        && attempt.environment === "sandbox"
+        && attempt.kind === "wallet_topup"
+        && attempt.orderRefNum === row.basketId
+        && attempt.paymentIntentId !== undefined
+        && attempt.paymentIntentId === row.intentId
+        && attempt.userId === row.userId
+        ? attempt
+        : null;
+      const linkedIntent = linkedAttempt?.paymentIntentId ? await ctx.db.get(linkedAttempt.paymentIntentId) : null;
+      const quoteIsReliable = Boolean(linkedAttempt && linkedIntent
+        && linkedIntent.userId === linkedAttempt.userId
+        && linkedIntent.environment === "sandbox"
+        && linkedIntent.purpose.kind === "wallet_topup"
+        && linkedIntent.quote.currency === "PKR"
+        && Number.isSafeInteger(linkedIntent.quote.amountMinor)
+        && linkedIntent.quote.amountMinor > 0
+        && linkedAttempt.currency === "PKR"
+        && linkedAttempt.amountMinor === linkedIntent.quote.amountMinor
+        && linkedAttempt.amount === linkedIntent.quote.amountMinor / 100);
+      const parsedReportedMinor = row.reportedAmount.length <= 64 && /^\d+(?:\.\d{1,2})?$/.test(row.reportedAmount)
+        ? (() => {
+          const [whole, fraction = ""] = row.reportedAmount.split(".");
+          const minor = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
+          return minor <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(minor) : null;
+        })()
+        : null;
+      const attemptAmountIsUsable = Boolean(quoteIsReliable && linkedAttempt
+        && Number.isSafeInteger(linkedAttempt.amountMinor)
+        && linkedAttempt.amountMinor! > 0);
+      return {
+        id: row._id,
+        attemptId: linkedAttempt?._id ?? null,
+        attemptStatus: linkedAttempt?.status ?? null,
+        attemptAmountMinor: attemptAmountIsUsable ? linkedAttempt!.amountMinor! : null,
+        attemptCurrency: linkedAttempt?.currency ?? null,
+        basketId: row.basketId ?? null,
+        transactionId: row.transactionId,
+        state: row.state === "conflict" ? "conflict" as const : "needs_review" as const,
+        currency: row.currency,
+        reportedAmount: row.reportedAmount,
+        transactionAmount: row.transactionAmount ?? null,
+        errorCode: row.errorCode,
+        qrType: row.qrType ?? null,
+        amountBinding: row.amountBinding,
+        amountMatchesQuote: quoteIsReliable && linkedIntent
+          ? row.currency === linkedIntent.quote.currency && parsedReportedMinor !== null
+            ? parsedReportedMinor === linkedIntent.quote.amountMinor
+            : false
+          : null,
+        issueCodes: row.issueCodes,
+        hasValidationData: row.validationData !== undefined,
+        deliveryCount: row.deliveryCount,
+        conflictCount: row.conflictCount,
+        firstReceivedAt: row.firstReceivedAt,
+        lastReceivedAt: row.lastReceivedAt,
+        ownerDisplayName: linkedAttempt ? owner?.fullName || owner?.username || "Unknown user" : "Unknown user",
+      };
+    }));
+
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_payment_transaction",
+      module: "payments",
+      status: "success",
+      metadataSafe: { provider: "payfast", evidenceQueue: true, state, count: page.length },
+    });
+    return { page, isDone: result.isDone, continueCursor: result.continueCursor };
+  },
+});
+
+const paymentRefundAdminRow = v.object({
+  id: v.id("paymentRefunds"),
+  userId: v.id("users"),
+  ownerDisplayName: v.string(),
+  kind: v.union(v.literal("internal_wallet"), v.literal("provider_original_instrument")),
+  status: v.union(v.literal("requested"), v.literal("approved"), v.literal("submitted"),
+    v.literal("pending_confirmation"), v.literal("completed"), v.literal("failed"),
+    v.literal("unknown"), v.literal("needs_review"), v.literal("disputed"), v.literal("unresolved")),
+  currency: v.literal("PKR"), amountMinor: v.number(), refundKey: v.string(),
+  originalWalletTransactionId: v.id("walletTransactions"), refundWalletTransactionId: v.union(v.id("walletTransactions"), v.null()),
+  originalPaymentReceiptId: v.union(v.id("paymentReceipts"), v.null()),
+  originalType: v.union(v.literal("deposit"), v.literal("withdrawal"), v.literal("booking_payment"), v.literal("refund"), v.literal("hold"), v.literal("hold_release"), v.literal("hold_capture"), v.null()),
+  originalReference: v.union(v.string(), v.null()), provider: v.union(v.literal("easypaisa"), v.literal("mock"), v.literal("payfast"), v.null()),
+  environment: v.union(v.literal("sandbox"), v.literal("production"), v.literal("legacy"), v.null()),
+  providerReference: v.union(v.string(), v.null()), evidenceSource: v.union(v.string(), v.null()),
+  evidenceReference: v.union(v.string(), v.null()), reason: v.union(v.string(), v.null()),
+  requestedBy: v.union(v.id("users"), v.null()), reviewedBy: v.union(v.id("users"), v.null()),
+  requestedAt: v.union(v.number(), v.null()), reviewedAt: v.union(v.number(), v.null()), completedAt: v.union(v.number(), v.null()),
+  createdAt: v.number(),
+});
+
+/** Bounded, audited refund ledger visibility. It does not execute provider refunds. */
+export const listPaymentRefundsPage = mutation({
+  args: {
+    sessionToken: v.string(),
+    status: v.optional(v.union(v.literal("requested"), v.literal("approved"), v.literal("submitted"),
+      v.literal("pending_confirmation"), v.literal("completed"), v.literal("failed"),
+      v.literal("unknown"), v.literal("needs_review"), v.literal("disputed"), v.literal("unresolved"))),
+    paginationOpts: v.optional(paginationOptsValidator),
+  },
+  returns: v.object({ page: v.array(paymentRefundAdminRow), isDone: v.boolean(), continueCursor: v.union(v.string(), v.null()) }),
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const pagination = args.paginationOpts ?? { numItems: 50, cursor: null };
+    const opts = { ...pagination, numItems: Math.min(50, Math.max(1, Math.floor(pagination.numItems))) };
+    const query = args.status
+      ? ctx.db.query("paymentRefunds").withIndex("by_status_and_createdAt", (q) => q.eq("status", args.status!))
+      : ctx.db.query("paymentRefunds").withIndex("by_createdAt");
+    const result = await query.order("desc").paginate(opts);
+    const page = await Promise.all(result.page.map(async (refund) => {
+      const [owner, original, refundLedger, reviewer, requester] = await Promise.all([
+        ctx.db.get(refund.userId), ctx.db.get(refund.originalWalletTransactionId),
+        refund.refundWalletTransactionId ? ctx.db.get(refund.refundWalletTransactionId) : Promise.resolve(null),
+        refund.reviewedBy ? ctx.db.get(refund.reviewedBy) : Promise.resolve(null),
+        refund.requestedBy ? ctx.db.get(refund.requestedBy) : Promise.resolve(null),
+      ]);
+      if (!original || original.userId !== refund.userId || checkedMinorUnits(original.amount) < refund.amountMinor) {
+        throw new Error("Refund register linkage requires financial review.");
+      }
+      const refundLink = refundLedger?.metadata;
+      const refundLinksOriginal = refundLink?.originalTransactionId === String(original._id)
+        || (typeof original.reference === "string" && refundLink?.originalReference === original.reference)
+        || (typeof original.reference === "string" && refundLink?.originalCaptureReference === original.reference);
+      let providerRefundEvidenceVerified = false;
+      if (refund.kind === "provider_original_instrument" && refund.originalPaymentReceiptId) {
+        const [receipt, reviews] = await Promise.all([
+          ctx.db.get(refund.originalPaymentReceiptId),
+          ctx.db.query("payfastRefundReviews").withIndex("by_refundId_and_createdAt", (q) => q.eq("refundId", refund._id)).order("desc").take(2),
+        ]);
+        const latest = reviews[0] ?? null;
+        if (!receipt || receipt.provider !== "payfast" || receipt.environment !== "production" || receipt.userId !== refund.userId
+          || receipt.walletTransactionId !== original._id || !latest || latest.receiptId !== receipt._id
+          || latest.providerRefundReference !== refund.providerReference || latest.amountMinor !== refund.amountMinor
+          || latest.status !== refund.status || latest.evidenceReference !== refund.evidenceReference
+          || latest.evidenceSource !== "payfast_merchant_portal") {
+          throw new Error("Merchant Portal refund evidence linkage requires financial review.");
+        }
+        providerRefundEvidenceVerified = true;
+      }
+      if (refund.status === "completed" && refund.kind === "internal_wallet" && (!refundLedger || refundLedger.userId !== refund.userId
+        || refundLedger.type !== "refund" || refundLedger.status !== "completed"
+        || checkedMinorUnits(refundLedger.amount) !== refund.amountMinor || !refundLinksOriginal)) {
+        throw new Error("Completed wallet refund ledger linkage requires financial review.");
+      }
+      if (refund.status === "completed" && refund.kind === "provider_original_instrument" && !providerRefundEvidenceVerified) {
+        throw new Error("Completed provider refund requires current Merchant Portal confirmation.");
+      }
+      return {
+        id: refund._id, userId: refund.userId, ownerDisplayName: owner?.fullName || owner?.username || "Unknown user",
+        kind: refund.kind, status: refund.status, currency: refund.currency, amountMinor: refund.amountMinor,
+        refundKey: refund.refundKey, originalWalletTransactionId: refund.originalWalletTransactionId,
+        refundWalletTransactionId: refund.refundWalletTransactionId ?? null, originalType: original.type,
+        originalPaymentReceiptId: refund.originalPaymentReceiptId ?? null,
+        originalReference: original.reference ?? null,
+        provider: refund.provider ?? (typeof original.metadata?.provider === "string"
+          && ["easypaisa", "mock", "payfast"].includes(original.metadata.provider) ? original.metadata.provider as "easypaisa" | "mock" | "payfast" : null),
+        environment: refund.environment ?? null, providerReference: refund.providerReference ?? null,
+        evidenceSource: refund.evidenceSource ?? null, evidenceReference: refund.evidenceReference ?? null,
+        reason: refund.reason ?? null, requestedBy: refund.requestedBy ?? null, reviewedBy: refund.reviewedBy ?? null,
+        requestedAt: refund.requestedAt ?? null, reviewedAt: refund.reviewedAt ?? null,
+        completedAt: refund.completedAt ?? null, createdAt: refund.createdAt,
+      };
+    }));
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_payment_refunds", module: "payments", status: "success",
+      metadataSafe: { status: args.status ?? "all", count: page.length },
+    });
+    return { page, isDone: result.isDone, continueCursor: result.continueCursor };
+  },
+});
+
+const payfastRefundStatusValidator = v.union(v.literal("pending_confirmation"), v.literal("completed"),
+  v.literal("failed"), v.literal("unknown"), v.literal("needs_review"), v.literal("disputed"), v.literal("unresolved"));
+
+/** Records a Super Admin's manual check of refund state in the PayFast Merchant Portal. */
+export const recordPayFastProductionRefundEvidence = mutation({
+  args: { sessionToken: v.string(), receiptId: v.id("paymentReceipts"), providerRefundReference: v.string(),
+    amountMinor: v.number(), status: payfastRefundStatusValidator, evidenceReference: v.string(), evidenceCheckedAt: v.number() },
+  returns: v.object({ refundId: v.id("paymentRefunds"), status: payfastRefundStatusValidator, alreadyRecorded: v.boolean() }),
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const now = Date.now();
+    const reference = args.providerRefundReference.trim();
+    const evidenceReference = args.evidenceReference.trim();
+    if (!/^[A-Za-z0-9._:/-]{3,128}$/.test(reference) || !/^[A-Za-z0-9._:/-]{3,128}$/.test(evidenceReference)
+      || !Number.isSafeInteger(args.amountMinor) || args.amountMinor <= 0
+      || !Number.isSafeInteger(args.evidenceCheckedAt) || args.evidenceCheckedAt > now || args.evidenceCheckedAt < now - 30 * 24 * 60 * 60 * 1000) {
+      throw new Error("PayFast refund evidence is invalid or stale.");
+    }
+    const receipt = await ctx.db.get(args.receiptId);
+    const original = receipt?.walletTransactionId ? await ctx.db.get(receipt.walletTransactionId) : null;
+    const intent = receipt ? await ctx.db.get(receipt.intentId) : null;
+    const attempt = receipt ? await ctx.db.get(receipt.attemptId) : null;
+    const review = receipt && receipt.provider === "payfast" && receipt.environment === "production"
+      ? await ctx.db.get(receipt.reconciliationEvidenceId) : null;
+    if (!receipt || receipt.provider !== "payfast" || receipt.environment !== "production" || receipt.merchantId !== "795495"
+      || receipt.applicationState !== "applied" || !original || original.userId !== receipt.userId || original.status !== "completed"
+      || !intent || intent.environment !== "production" || intent.userId !== receipt.userId
+      || !attempt || attempt.environment !== "production" || attempt.provider !== "payfast" || attempt.userId !== receipt.userId
+      || !review || review.attemptId !== attempt._id || review.intentId !== intent._id
+      || review.transactionId !== receipt.providerTransactionId || review.amountMinor !== receipt.amountMinor
+      || !Number.isSafeInteger(receipt.amountMinor) || receipt.amountMinor <= 0) {
+      throw new Error("Original PayFast receipt and ledger evidence require financial review.");
+    }
+    const duplicateRefs = await ctx.db.query("paymentRefunds").withIndex("by_provider_and_providerReference", (q) =>
+      q.eq("provider", "payfast").eq("providerReference", reference)).take(2);
+    if (duplicateRefs.length > 1) throw new Error("Provider refund reference is ambiguous.");
+    const byOriginal = await ctx.db.query("paymentRefunds")
+      .withIndex("by_originalWalletTransactionId", (q) => q.eq("originalWalletTransactionId", original._id)).take(513);
+    if (byOriginal.length > 512) throw new Error("Original payment refund history requires financial review.");
+    const prior = duplicateRefs[0];
+    if (prior && (prior.originalPaymentReceiptId !== receipt._id || prior.amountMinor !== args.amountMinor
+      || prior.kind !== "provider_original_instrument" || prior.userId !== receipt.userId)) {
+      throw new Error("PayFast refund reference conflicts with existing financial evidence.");
+    }
+    const capacityUsed = byOriginal.filter((row) => row._id !== prior?._id && row.status !== "failed")
+      .reduce((sum, row) => sum + row.amountMinor, 0);
+    const nextCapacityUsed = capacityUsed + (args.status === "failed" ? 0 : args.amountMinor);
+    if (!Number.isSafeInteger(nextCapacityUsed) || nextCapacityUsed > receipt.amountMinor) {
+      throw new Error("Cumulative refunds exceed the verified original receipt amount.");
+    }
+    const refundId = prior?._id ?? await ctx.db.insert("paymentRefunds", {
+      refundKey: `payfast:${String(receipt._id)}:${reference}`, kind: "provider_original_instrument", status: args.status,
+      userId: receipt.userId, currency: "PKR", amountMinor: args.amountMinor, originalWalletTransactionId: original._id,
+      originalPaymentReceiptId: receipt._id, provider: "payfast", environment: "production", providerReference: reference,
+      evidenceSource: "payfast_merchant_portal", evidenceReference, requestedBy: admin.profile._id,
+      reviewedBy: admin.profile._id, requestedAt: now, reviewedAt: now,
+      completedAt: args.status === "completed" ? now : undefined, createdAt: now, updatedAt: now,
+    });
+    if (prior) await ctx.db.patch(prior._id, { status: args.status, evidenceSource: "payfast_merchant_portal",
+      evidenceReference, reviewedBy: admin.profile._id, reviewedAt: now, completedAt: args.status === "completed" ? now : undefined, updatedAt: now });
+    const reviewId = await ctx.db.insert("payfastRefundReviews", { refundId, receiptId: receipt._id, reviewerId: admin.profile._id,
+      merchantId: "795495", providerTransactionId: receipt.providerTransactionId, providerRefundReference: reference,
+      amountMinor: args.amountMinor, status: args.status, evidenceSource: "payfast_merchant_portal",
+      evidenceReference, evidenceCheckedAt: args.evidenceCheckedAt, createdAt: now });
+    await insertSuperAdminAuditLog(ctx, admin, { action: "record_payfast_refund_evidence", module: "payments",
+      targetType: "paymentRefund", targetId: String(refundId), status: "success", reason: "Manual Merchant Portal refund evidence recorded.",
+      metadataSafe: { receiptId: String(receipt._id), refundReference: reference, amountMinor: args.amountMinor,
+        refundStatus: args.status, evidenceReference, reviewId: String(reviewId) } });
+    return { refundId, status: args.status, alreadyRecorded: Boolean(prior) };
+  },
+});
+
+const settlementStatusValidator = v.union(v.literal("pending"), v.literal("reconciled"), v.literal("disputed"), v.literal("unresolved"));
+
+/** Links Portal batch totals to the exact applied receipts and reviewed refunds included in that batch. */
+export const recordPayFastSettlementEvidence = mutation({
+  args: { sessionToken: v.string(), settlementReference: v.string(), settlementDate: v.number(),
+    paymentReceiptIds: v.array(v.id("paymentReceipts")), paymentRefundIds: v.array(v.id("paymentRefunds")),
+    grossMinor: v.number(), refundedMinor: v.number(), feeMinor: v.number(), taxMinor: v.number(), adjustmentMinor: v.number(), netMinor: v.number(),
+    bankReference: v.optional(v.string()), status: settlementStatusValidator, evidenceReference: v.string(), evidenceCheckedAt: v.number() },
+  returns: v.object({ settlementId: v.id("payfastSettlementEvidence"), status: settlementStatusValidator,
+    discrepancyCodes: v.array(v.string()), alreadyRecorded: v.boolean() }),
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const now = Date.now();
+    const reference = args.settlementReference.trim();
+    const evidenceReference = args.evidenceReference.trim();
+    const safeRef = /^[A-Za-z0-9._:/-]{3,128}$/;
+    if (!safeRef.test(reference) || !safeRef.test(evidenceReference)
+      || (args.bankReference !== undefined && !safeRef.test(args.bankReference.trim()))
+      || !Number.isSafeInteger(args.settlementDate) || args.settlementDate <= 0 || args.settlementDate > now + 86400000
+      || !Number.isSafeInteger(args.evidenceCheckedAt) || args.evidenceCheckedAt > now || args.evidenceCheckedAt < now - 30 * 86400000
+      || args.paymentReceiptIds.length < 1 || args.paymentReceiptIds.length > 100 || args.paymentRefundIds.length > 100
+      || new Set(args.paymentReceiptIds.map(String)).size !== args.paymentReceiptIds.length
+      || new Set(args.paymentRefundIds.map(String)).size !== args.paymentRefundIds.length
+      || ![args.grossMinor, args.refundedMinor, args.feeMinor, args.taxMinor, args.netMinor].every((n) => Number.isSafeInteger(n) && n >= 0)
+      || !Number.isSafeInteger(args.adjustmentMinor)) {
+      throw new Error("Merchant settlement evidence is invalid.");
+    }
+    const existingByRef = await ctx.db.query("payfastSettlementEvidence").withIndex("by_settlementReference", (q) => q.eq("settlementReference", reference)).take(2);
+    if (existingByRef.length > 1) throw new Error("Merchant settlement reference is ambiguous.");
+    const existing = existingByRef[0];
+    if (existing && (existing.grossMinor !== args.grossMinor || existing.refundedMinor !== args.refundedMinor
+      || existing.feeMinor !== args.feeMinor || existing.taxMinor !== args.taxMinor || existing.adjustmentMinor !== args.adjustmentMinor
+      || existing.netMinor !== args.netMinor || existing.bankReference !== args.bankReference?.trim()
+      || String(existing.paymentReceiptIds) !== String(args.paymentReceiptIds)
+      || String(existing.paymentRefundIds) !== String(args.paymentRefundIds))) {
+      throw new Error("Merchant settlement reference conflicts with existing reviewed evidence.");
+    }
+    const allSettlements = await ctx.db.query("payfastSettlementEvidence").withIndex("by_settlementDate").take(501);
+    if (allSettlements.length > 500) throw new Error("Settlement allocation history requires bounded financial review.");
+    if (args.paymentReceiptIds.some((id) => allSettlements.some((row) => row._id !== existing?._id && row.paymentReceiptIds.some((other) => other === id)))
+      || args.paymentRefundIds.some((id) => allSettlements.some((row) => row._id !== existing?._id && row.paymentRefundIds.some((other) => other === id)))) {
+      throw new Error("A receipt or refund is already allocated to another settlement batch.");
+    }
+    let actualGross = 0;
+    for (const id of args.paymentReceiptIds) {
+      const receipt = await ctx.db.get(id);
+      const review = receipt?.provider === "payfast" && receipt.environment === "production"
+        ? await ctx.db.get(receipt.reconciliationEvidenceId) : null;
+      if (!receipt || receipt.provider !== "payfast" || receipt.environment !== "production" || receipt.merchantId !== "795495"
+        || receipt.applicationState !== "applied" || !receipt.walletTransactionId || !review
+        || review.attemptId !== receipt.attemptId || review.intentId !== receipt.intentId
+        || review.transactionId !== receipt.providerTransactionId || review.amountMinor !== receipt.amountMinor) {
+        throw new Error("Settlement includes a receipt without verified Portal and ledger evidence.");
+      }
+      actualGross += receipt.amountMinor;
+      if (!Number.isSafeInteger(actualGross)) throw new Error("Settlement receipt total exceeds safe PKR precision.");
+    }
+    let actualRefunded = 0;
+    let refundSetComplete = true;
+    for (const id of args.paymentRefundIds) {
+      const refund = await ctx.db.get(id);
+      if (!refund || refund.kind !== "provider_original_instrument" || refund.provider !== "payfast" || refund.environment !== "production"
+        || !refund.originalPaymentReceiptId || !args.paymentReceiptIds.includes(refund.originalPaymentReceiptId)) {
+        throw new Error("Settlement includes a refund unrelated to its verified receipts.");
+      }
+      if (refund.status === "completed") {
+        actualRefunded += refund.amountMinor;
+        if (!Number.isSafeInteger(actualRefunded)) throw new Error("Settlement refund total exceeds safe PKR precision.");
+      }
+      else refundSetComplete = false;
+    }
+    const discrepancies: string[] = [];
+    if (actualGross !== args.grossMinor) discrepancies.push("GROSS_RECEIPTS_MISMATCH");
+    if (refundSetComplete && actualRefunded !== args.refundedMinor) discrepancies.push("REFUNDS_MISMATCH");
+    if (!refundSetComplete) discrepancies.push("REFUND_CONFIRMATION_PENDING");
+    if (args.grossMinor - args.refundedMinor - args.feeMinor - args.taxMinor + args.adjustmentMinor !== args.netMinor) discrepancies.push("NET_ARITHMETIC_MISMATCH");
+    let status = args.status;
+    if (discrepancies.some((code) => code.endsWith("MISMATCH"))) status = "disputed";
+    if (discrepancies.includes("REFUND_CONFIRMATION_PENDING") && status === "reconciled") status = "unresolved";
+    if (status === "reconciled" && discrepancies.length) status = "disputed";
+    const settlementKey = JSON.stringify(["payfast", "production", reference]);
+    const payload = { settlementKey, merchantId: "795495" as const, environment: "production" as const,
+      settlementReference: reference, settlementDate: args.settlementDate, currency: "PKR" as const,
+      paymentReceiptIds: args.paymentReceiptIds, paymentRefundIds: args.paymentRefundIds,
+      grossMinor: args.grossMinor, refundedMinor: args.refundedMinor, feeMinor: args.feeMinor, taxMinor: args.taxMinor,
+      adjustmentMinor: args.adjustmentMinor, netMinor: args.netMinor, bankReference: args.bankReference?.trim(),
+      status, evidenceReference, evidenceCheckedAt: args.evidenceCheckedAt, reviewerId: admin.profile._id,
+      discrepancyCodes: discrepancies, updatedAt: now };
+    const settlementId = existing ? existing._id : await ctx.db.insert("payfastSettlementEvidence", { ...payload, createdAt: now });
+    if (existing) await ctx.db.patch(existing._id, payload);
+    await insertSuperAdminAuditLog(ctx, admin, { action: "record_payfast_settlement_evidence", module: "payments",
+      targetType: "payfastSettlement", targetId: String(settlementId), status: "success",
+      reason: "Manual Merchant Portal settlement evidence recorded and linked to receipt/refund records.",
+      metadataSafe: { settlementReference: reference, status, grossMinor: args.grossMinor, refundedMinor: args.refundedMinor,
+        feeMinor: args.feeMinor, taxMinor: args.taxMinor, adjustmentMinor: args.adjustmentMinor, netMinor: args.netMinor,
+        receiptCount: args.paymentReceiptIds.length, refundCount: args.paymentRefundIds.length,
+        evidenceReference, discrepancyCodes: discrepancies } });
+    return { settlementId, status, discrepancyCodes: discrepancies, alreadyRecorded: Boolean(existing) };
+  },
+});
+
+export const listPayFastSettlementEvidencePage = mutation({
+  args: { sessionToken: v.string(), paginationOpts: v.optional(paginationOptsValidator), status: v.optional(settlementStatusValidator) },
+  returns: v.object({ page: v.array(v.object({ id: v.id("payfastSettlementEvidence"), settlementReference: v.string(),
+    settlementDate: v.number(), paymentReceiptIds: v.array(v.id("paymentReceipts")), paymentRefundIds: v.array(v.id("paymentRefunds")),
+    grossMinor: v.number(), refundedMinor: v.number(), feeMinor: v.number(), taxMinor: v.number(), adjustmentMinor: v.number(), netMinor: v.number(),
+    bankReference: v.union(v.string(), v.null()), status: settlementStatusValidator, evidenceReference: v.string(),
+    evidenceCheckedAt: v.number(), discrepancyCodes: v.array(v.string()), createdAt: v.number() })),
+    isDone: v.boolean(), continueCursor: v.union(v.string(), v.null()) }),
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const pagination = args.paginationOpts ?? { numItems: 50, cursor: null };
+    const options = { ...pagination, numItems: Math.min(50, Math.max(1, Math.floor(pagination.numItems))) };
+    const query = args.status
+      ? ctx.db.query("payfastSettlementEvidence").withIndex("by_status_and_settlementDate", (q) => q.eq("status", args.status!))
+      : ctx.db.query("payfastSettlementEvidence").withIndex("by_settlementDate");
+    const result = await query.order("desc").paginate(options);
+    await insertSuperAdminAuditLog(ctx, admin, { action: "view_payfast_settlement_evidence", module: "payments", status: "success",
+      metadataSafe: { status: args.status ?? "all", count: result.page.length } });
+    return { isDone: result.isDone, continueCursor: result.continueCursor, page: result.page.map((row) => ({ id: row._id, settlementReference: row.settlementReference,
+      settlementDate: row.settlementDate, paymentReceiptIds: row.paymentReceiptIds, paymentRefundIds: row.paymentRefundIds,
+      grossMinor: row.grossMinor, refundedMinor: row.refundedMinor, feeMinor: row.feeMinor, taxMinor: row.taxMinor,
+      adjustmentMinor: row.adjustmentMinor, netMinor: row.netMinor, bankReference: row.bankReference ?? null,
+      status: row.status, evidenceReference: row.evidenceReference, evidenceCheckedAt: row.evidenceCheckedAt,
+      discrepancyCodes: row.discrepancyCodes, createdAt: row.createdAt })) };
+  },
+});
+
+const payFastAdminPaymentRow = v.object({
+  id: v.id("paymentTransactions"), userId: v.id("users"), ownerDisplayName: v.string(),
+  provider: v.literal("payfast"), environment: v.union(v.literal("sandbox"), v.literal("production"), v.null()),
+  merchantId: v.union(v.literal("102"), v.literal("14833"), v.literal("795495"), v.null()), basketId: v.string(),
+  purpose: v.union(v.literal("wallet_topup"), v.literal("booking_intent"), v.literal("team_challenge_hold"), v.literal("legacy_unlinked")),
+  amountMinor: v.union(v.number(), v.null()), currency: v.string(), attemptStatus: v.string(),
+  tokenRequestState: v.union(v.literal("requesting"), v.literal("issued"), v.literal("unknown"), v.null()),
+  receiptId: v.union(v.id("paymentReceipts"), v.null()), receiptOutcome: v.union(v.literal("paid"), v.null()),
+  verification: v.union(v.literal("synthetic"), v.literal("payfast_ipn"), v.null()),
+  applicationState: v.union(v.literal("pending"), v.literal("review"), v.literal("applied"), v.null()),
+  fulfillmentState: v.union(v.literal("pending"), v.literal("fulfilled"), v.literal("wallet_credit_only"), v.literal("review"), v.null()),
+  providerReference: v.union(v.string(), v.null()), walletTransactionId: v.union(v.id("walletTransactions"), v.null()),
+  walletLedgerRecords: v.array(v.object({ id: v.id("walletTransactions"), type: v.string(), amountMinor: v.union(v.number(), v.null()), status: v.string(), reference: v.union(v.string(), v.null()) })),
+  callbackEvidence: v.array(v.object({ id: v.id("payfastIpnInbox"), state: v.string(), transactionId: v.string(), issueCodes: v.array(v.string()), receivedAt: v.number() })),
+  createdAt: v.number(), updatedAt: v.number(),
+});
+
+/** Read-only bounded PayFast attempt/receipt/ledger reconciliation projection. */
+export const listPayFastPaymentsPage = mutation({
+  args: { sessionToken: v.string(), paginationOpts: v.optional(paginationOptsValidator) },
+  returns: v.object({ page: v.array(payFastAdminPaymentRow), isDone: v.boolean(), continueCursor: v.union(v.string(), v.null()) }),
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const pagination = args.paginationOpts ?? { numItems: 50, cursor: null };
+    const result = await ctx.db.query("paymentTransactions")
+      .withIndex("by_provider_and_createdAt", (q) => q.eq("provider", "payfast"))
+      .order("desc")
+      .paginate({ ...pagination, numItems: Math.min(50, Math.max(1, Math.floor(pagination.numItems))) });
+    const page = await Promise.all(result.page.map(async (attempt) => {
+      const [owner, intent, receipts, inboxRows] = await Promise.all([
+        ctx.db.get(attempt.userId),
+        attempt.paymentIntentId ? ctx.db.get(attempt.paymentIntentId) : Promise.resolve(null),
+        ctx.db.query("paymentReceipts").withIndex("by_attemptId", (q) => q.eq("attemptId", attempt._id)).take(2),
+        ctx.db.query("payfastIpnInbox").withIndex("by_attemptId", (q) => q.eq("attemptId", attempt._id)).order("desc").take(3),
+      ]);
+      if (attempt.provider !== "payfast" || receipts.length > 1) throw new Error("PayFast payment identity requires financial review.");
+      const receipt = receipts[0] ?? null;
+      if (receipt && (receipt.userId !== attempt.userId || receipt.attemptId !== attempt._id
+        || receipt.provider !== "payfast" || receipt.environment !== attempt.environment
+        || receipt.intentId !== attempt.paymentIntentId || attempt.receiptId !== receipt._id
+        || receipt.amountMinor !== attempt.amountMinor || receipt.currency !== attempt.currency
+        || (receipt.provider === "payfast" && (receipt.merchantId !== attempt.payfastMerchantId
+          || receipt.basketId !== attempt.orderRefNum || receipt.providerTransactionId !== attempt.providerReference)))) {
+        throw new Error("PayFast receipt linkage requires financial review.");
+      }
+      const linkedIds = new Set<string>();
+      const ledgerRows = [];
+      const receiptLedgerCandidates = receipt ? await ctx.db.query("walletTransactions")
+        .withIndex("by_metadata_paymentReceiptId", (q) => q.eq("metadata.paymentReceiptId", String(receipt._id))).take(11) : [];
+      if (receiptLedgerCandidates.length > 10) throw new Error("PayFast receipt has duplicate linked ledger rows; financial review required.");
+      const candidateIds = [receipt?.walletTransactionId, ...receiptLedgerCandidates.map((row) => row._id)]
+        .filter((id): id is Id<"walletTransactions"> => id !== undefined);
+      for (const ledgerId of candidateIds) {
+        if (linkedIds.has(String(ledgerId))) continue;
+        linkedIds.add(String(ledgerId));
+        const ledger = await ctx.db.get(ledgerId);
+        if (!ledger || ledger.userId !== attempt.userId || checkedMinorUnits(ledger.amount) < 0) throw new Error("PayFast linked ledger requires financial review.");
+        ledgerRows.push({ id: ledger._id, type: ledger.type, amountMinor: checkedMinorUnits(ledger.amount), status: ledger.status, reference: ledger.reference ?? null });
+      }
+      return {
+        id: attempt._id, userId: attempt.userId, ownerDisplayName: owner?.fullName || owner?.username || "Unknown user",
+        provider: "payfast" as const, environment: attempt.environment === "sandbox" || attempt.environment === "production" ? attempt.environment : null,
+        merchantId: attempt.payfastMerchantId ?? null, basketId: attempt.orderRefNum,
+        purpose: intent?.purpose.kind ?? "legacy_unlinked" as const,
+        amountMinor: Number.isSafeInteger(attempt.amountMinor) ? attempt.amountMinor! : null,
+        currency: attempt.currency, attemptStatus: attempt.status, tokenRequestState: attempt.payfastTokenRequestState ?? null,
+        receiptId: receipt?._id ?? null, receiptOutcome: receipt?.outcome ?? null, verification: receipt?.verification ?? null,
+        applicationState: receipt?.applicationState ?? null, fulfillmentState: receipt && "fulfillmentState" in receipt ? receipt.fulfillmentState ?? null : null,
+        providerReference: attempt.providerReference ?? null, walletTransactionId: receipt?.walletTransactionId ?? null,
+        walletLedgerRecords: ledgerRows,
+        callbackEvidence: inboxRows.map((row) => ({ id: row._id, state: row.state, transactionId: row.transactionId,
+          issueCodes: row.issueCodes.slice(0, 20), receivedAt: row.lastReceivedAt })),
+        createdAt: attempt.createdAt, updatedAt: attempt.updatedAt,
+      };
+    }));
+    await insertSuperAdminAuditLog(ctx, admin, { action: "view_payfast_reconciliation", module: "payments", status: "success", metadataSafe: { count: page.length } });
+    return { page, isDone: result.isDone, continueCursor: result.continueCursor };
+  },
+});
+
+/** Resolve one successful production callback only after the official Merchant Portal row is matched. */
+export const reconcilePayFastProductionPayment = mutation({
+  args: { sessionToken: v.string(), inboxId: v.id("payfastIpnInbox"), merchantId: v.literal("795495"),
+    basketId: v.string(), transactionId: v.string(), amountMinor: v.number(), currency: v.literal("PKR"),
+    evidenceReference: v.string(), evidenceCheckedAt: v.number() },
+  returns: v.object({ receiptId: v.id("paymentReceipts"), applicationState: v.literal("pending") }),
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const inbox = await ctx.db.get(args.inboxId);
+    const now = Date.now();
+    if (!inbox || inbox.environment !== "production" || inbox.merchantId !== "795495"
+      || inbox.state !== "needs_review" || inbox.errorCode !== "000" && inbox.errorCode !== "00"
+      || inbox.conflictCount !== 0 || inbox.conflictingTransactionId !== undefined
+      || inbox.conflictingFingerprint !== undefined || !inbox.attemptId || !inbox.intentId || !inbox.userId
+      || inbox.amountBinding !== "common_hash_only" && inbox.amountBinding !== "static_qr"
+      || !/^[A-Za-z0-9._:/-]{3,128}$/.test(args.evidenceReference)
+      || !Number.isSafeInteger(args.evidenceCheckedAt) || args.evidenceCheckedAt > now || args.evidenceCheckedAt < now - 30 * 24 * 60 * 60 * 1000) {
+      throw new Error("Production payment evidence is not eligible for Merchant Portal reconciliation.");
+    }
+    const [attempt, intent, pilotAttempt, existingReceipts, existingReviews, sameTx] = await Promise.all([
+      ctx.db.get(inbox.attemptId), ctx.db.get(inbox.intentId),
+      inbox.pilotAttemptId ? ctx.db.get(inbox.pilotAttemptId) : null,
+      ctx.db.query("paymentReceipts").withIndex("by_attemptId", (q) => q.eq("attemptId", inbox.attemptId!)).take(2),
+      ctx.db.query("payfastFinancialReviews").withIndex("by_attemptId", (q) => q.eq("attemptId", inbox.attemptId!)).take(2),
+      ctx.db.query("payfastIpnInbox").withIndex("by_transactionId", (q) => q.eq("transactionId", args.transactionId)).take(3),
+    ]);
+    const reportedMinor = Number(inbox.reportedAmount);
+    const callbackAmountMinor = Number.isFinite(reportedMinor) ? Math.round(reportedMinor * 100) : NaN;
+    if (!attempt || !intent || attempt.provider !== "payfast" || attempt.environment !== "production"
+      || attempt.payfastMerchantId !== args.merchantId || attempt.paymentIntentId !== intent._id || intent.environment !== "production"
+      || !pilotAttempt || pilotAttempt.paymentAttemptId !== attempt._id || pilotAttempt.intentId !== intent._id
+      || pilotAttempt.providerAttemptId !== attempt.orderRefNum || pilotAttempt.payerUserId !== attempt.userId
+      || pilotAttempt.amountMinor !== args.amountMinor || pilotAttempt.state !== "needs_review"
+      || attempt.userId !== intent.userId || inbox.userId !== attempt.userId || inbox.basketId !== attempt.orderRefNum
+      || inbox.transactionId !== args.transactionId || args.basketId !== attempt.orderRefNum
+      || attempt.providerReference !== args.transactionId || attempt.status !== "pending"
+      || intent.quote.currency !== args.currency || intent.quote.amountMinor !== args.amountMinor
+      || attempt.amountMinor !== args.amountMinor || attempt.currency !== args.currency
+      || !Number.isSafeInteger(args.amountMinor) || args.amountMinor <= 0
+      || inbox.currency !== args.currency || callbackAmountMinor !== args.amountMinor
+      || (inbox.transactionAmount !== undefined && Math.round(Number(inbox.transactionAmount) * 100) !== args.amountMinor)
+      || inbox.amountMatchesQuote !== true || existingReceipts.length !== 0 || existingReviews.length !== 0
+      || sameTx.length !== 1 || sameTx[0]._id !== inbox._id || sameTx[0].basketId !== attempt.orderRefNum) {
+      throw new Error("Merchant Portal evidence does not match the immutable PayFast payment identity and quote.");
+    }
+    const reviewId = await ctx.db.insert("payfastFinancialReviews", { attemptId: attempt._id, intentId: intent._id,
+      inboxId: inbox._id, reviewerId: admin.profile._id, merchantId: "795495", basketId: attempt.orderRefNum,
+      transactionId: args.transactionId, amountMinor: args.amountMinor, currency: "PKR",
+      evidenceReference: args.evidenceReference, evidenceCheckedAt: args.evidenceCheckedAt, createdAt: now });
+    const receiptId = await ctx.db.insert("paymentReceipts", { intentId: intent._id, attemptId: attempt._id, userId: attempt.userId,
+      provider: "payfast", environment: "production", scope: "payfast_merchant_portal_review_v1", reference: attempt.orderRefNum,
+      verification: "payfast_ipn", outcome: "paid", merchantId: "795495", basketId: attempt.orderRefNum,
+      providerTransactionId: args.transactionId, transactionIdProvenance: "merchant_portal_transaction_detail",
+      amountVerificationBasis: "merchant_portal_transaction_detail", currency: "PKR", amountMinor: args.amountMinor,
+      verificationEvidenceId: inbox._id, reconciliationEvidenceId: reviewId, applicationState: "pending", createdAt: now, verifiedAt: now });
+    await ctx.db.patch(inbox._id, { state: "verified", issueCodes: [...new Set([...inbox.issueCodes, "MERCHANT_PORTAL_EVIDENCE_VERIFIED"])], lastReceivedAt: now });
+    await ctx.db.patch(attempt._id, { status: "paid", receiptId, updatedAt: now });
+    await ctx.db.patch(pilotAttempt._id, { state: "paid", providerTransactionId: args.transactionId, updatedAt: now });
+    await ctx.db.insert("paymentEvents", { intentId: intent._id, attemptId: attempt._id, receiptId,
+      actorKind: "payfast_adapter", kind: "payfast_ipn_verified", environment: "production", createdAt: now });
+    await ctx.db.insert("paymentEvents", { intentId: intent._id, attemptId: attempt._id, receiptId,
+      actorKind: "payfast_adapter", kind: "receipt_recorded", environment: "production", createdAt: now });
+    await insertSuperAdminAuditLog(ctx, admin, { action: "reconcile_payfast_production_payment", module: "payments",
+      targetType: "paymentReceipt", targetId: String(receiptId), status: "success",
+      reason: "Merchant Portal transaction detail matched to authenticated callback and immutable quote.",
+      metadataSafe: { merchantId: "795495", basketId: attempt.orderRefNum, transactionId: args.transactionId,
+        amountMinor: args.amountMinor, currency: "PKR", evidenceReference: args.evidenceReference, inboxId: String(inbox._id) } });
+    await ctx.scheduler.runAfter(0, internal.payments.applyPayFastProductionReceipt, { receiptId });
+    return { receiptId, applicationState: "pending" as const };
+  },
 });
 
 export const listZones = query({
@@ -1950,6 +3464,47 @@ export const listZones = query({
         id: zone._id,
         ...zone,
       }));
+  },
+})
+
+export const listZonesAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    status: v.optional(
+      v.union(
+        v.literal("pending-review"),
+        v.literal("approved_pending_migration"),
+        v.literal("active"),
+        v.literal("rejected"),
+        v.literal("suspended")
+      )
+    ),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+
+    const limit = args.limit || 100;
+    const docs = args.status
+      ? await ctx.db
+          .query("zones")
+          .withIndex("by_status_updatedAt", (q) => q.eq("status", args.status!))
+          .order("desc")
+          .take(limit)
+      : await ctx.db.query("zones").withIndex("by_updatedAt").order("desc").take(limit);
+
+    const result = docs
+      .map((zone) => ({
+        id: zone._id,
+        ...zone,
+      }));
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_zone",
+      module: "zones",
+      status: "success",
+      metadataSafe: { status: args.status || "all", count: result.length },
+    });
+    return result;
   },
 });
 
@@ -1992,6 +3547,54 @@ export const listZonesPage = query({
       total: docs.length,
     };
   },
+})
+
+export const listZonesPageAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    status: v.optional(
+      v.union(
+        v.literal("pending-review"),
+        v.literal("approved_pending_migration"),
+        v.literal("active"),
+        v.literal("rejected"),
+        v.literal("suspended")
+      )
+    ),
+    limit: v.optional(v.number()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+  },
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const limit = Math.max(1, Math.min(args.limit || 50, 100));
+    const offset = Math.max(0, Number(args.cursor || 0) || 0);
+    const takeLimit = offset + limit;
+    const docs = args.status
+      ? await ctx.db
+          .query("zones")
+          .withIndex("by_status_updatedAt", (q) => q.eq("status", args.status!))
+          .order("desc")
+          .take(takeLimit)
+      : await ctx.db.query("zones").withIndex("by_updatedAt").order("desc").take(takeLimit);
+    const page = docs.slice(offset, offset + limit).map((zone) => ({
+      id: zone._id,
+      ...zone,
+    }));
+    const nextOffset = offset + page.length;
+    const result = {
+      page,
+      isDone: docs.length < takeLimit || page.length < limit,
+      continueCursor: docs.length < takeLimit || page.length < limit ? null : String(nextOffset),
+      total: docs.length,
+    };
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_zone",
+      module: "zones",
+      status: "success",
+      metadataSafe: { status: args.status || "all", paginated: true, count: page.length },
+    });
+    return result;
+  },
 });
 
 export const getZoneById = query({
@@ -2007,6 +3610,41 @@ export const getZoneById = query({
       id: zone._id,
       ...zone,
     };
+  },
+})
+
+export const getZoneByIdAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    zoneId: v.id("zones"),
+  },
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const zone = await ctx.db.get(args.zoneId);
+    if (!zone) {
+      await insertSuperAdminAuditLog(ctx, admin, {
+        action: "view_zone_detail",
+        module: "zones",
+        targetType: "zone",
+        targetId: String(args.zoneId),
+        status: "success",
+        metadataSafe: { found: false },
+      });
+      return null;
+    }
+    const result = {
+      id: zone._id,
+      ...zone,
+    };
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_zone_detail",
+      module: "zones",
+      targetType: "zone",
+      targetId: String(args.zoneId),
+      status: "success",
+      metadataSafe: { found: true },
+    });
+    return result;
   },
 });
 
@@ -2037,6 +3675,43 @@ export const listUsers = query({
         id: user._id,
         ...user,
       }));
+  },
+})
+
+export const listUsersAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    accountType: v.optional(v.union(v.literal("player"), v.literal("zone"))),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    // Exclude the currently authenticated Super Admin's own row from the normal
+    // Users management list. Identity is server-derived, never client-passed.
+    const actorId = String(admin.profile._id);
+
+    const limit = args.limit || 150;
+    const docs = args.accountType
+      ? await ctx.db
+          .query("users")
+          .withIndex("by_accountType_updatedAt", (q) => q.eq("accountType", args.accountType!))
+          .order("desc")
+          .take(limit)
+      : await ctx.db.query("users").withIndex("by_updatedAt").order("desc").take(limit);
+
+    const result = docs
+      .filter((user) => String(user._id) !== actorId)
+      .map((user) => ({
+        id: user._id,
+        ...user,
+      }));
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_user",
+      module: "users",
+      status: "success",
+      metadataSafe: { accountType: args.accountType || "all", count: result.length },
+    });
+    return result;
   },
 });
 
@@ -2082,6 +3757,57 @@ export const listUsersPage = query({
       total: docs.length,
     };
   },
+})
+
+export const listUsersPageAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    accountType: v.optional(v.union(v.literal("player"), v.literal("zone"))),
+    limit: v.optional(v.number()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+  },
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    // Exclude the currently authenticated Super Admin's own row from the normal
+    // Users management list. Identity is server-derived, never client-passed.
+    const actorId = String(admin.profile._id);
+    const limit = Math.max(1, Math.min(args.limit || 50, 100));
+    const offset = Math.max(0, Number(args.cursor || 0) || 0);
+    const takeLimit = offset + limit;
+    const docs = args.accountType
+      ? await ctx.db
+          .query("users")
+          .withIndex("by_accountType_updatedAt", (q) => q.eq("accountType", args.accountType!))
+          .order("desc")
+          .take(takeLimit)
+      : await ctx.db.query("users").withIndex("by_updatedAt").order("desc").take(takeLimit);
+    // Pagination math is kept identical to the unfiltered query: offsets index the
+    // raw ordered window, and we advance the cursor by the raw window size. The
+    // actor's single row is simply dropped from whichever page it falls in, so a
+    // load-more / search / filter can never bring it back.
+    const windowDocs = docs.slice(offset, offset + limit);
+    const page = windowDocs
+      .filter((user) => String(user._id) !== actorId)
+      .map((user) => ({
+        id: user._id,
+        ...user,
+      }));
+    const nextOffset = offset + windowDocs.length;
+    const isDone = docs.length < takeLimit || windowDocs.length < limit;
+    const result = {
+      page,
+      isDone,
+      continueCursor: isDone ? null : String(nextOffset),
+      total: docs.length,
+    };
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_user",
+      module: "users",
+      status: "success",
+      metadataSafe: { accountType: args.accountType || "all", paginated: true, count: page.length },
+    });
+    return result;
+  },
 });
 
 export const listReports = query({
@@ -2105,6 +3831,37 @@ export const listReports = query({
       : await ctx.db.query("reports").withIndex("by_updatedAt").order("desc").take(limit);
 
     return await Promise.all(docs.map((report) => enrichAdminReport(ctx, report, false)));
+  },
+})
+
+export const listReportsAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    status: v.optional(
+      v.union(v.literal("pending"), v.literal("reviewed"), v.literal("resolved"))
+    ),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+
+    const limit = args.limit || 100;
+    const docs = args.status
+      ? await ctx.db
+          .query("reports")
+          .withIndex("by_status_updatedAt", (q) => q.eq("status", args.status!))
+          .order("desc")
+          .take(limit)
+      : await ctx.db.query("reports").withIndex("by_updatedAt").order("desc").take(limit);
+
+    const result = await Promise.all(docs.map((report) => enrichAdminReport(ctx, report, false)));
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_reports",
+      module: "reports",
+      status: "success",
+      metadataSafe: { status: args.status || "all", count: result.length },
+    });
+    return result;
   },
 });
 
@@ -2175,6 +3932,90 @@ export const listReportsPage = query({
       capped,
     };
   },
+})
+
+export const listReportsPageAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    status: v.optional(v.union(v.literal("pending"), v.literal("reviewed"), v.literal("resolved"))),
+    typeGroup: v.optional(v.string()),
+    game: v.optional(v.string()),
+    dateFrom: v.optional(v.number()),
+    dateTo: v.optional(v.number()),
+    search: v.optional(v.string()),
+    limit: v.optional(v.number()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+  },
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const limit = Math.max(1, Math.min(args.limit || 50, 100));
+    const offset = Math.max(0, Number(args.cursor || 0) || 0);
+    const scanLimit = Math.min(Math.max((offset + limit) * 4, limit), 1000);
+    const needle = String(args.search || "").trim().toLowerCase();
+    const docs = args.status
+      ? await ctx.db
+          .query("reports")
+          .withIndex("by_status_updatedAt", (q) => q.eq("status", args.status!))
+          .order("desc")
+          .take(scanLimit)
+      : await ctx.db.query("reports").withIndex("by_updatedAt").order("desc").take(scanLimit);
+    const filtered = docs.filter((report: any) => {
+      if (args.game && args.game !== "All" && String(report.game || "") !== args.game) return false;
+      const createdAt = Number(report.createdAt || 0);
+      if (args.dateFrom !== undefined && createdAt < args.dateFrom) return false;
+      if (args.dateTo !== undefined && createdAt > args.dateTo) return false;
+      if (args.typeGroup && args.typeGroup !== "Any") {
+        const source = String(report.source || "");
+        const type = String(report.type || "");
+        const group =
+          source === "support_chatbot_moderation_report" ? "support"
+          : type.includes("chat_message_report") ? "chat"
+          : type === "zone_complaint" ? "zone"
+          : type === "matchroom_complaint" ? "matchroom"
+          : "player";
+        if (group !== args.typeGroup) return false;
+      }
+      if (needle) {
+        const haystack = [
+          report.reason,
+          report.description,
+          report.game,
+          report.type,
+          report.source,
+          report.targetType,
+          report.targetReference,
+        ].filter(Boolean).join(" ").toLowerCase();
+        if (!haystack.includes(needle)) return false;
+      }
+      return true;
+    });
+    const pageRows = filtered.slice(offset, offset + limit);
+    const page = await Promise.all(pageRows.map((report) => enrichAdminReport(ctx, report, false)));
+    const nextOffset = offset + page.length;
+    const capped = docs.length >= scanLimit;
+    const result = {
+      page,
+      isDone: nextOffset >= filtered.length && !capped,
+      continueCursor: nextOffset >= filtered.length && !capped ? null : String(nextOffset),
+      total: filtered.length,
+      capped,
+    };
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_reports",
+      module: "reports",
+      status: "success",
+      metadataSafe: {
+        status: args.status || "all",
+        typeGroupFiltered: Boolean(args.typeGroup && args.typeGroup !== "Any"),
+        gameFiltered: Boolean(args.game && args.game !== "All"),
+        dateFiltered: args.dateFrom !== undefined || args.dateTo !== undefined,
+        searchUsed: Boolean(needle),
+        paginated: true,
+        count: page.length,
+      },
+    });
+    return result;
+  },
 });
 
 export const getReportById = query({
@@ -2191,6 +4032,40 @@ export const getReportById = query({
     }
 
     return await enrichAdminReport(ctx, report, true);
+  },
+})
+
+export const getReportByIdAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    reportId: v.id("reports"),
+  },
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+
+    const report = await ctx.db.get(args.reportId);
+    if (!report) {
+      await insertSuperAdminAuditLog(ctx, admin, {
+        action: "view_report",
+        module: "reports",
+        targetType: "report",
+        targetId: String(args.reportId),
+        status: "success",
+        metadataSafe: { found: false },
+      });
+      return null;
+    }
+
+    const result = await enrichAdminReport(ctx, report, true);
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_report",
+      module: "reports",
+      targetType: "report",
+      targetId: String(args.reportId),
+      status: "success",
+      metadataSafe: { found: true },
+    });
+    return result;
   },
 });
 
@@ -2215,6 +4090,37 @@ export const listSupportTickets = query({
       : await ctx.db.query("supportTickets").order("desc").take(limit);
 
     return await Promise.all(docs.map((ticket) => serializeSupportTicket(ctx, ticket, false)));
+  },
+})
+
+export const listSupportTicketsAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    status: v.optional(
+      v.union(v.literal("open"), v.literal("in_review"), v.literal("resolved"))
+    ),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+
+    const limit = args.limit || 100;
+    const docs = args.status
+      ? await ctx.db
+          .query("supportTickets")
+          .withIndex("by_status_createdAt", (q) => q.eq("status", args.status!))
+          .order("desc")
+          .take(limit)
+      : await ctx.db.query("supportTickets").order("desc").take(limit);
+
+    const result = await Promise.all(docs.map((ticket) => serializeSupportTicket(ctx, ticket, false)));
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_support_tickets",
+      module: "support",
+      status: "success",
+      metadataSafe: { status: args.status || "all", caseType: "all", bookingCaseStatus: "all", count: result.length },
+    });
+    return result;
   },
 });
 
@@ -2259,6 +4165,63 @@ export const listSupportTicketsPage = query({
       continueCursor: pageResult.continueCursor,
       total: null,
     };
+  },
+})
+
+export const listSupportTicketsPageAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    status: v.optional(
+      v.union(v.literal("open"), v.literal("in_review"), v.literal("resolved"))
+    ),
+    caseType: v.optional(v.union(v.literal("all"), v.literal("ordinary"), v.literal("booking_support"))),
+    bookingCaseStatus: v.optional(v.union(v.literal("all"), v.literal("submitted"), v.literal("under_review"), v.literal("awaiting_info"), v.literal("resolved_no_refund"), v.literal("refund_approved"), v.literal("refund_pending"), v.literal("refund_complete"), v.literal("rejected"), v.literal("financial_review"))),
+    paginationOpts: v.optional(paginationOptsValidator),
+    limit: v.optional(v.number()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+  },
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const limit = Math.max(1, Math.min(args.limit || 50, 100));
+    const caseType = args.caseType || "all";
+    const bookingCaseStatus = args.bookingCaseStatus && args.bookingCaseStatus !== "all" ? args.bookingCaseStatus : undefined;
+    const rawCursor = args.paginationOpts?.cursor ?? args.cursor ?? null;
+    const paginationOpts = { ...(args.paginationOpts || { cursor: rawCursor, numItems: limit }), numItems: Math.min(limit, args.paginationOpts?.numItems || limit) };
+    const pageResult = bookingCaseStatus
+      ? args.status
+        ? await ctx.db.query("supportTickets").withIndex("by_caseType_and_bookingCaseStatus_and_status_createdAt", (q) => q.eq("caseType", "booking_support").eq("bookingCaseStatus", bookingCaseStatus).eq("status", args.status!)).order("desc").paginate(paginationOpts)
+        : await ctx.db.query("supportTickets").withIndex("by_caseType_and_bookingCaseStatus_createdAt", (q) => q.eq("caseType", "booking_support").eq("bookingCaseStatus", bookingCaseStatus)).order("desc").paginate(paginationOpts)
+      : caseType === "booking_support"
+        ? args.status
+          ? await ctx.db.query("supportTickets").withIndex("by_caseType_and_status_createdAt", (q) => q.eq("caseType", "booking_support").eq("status", args.status!)).order("desc").paginate(paginationOpts)
+          : await ctx.db.query("supportTickets").withIndex("by_caseType_and_status_createdAt", (q) => q.eq("caseType", "booking_support")).order("desc").paginate(paginationOpts)
+        : caseType === "ordinary"
+          ? args.status
+            ? await ctx.db.query("supportTickets").withIndex("by_caseType_and_status_createdAt", (q) => q.eq("caseType", undefined).eq("status", args.status!)).order("desc").paginate(paginationOpts)
+            : await ctx.db.query("supportTickets").withIndex("by_caseType_and_status_createdAt", (q) => q.eq("caseType", undefined)).order("desc").paginate(paginationOpts)
+          : args.status
+            ? await ctx.db.query("supportTickets").withIndex("by_status_createdAt", (q) => q.eq("status", args.status!)).order("desc").paginate(paginationOpts)
+            : await ctx.db.query("supportTickets").order("desc").paginate(paginationOpts);
+    const page = await Promise.all(pageResult.page.map((ticket) => serializeSupportTicket(ctx, ticket, false)));
+    const result = {
+      page,
+      isDone: pageResult.isDone,
+      continueCursor: pageResult.continueCursor,
+      total: null,
+    };
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_support_tickets",
+      module: "support",
+      status: "success",
+      metadataSafe: {
+        status: args.status || "all",
+        caseType,
+        bookingCaseStatus: bookingCaseStatus || "all",
+        paginated: true,
+        count: page.length,
+      },
+    });
+    return result;
   },
 });
 
@@ -2321,6 +4284,79 @@ export const listSuperAdminAuditLogsPage = query({
       total: filtered.length,
       capped,
     };
+  },
+})
+
+export const listSuperAdminAuditLogsPageAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    superAdminEmail: v.optional(v.string()),
+    action: v.optional(v.string()),
+    module: v.optional(v.string()),
+    status: v.optional(v.union(v.literal("success"), v.literal("failed"), v.literal("denied"))),
+    targetId: v.optional(v.string()),
+    from: v.optional(v.number()),
+    to: v.optional(v.number()),
+    limit: v.optional(v.number()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+  },
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const limit = Math.max(1, Math.min(args.limit || 50, 100));
+    const offset = Math.max(0, Number(args.cursor || 0) || 0);
+    const scanLimit = Math.min(Math.max((offset + limit) * 4, limit * 4), 1000);
+    const rows = await ctx.db
+      .query("superAdminAuditLogs")
+      .withIndex("by_createdAt")
+      .order("desc")
+      .take(scanLimit);
+    const normalizedEmailFilter = args.superAdminEmail ? normalizeEmail(args.superAdminEmail) : undefined;
+    const filtered = rows.filter((row) => {
+      if (normalizedEmailFilter && row.superAdminEmail !== normalizedEmailFilter) return false;
+      if (args.action && row.action !== args.action) return false;
+      if (args.module && row.module !== args.module) return false;
+      if (args.status && row.status !== args.status) return false;
+      if (args.targetId && !String(row.targetId || "").toLowerCase().includes(args.targetId.toLowerCase())) return false;
+      if (args.from && row.createdAt < args.from) return false;
+      if (args.to && row.createdAt > args.to) return false;
+      return true;
+    });
+    const pageRows = filtered.slice(offset, offset + limit).map((row) => ({
+      id: row._id,
+      superAdminUserId: row.superAdminUserId || null,
+      superAdminAuthId: row.superAdminAuthId || null,
+      superAdminName: row.superAdminName,
+      superAdminEmail: row.superAdminEmail,
+      action: row.action,
+      module: row.module,
+      targetType: row.targetType || null,
+      targetId: row.targetId || null,
+      status: row.status,
+      reason: row.reason || null,
+      metadataSafe: row.metadataSafe || null,
+      createdAt: row.createdAt,
+    }));
+    const nextOffset = offset + pageRows.length;
+    const capped = rows.length >= scanLimit;
+    const isDone = nextOffset >= filtered.length && !capped;
+    const result = {
+      page: pageRows,
+      isDone,
+      continueCursor: isDone ? null : String(nextOffset),
+      total: filtered.length,
+      capped,
+    };
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_super_admin_audit_logs",
+      module: "super_admin",
+      status: "success",
+      metadataSafe: {
+        filtered: Boolean(args.superAdminEmail || args.action || args.module || args.status || args.targetId || args.from !== undefined || args.to !== undefined),
+        paginated: true,
+        count: pageRows.length,
+      },
+    });
+    return result;
   },
 });
 
@@ -2389,6 +4425,92 @@ export const listIdentityVerificationsPage = query({
       capped,
     };
   },
+})
+
+export const listIdentityVerificationsPageAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    status: v.optional(v.string()),
+    role: v.optional(v.string()),
+    limit: v.optional(v.number()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+  },
+  returns: v.object({
+    page: v.array(identityVerificationValidator),
+    isDone: v.boolean(),
+    continueCursor: v.union(v.string(), v.null()),
+    total: v.number(),
+    capped: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const limit = Math.max(1, Math.min(args.limit || 50, 100));
+    const offset = Math.max(0, Number(args.cursor || 0) || 0);
+    const scanLimit = Math.min(Math.max((offset + limit) * 3, limit * 3), 600);
+    const pendingLikeStatuses = new Set(["not_started", "pending", "in_progress", "in_review"]);
+    const baseRows = args.status === "pending"
+      ? (await ctx.db
+          .query("identityVerifications")
+          .order("desc")
+          .take(scanLimit))
+          .filter((row) => pendingLikeStatuses.has(row.status))
+      : args.status
+        ? await ctx.db
+            .query("identityVerifications")
+            .withIndex("by_status_and_submittedAt", (q) => q.eq("status", args.status as any))
+            .order("desc")
+            .take(scanLimit)
+        : await ctx.db.query("identityVerifications").order("desc").take(scanLimit);
+    const filtered = args.role ? baseRows.filter((row) => row.role === args.role) : baseRows;
+    const pageDocs = filtered.slice(offset, offset + limit);
+    const page = await Promise.all(
+      pageDocs.map(async (row) => {
+        const user = await ctx.db.get(row.userId);
+        return {
+          id: row._id,
+          userId: row.userId,
+          userName: user?.fullName || user?.username || "Unknown user",
+          userEmail: user?.email || null,
+          role: row.role,
+          provider: row.provider,
+          workflowId: row.workflowId,
+          status: row.status,
+          submittedAt: row.submittedAt,
+          verifiedAt: row.verifiedAt || null,
+          rejectedAt: row.rejectedAt || null,
+          rejectionReason: row.rejectionReason || null,
+          emailVerificationStatus: row.emailVerificationStatus || null,
+          idVerificationStatus: row.idVerificationStatus || null,
+          livenessStatus: row.livenessStatus || null,
+          faceMatchStatus: row.faceMatchStatus || null,
+          amlStatus: row.amlStatus || null,
+          ipAnalysisStatus: row.ipAnalysisStatus || null,
+        };
+      }),
+    );
+    const nextOffset = offset + page.length;
+    const capped = baseRows.length >= scanLimit;
+    const isDone = nextOffset >= filtered.length && !capped;
+    const result = {
+      page,
+      isDone,
+      continueCursor: isDone ? null : String(nextOffset),
+      total: filtered.length,
+      capped,
+    };
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_identity_verifications",
+      module: "identity",
+      status: "success",
+      metadataSafe: {
+        status: safeIdentityVerificationAuditFilter(args.status, identityVerificationStatuses),
+        role: safeIdentityVerificationAuditFilter(args.role, identityVerificationRoles),
+        paginated: true,
+        count: page.length,
+      },
+    });
+    return result;
+  },
 });
 
 export const listMyNotificationsPage = query({
@@ -2454,6 +4576,44 @@ export const listZoneWithdrawalRequests = query({
       .filter((row) => status === "any" || row.status === status)
       .slice(0, limit)
       .map(serializeAdminZoneWithdrawal);
+  },
+})
+
+export const listZoneWithdrawalRequestsAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    status: v.optional(v.union(
+      v.literal("any"),
+      v.literal("pending"),
+      v.literal("completed"),
+      v.literal("failed"),
+    )),
+    limit: v.optional(v.number()),
+  },
+  returns: v.array(adminZoneWithdrawalValidator),
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const limit = Math.max(1, Math.min(args.limit || 50, 100));
+    const scanLimit = Math.min(limit * 10, 200);
+    const status = args.status || "pending";
+    const rows = await ctx.db
+      .query("walletTransactions")
+      .withIndex("by_type", (q) => q.eq("type", "withdrawal"))
+      .order("desc")
+      .take(scanLimit);
+
+    const result = rows
+      .filter(isZoneWithdrawalRequest)
+      .filter((row) => status === "any" || row.status === status)
+      .slice(0, limit)
+      .map(serializeAdminZoneWithdrawal);
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_withdrawals",
+      module: "withdrawals",
+      status: "success",
+      metadataSafe: { status, count: result.length },
+    });
+    return result;
   },
 });
 
@@ -2549,6 +4709,114 @@ export const listZoneWithdrawalRequestsPage = query({
       capped,
     };
   },
+})
+
+export const listZoneWithdrawalRequestsPageAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    status: v.optional(v.union(
+      v.literal("any"),
+      v.literal("pending"),
+      v.literal("completed"),
+      v.literal("failed"),
+    )),
+    dateFrom: v.optional(v.number()),
+    dateTo: v.optional(v.number()),
+    amountMin: v.optional(v.number()),
+    amountMax: v.optional(v.number()),
+    search: v.optional(v.string()),
+    limit: v.optional(v.number()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+  },
+  returns: v.object({
+    page: v.array(adminZoneWithdrawalEnrichedValidator),
+    isDone: v.boolean(),
+    continueCursor: v.union(v.string(), v.null()),
+    total: v.number(),
+    capped: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const limit = Math.max(1, Math.min(args.limit || 50, 100));
+    const offset = Math.max(0, Number(args.cursor || 0) || 0);
+    const scanLimit = Math.min(Math.max((offset + limit) * 8, limit), 1000);
+    const status = args.status || "pending";
+    const rows = status !== "any"
+      ? await ctx.db
+          .query("walletTransactions")
+          .withIndex("by_type_and_status_and_createdAt", (q: any) => {
+            let r = q.eq("type", "withdrawal").eq("status", status);
+            if (args.dateFrom !== undefined) r = r.gte("createdAt", args.dateFrom);
+            if (args.dateTo !== undefined) r = r.lte("createdAt", args.dateTo);
+            return r;
+          })
+          .order("desc")
+          .take(scanLimit)
+      : await ctx.db
+          .query("walletTransactions")
+          .withIndex("by_type", (q) => q.eq("type", "withdrawal"))
+          .order("desc")
+          .take(scanLimit);
+    const needle = String(args.search || "").trim().toLowerCase();
+    const filtered = rows
+      .filter(isZoneWithdrawalRequest)
+      .filter((row) => {
+        const createdAt = Number(row.createdAt || 0);
+        if (args.dateFrom !== undefined && createdAt < args.dateFrom) return false;
+        if (args.dateTo !== undefined && createdAt > args.dateTo) return false;
+        const amount = Number(row.amount || 0);
+        if (args.amountMin !== undefined && amount < args.amountMin) return false;
+        if (args.amountMax !== undefined && amount > args.amountMax) return false;
+        if (needle) {
+          const metadata = row.metadata || {};
+          const haystack = [
+            row.reference,
+            metadata.ownerName,
+            metadata.ownerEmail,
+            metadata.venueName,
+            metadata.branchName,
+            metadata.bankName,
+            metadata.accountNumberMasked,
+            String(row.amount || ""),
+          ].filter(Boolean).join(" ").toLowerCase();
+          if (!haystack.includes(needle)) return false;
+        }
+        return true;
+      });
+    const pageRows = filtered.slice(offset, offset + limit);
+
+    // Batch-fetch users and zones for enriched context (deduplicated, O(unique_ids) reads)
+    const uniqueUserIds = [...new Set(pageRows.map((r: any) => String(r.userId || "")).filter(Boolean))];
+    const uniqueZoneIds = [...new Set(
+      pageRows.map((r: any) => r.metadata?.zoneId ? String(r.metadata.zoneId) : "").filter(Boolean)
+    )];
+    const [userDocs, zoneDocs] = await Promise.all([
+      Promise.all(uniqueUserIds.map((id: any) => ctx.db.get(id).catch(() => null))),
+      Promise.all(uniqueZoneIds.map((id: any) => ctx.db.get(id).catch(() => null))),
+    ]);
+    const userMap = new Map<string, any>();
+    for (const u of userDocs) { if (u) userMap.set(String(u._id), u); }
+    const zoneMap = new Map<string, any>();
+    for (const z of zoneDocs) { if (z) zoneMap.set(String(z._id), z); }
+
+    const page = pageRows.map((row: any) => serializeAdminZoneWithdrawalEnriched(row, userMap, zoneMap));
+    const nextOffset = offset + page.length;
+    const capped = rows.length >= scanLimit;
+    const result = {
+      page,
+      isDone: nextOffset >= filtered.length && !capped,
+      continueCursor: nextOffset >= filtered.length && !capped ? null : String(nextOffset),
+      total: filtered.length,
+      capped,
+    };
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_withdrawals",
+      module: "withdrawals",
+      status: "success",
+      metadataSafe: { status, paginated: true, count: page.length },
+    });
+    return result;
+  },
 });
 
 export const getZoneWithdrawalPayoutDetails = query({
@@ -2569,6 +4837,36 @@ export const getZoneWithdrawalPayoutDetails = query({
       accountNumberFull: metadata.accountNumberFull || null,
       accountNumberMasked: metadata.accountNumberMasked || null,
     };
+  },
+})
+
+export const getZoneWithdrawalPayoutDetailsAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    withdrawalId: v.id("walletTransactions"),
+  },
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const withdrawal = await ctx.db.get(args.withdrawalId);
+    if (!withdrawal || !isZoneWithdrawalRequest(withdrawal)) {
+      throw new Error("Withdrawal request not found.");
+    }
+    const metadata = withdrawal.metadata || {};
+    const details = {
+      withdrawalId: withdrawal._id,
+      bankName: metadata.bankName || null,
+      accountNumberFull: metadata.accountNumberFull || null,
+      accountNumberMasked: metadata.accountNumberMasked || null,
+    };
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_withdrawal_payout_details",
+      module: "withdrawals",
+      targetType: "walletTransaction",
+      targetId: String(withdrawal._id),
+      status: "success",
+      metadataSafe: { found: true },
+    });
+    return details;
   },
 });
 
@@ -2707,6 +5005,177 @@ export const listZoneFinanceSummaries = query({
       periodStarts: { today: startOfToday, week: startOfWeek, month: startOfMonth, timezone: "Asia/Karachi", weekStartsOn: "Monday" },
     };
   },
+})
+
+export const listZoneFinanceSummariesAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    limit: v.optional(v.number()),
+    search: v.optional(v.string()),
+  },
+  returns: v.object({
+    rows: v.array(v.object({
+      id: v.string(),
+      zoneId: v.union(v.string(), v.null()),
+      zoneName: v.string(),
+      zoneAdminId: v.union(v.string(), v.null()),
+      zoneAdminName: v.string(),
+      zoneAdminEmail: v.union(v.string(), v.null()),
+      earnedToday: v.number(),
+      earnedThisWeek: v.number(),
+      earnedThisMonth: v.number(),
+      withdrawnToday: v.number(),
+      withdrawnThisWeek: v.number(),
+      withdrawnThisMonth: v.number(),
+      pendingWithdrawalAmount: v.number(),
+      availableBalance: v.union(v.number(), v.null()),
+      lastWithdrawalAt: v.union(v.number(), v.null()),
+    })),
+    capped: v.boolean(),
+    periodStarts: v.object({
+      today: v.number(),
+      week: v.number(),
+      month: v.number(),
+      timezone: v.string(),
+      weekStartsOn: v.string(),
+    }),
+  }),
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+    const limit = Math.max(1, Math.min(args.limit || 50, 100));
+    const scanLimit = 1000;
+    const { startOfToday, startOfWeek, startOfMonth } = getKarachiPeriodStarts();
+
+    const [payoutRows, completedWithdrawalRows, pendingWithdrawalRows] = await Promise.all([
+      ctx.db
+        .query("walletTransactions")
+        .withIndex("by_type_and_status_and_createdAt", (q: any) =>
+          q.eq("type", "deposit").eq("status", "completed").gte("createdAt", startOfMonth)
+        )
+        .take(scanLimit),
+      ctx.db
+        .query("walletTransactions")
+        .withIndex("by_type_and_status_and_createdAt", (q: any) =>
+          q.eq("type", "withdrawal").eq("status", "completed").gte("createdAt", startOfMonth)
+        )
+        .take(scanLimit),
+      ctx.db
+        .query("walletTransactions")
+        .withIndex("by_type_and_status", (q: any) => q.eq("type", "withdrawal").eq("status", "pending"))
+        .take(scanLimit),
+    ]);
+
+    const buckets = new Map<string, any>();
+    const userCache = new Map<string, any>();
+    const zoneCache = new Map<string, any>();
+    const getUser = async (userId: any) => {
+      const key = String(userId || "");
+      if (!key) return null;
+      if (!userCache.has(key)) userCache.set(key, await ctx.db.get(userId));
+      return userCache.get(key);
+    };
+    const getZone = async (zoneId: any) => {
+      const key = String(zoneId || "");
+      if (!key) return null;
+      if (!zoneCache.has(key)) {
+        try {
+          zoneCache.set(key, await ctx.db.get(zoneId));
+        } catch {
+          zoneCache.set(key, null);
+        }
+      }
+      return zoneCache.get(key);
+    };
+
+    for (const row of payoutRows) {
+      const metadata = row.metadata || {};
+      if (metadata.source !== "matchroom_completion_payout") continue;
+      let zoneId = metadata.zoneId || null;
+      let zone: any = null;
+      if (!zoneId && metadata.matchroomId) {
+        try {
+          const matchroom = await ctx.db.get(metadata.matchroomId as Id<"matchrooms">);
+          zoneId = matchroom?.zoneId || null;
+        } catch {
+          zoneId = null;
+        }
+      }
+      if (zoneId) zone = await getZone(zoneId);
+      const owner = zone?.ownerUid ? await getUser(zone.ownerUid) : await getUser(row.userId);
+      const key = zoneId ? `zone:${String(zoneId)}` : `owner:${String(row.userId)}`;
+      const bucket = addToZoneFinanceBucket(buckets, key, {
+        zoneId: zoneId ? String(zoneId) : null,
+        zoneName: zone?.venueBrandName || zone?.name || metadata.venueName || null,
+        zoneAdminId: owner?._id ? String(owner._id) : String(row.userId),
+        zoneAdminName: owner?.fullName || owner?.username || null,
+        zoneAdminEmail: owner?.email || null,
+        availableBalance: Number(owner?.walletBalance || 0),
+      });
+      const amount = Number(row.amount || 0);
+      const createdAt = Number(row.createdAt || 0);
+      if (createdAt >= startOfToday) bucket.earnedToday += amount;
+      if (createdAt >= startOfWeek) bucket.earnedThisWeek += amount;
+      if (createdAt >= startOfMonth) bucket.earnedThisMonth += amount;
+    }
+
+    for (const row of [...completedWithdrawalRows, ...pendingWithdrawalRows]) {
+      if (!isZoneWithdrawalRequest(row)) continue;
+      const metadata = row.metadata || {};
+      const zoneId = metadata.zoneId || null;
+      const zone = zoneId ? await getZone(zoneId) : null;
+      const owner = await getUser(row.userId);
+      const key = zoneId ? `zone:${String(zoneId)}` : `owner:${String(row.userId)}`;
+      const bucket = addToZoneFinanceBucket(buckets, key, {
+        zoneId: zoneId ? String(zoneId) : null,
+        zoneName: zone?.venueBrandName || zone?.name || metadata.venueName || null,
+        zoneAdminId: owner?._id ? String(owner._id) : String(row.userId),
+        zoneAdminName: owner?.fullName || owner?.username || metadata.ownerName || null,
+        zoneAdminEmail: owner?.email || metadata.ownerEmail || null,
+        availableBalance: Number(owner?.walletBalance || 0),
+      });
+      const amount = Number(row.amount || 0);
+      const createdAt = Number(row.createdAt || 0);
+      if (row.status === "pending") {
+        bucket.pendingWithdrawalAmount += amount;
+      } else if (row.status === "completed") {
+        if (createdAt >= startOfToday) bucket.withdrawnToday += amount;
+        if (createdAt >= startOfWeek) bucket.withdrawnThisWeek += amount;
+        if (createdAt >= startOfMonth) bucket.withdrawnThisMonth += amount;
+        bucket.lastWithdrawalAt = Math.max(Number(bucket.lastWithdrawalAt || 0), createdAt) || null;
+      }
+    }
+
+    const needle = String(args.search || "").trim().toLowerCase();
+    const rows = Array.from(buckets.values())
+      .filter((row) => {
+        if (!needle) return true;
+        return [
+          row.zoneName,
+          row.zoneAdminName,
+          row.zoneAdminEmail,
+          row.zoneId,
+          row.zoneAdminId,
+        ].filter(Boolean).join(" ").toLowerCase().includes(needle);
+      })
+      .sort((a, b) =>
+        Number(b.pendingWithdrawalAmount || 0) - Number(a.pendingWithdrawalAmount || 0)
+        || Number(b.earnedThisMonth || 0) - Number(a.earnedThisMonth || 0)
+        || String(a.zoneName || "").localeCompare(String(b.zoneName || ""))
+      );
+
+    const result = {
+      rows: rows.slice(0, limit),
+      capped: payoutRows.length >= scanLimit || completedWithdrawalRows.length >= scanLimit || pendingWithdrawalRows.length >= scanLimit,
+      periodStarts: { today: startOfToday, week: startOfWeek, month: startOfMonth, timezone: "Asia/Karachi", weekStartsOn: "Monday" },
+    };
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_zone_finance_summaries",
+      module: "withdrawals",
+      status: "success",
+      metadataSafe: { filtered: Boolean(args.search), count: result.rows.length },
+    });
+    return result;
+  },
 });
 
 export const listMyNotifications = query({
@@ -2793,6 +5262,28 @@ export const getSupportTicketById = query({
     const ticket = await ctx.db.get(args.ticketId);
     if (!ticket) return null;
     return await serializeSupportTicket(ctx, ticket, true);
+  },
+})
+
+export const getSupportTicketByIdAudited = mutation({
+  args: {
+    sessionToken: v.string(),
+    ticketId: v.id("supportTickets"),
+  },
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+
+    const ticket = await ctx.db.get(args.ticketId);
+    const result = ticket ? await serializeSupportTicket(ctx, ticket, true) : null;
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_support_ticket_detail",
+      module: "support",
+      targetType: "supportTicket",
+      targetId: String(args.ticketId),
+      status: "success",
+      metadataSafe: { found: Boolean(ticket) },
+    });
+    return result;
   },
 });
 
@@ -4936,131 +7427,485 @@ export const setUserSuspension = mutation({
   },
 });
 
-export const bootstrapInitialSuperAdmin = mutation({
-  args: {
-    password: v.string(),
-    fullName: v.optional(v.string()),
-    username: v.optional(v.string()),
-    phone: v.optional(v.string()),
-  },
+export const bootstrapInitialSuperAdmin = internalMutation({
+  args: {},
+  returns: v.object({ ok: v.boolean(), created: v.boolean(), mustChangePassword: v.boolean() }),
   handler: async (ctx, args) => {
-    // Fail closed: never bootstrap an admin against an empty/default email (CR-03).
-    if (!SUPER_ADMIN_EMAIL) {
-      throw new Error(
-        "SUPER_ADMIN_EMAIL is not configured. Set it in the Convex deployment environment before bootstrapping.",
-      );
+    const env = process.env;
+    const cloudUrl = String(env.CONVEX_CLOUD_URL || "").trim();
+    const siteUrl = String(env.CONVEX_SITE_URL || "").trim();
+    const email = normalizeEmail(env.SUPER_ADMIN_EMAIL || "");
+    const tempPassword = String(env.SUPER_ADMIN_BOOTSTRAP_TEMP_PASSWORD || "");
+    const authorization = String(env.MATCHHAI_INITIAL_SUPER_ADMIN_BOOTSTRAP_AUTHORIZATION || "");
+    if (
+      env.MATCHHAI_INITIAL_SUPER_ADMIN_BOOTSTRAP_ENABLED !== "1"
+      || env.MATCHHAI_INITIAL_SUPER_ADMIN_BOOTSTRAP_DEPLOYMENT !== "dev:ardent-lynx-28"
+      || String(env.MATCHHAI_ENV || "").trim().toLowerCase() !== "development"
+      || cloudUrl !== "https://ardent-lynx-28.convex.cloud"
+      || siteUrl !== "https://ardent-lynx-28.convex.site"
+      || !email.endsWith("@matchhai.com")
+      || tempPassword.length < 16
+      || authorization.length < 32
+    ) {
+      throw new Error("One-time Super Admin provisioning is not authorized for this deployment.");
     }
-    const [existingSuperAdmins, existingEmail] = await Promise.all([
-      ctx.db
-        .query("users")
-        .withIndex("by_role", (q) => q.eq("role", "super-admin"))
-        .take(1),
-      ctx.db
-        .query("users")
-        .withIndex("by_email", (q) => q.eq("email", SUPER_ADMIN_EMAIL))
-        .unique(),
+
+    // The exact target is server-configured. A successful claim is committed
+    // with account creation, so retries cannot provision a second account.
+    const priorClaim = await ctx.db.query("superAdminBootstrapClaims")
+      .withIndex("by_bootstrapId", (q) => q.eq("bootstrapId", "primary_staging_super_admin"))
+      .unique();
+    if (priorClaim) throw new Error("The one-time Super Admin provisioning authorization has already been consumed.");
+
+    const [profile, authUser] = await Promise.all([
+      ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", email)).unique(),
+      ctx.runQuery(components.betterAuth.adapter.findOne, {
+        model: "user",
+        where: [{ field: "email", operator: "eq", value: email }],
+      }),
     ]);
-
-    const existingSuperAdmin = existingSuperAdmins[0];
-
-    if (existingSuperAdmin) {
-      return {
-        ok: true,
-        created: false,
-        email: existingSuperAdmin.email,
-        message: "Super admin already exists.",
-      };
+    if (profile || authUser) {
+      throw new Error("The configured Super Admin account already exists; no account was changed.");
     }
 
-    if (existingEmail) {
-      await ctx.db.patch(existingEmail._id, {
-        role: SUPER_ADMIN_ROLE,
-        updatedAt: Date.now(),
+    await ctx.db.insert("superAdminBootstrapClaims", {
+      bootstrapId: "primary_staging_super_admin",
+      deploymentId: "dev:ardent-lynx-28",
+      claimedAt: Date.now(),
+    });
+    const userId = await createSeparateSuperAdminAccount(ctx, {
+      email,
+      tempPassword,
+      actorEmail: "one_time_staging_bootstrap",
+    });
+    await ctx.db.insert("superAdminAuditLogs", {
+      superAdminName: "Authorized staging deployment bootstrap",
+      superAdminEmail: "system:staging-bootstrap",
+      action: "bootstrap_initial_super_admin",
+      module: "access",
+      targetType: "user",
+      targetId: String(userId),
+      status: "success",
+      reason: "Founder-authorized one-time staging provisioning",
+      metadataSafe: { outcome: "created", accountType: "super_admin", mustChangePassword: true },
+      createdAt: Date.now(),
+    });
+    return { ok: true, created: true, mustChangePassword: true };
+  },
+});
+
+const TASK09_QA_SUPER_ADMIN_EMAIL = "qa.superadmin01@matchhai.demo";
+const TASK09_QA_SUPER_ADMIN_02_EMAIL = "qa.superadmin02@matchhai.demo";
+
+function assertTask09QaSuperAdminStagingEnvironment() {
+  const env = process.env;
+  if (
+    env.MATCHHAI_TASK09_QA_SUPER_ADMIN_DEPLOYMENT !== "dev:ardent-lynx-28"
+    || String(env.MATCHHAI_ENV || "").trim().toLowerCase() !== "development"
+    || String(env.CONVEX_CLOUD_URL || "").trim() !== "https://ardent-lynx-28.convex.cloud"
+    || String(env.CONVEX_SITE_URL || "").trim() !== "https://ardent-lynx-28.convex.site"
+  ) {
+    throw new Error("TASK-09 Super Admin QA provisioning is restricted to ardent-lynx-28 development.");
+  }
+}
+
+/**
+ * One-time internal provisioning for the dedicated TASK-09 synthetic admin.
+ * The identity and deployment are fixed in code; no client can choose an email,
+ * role, or password. Temporary authorization and password are server env only.
+ */
+export const provisionTask09QaSuperAdmin = internalMutation({
+  args: {},
+  returns: v.object({ ok: v.boolean(), created: v.boolean() }),
+  handler: async (ctx) => {
+    assertTask09QaSuperAdminStagingEnvironment();
+    const env = process.env;
+    const password = String(env.MATCHHAI_TASK09_QA_SUPER_ADMIN_PASSWORD || "");
+    const authorization = String(env.MATCHHAI_TASK09_QA_SUPER_ADMIN_AUTHORIZATION || "");
+    if (env.MATCHHAI_TASK09_QA_SUPER_ADMIN_ENABLED !== "1" || password.length < 24 || authorization.length < 32) {
+      throw new Error("TASK-09 Super Admin QA provisioning is not currently authorized.");
+    }
+    if (normalizeEmail(env.SUPER_ADMIN_EMAIL || "") === TASK09_QA_SUPER_ADMIN_EMAIL) {
+      throw new Error("The synthetic QA identity cannot replace the configured primary Super Admin.");
+    }
+
+    const priorClaim = await ctx.db.query("superAdminBootstrapClaims")
+      .withIndex("by_bootstrapId", (q) => q.eq("bootstrapId", "task09_qa_super_admin"))
+      .unique();
+    if (priorClaim) throw new Error("TASK-09 Super Admin QA provisioning has already been consumed.");
+
+    const [profile, authUser] = await Promise.all([
+      ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", TASK09_QA_SUPER_ADMIN_EMAIL)).unique(),
+      ctx.runQuery(components.betterAuth.adapter.findOne, {
+        model: "user",
+        where: [{ field: "email", operator: "eq", value: TASK09_QA_SUPER_ADMIN_EMAIL }],
+      }),
+    ]);
+    if (profile || authUser) throw new Error("The fixed TASK-09 QA identity already exists; no account was changed.");
+
+    await ctx.db.insert("superAdminBootstrapClaims", {
+      bootstrapId: "task09_qa_super_admin",
+      deploymentId: "dev:ardent-lynx-28",
+      claimedAt: Date.now(),
+    });
+    const userId = await createSeparateSuperAdminAccount(ctx, {
+      email: TASK09_QA_SUPER_ADMIN_EMAIL,
+      tempPassword: password,
+      actorEmail: "system:task09-qa-super-admin",
+      mustChangePassword: false,
+    });
+    await ctx.db.insert("superAdminAuditLogs", {
+      superAdminName: "Authorized TASK-09 staging QA provisioning",
+      superAdminEmail: "system:task09-qa-super-admin",
+      action: "provision_task09_qa_super_admin",
+      module: "access",
+      targetType: "user",
+      targetId: String(userId),
+      status: "success",
+      reason: "One-time Founder-authorized synthetic QA account provisioning",
+      metadataSafe: { outcome: "created", accountType: "super_admin", identity: "task09_qa_super_admin_01" },
+      createdAt: Date.now(),
+    });
+    return { ok: true, created: true };
+  },
+});
+
+/** Revoke all sessions and suspend only the fixed TASK-09 QA admin account. */
+export const disableTask09QaSuperAdmin = internalMutation({
+  args: {},
+  returns: v.object({ ok: v.boolean(), disabled: v.boolean(), revokedSessions: v.number() }),
+  handler: async (ctx) => {
+    assertTask09QaSuperAdminStagingEnvironment();
+    const profile = await ctx.db.query("users")
+      .withIndex("by_email", (q) => q.eq("email", TASK09_QA_SUPER_ADMIN_EMAIL))
+      .unique();
+    if (!profile) return { ok: true, disabled: false, revokedSessions: 0 };
+    if (profile.accountType !== "super_admin" || profile.role !== SUPER_ADMIN_ROLE || profile.isSystemAdminAccount !== true) {
+      throw new Error("The fixed TASK-09 identity is not the expected synthetic Super Admin; no account was changed.");
+    }
+    if (!profile.authId) throw new Error("The fixed TASK-09 Super Admin has no linked authentication identity.");
+
+    const sessions = await ctx.runMutation(components.betterAuth.adapter.deleteMany, {
+      input: { model: "session", where: [{ field: "userId", operator: "eq", value: profile.authId }] },
+      paginationOpts: { cursor: null, numItems: 100 },
+    });
+    const now = Date.now();
+    const changed = profile.accountStatus !== "suspended";
+    if (changed) {
+      await ctx.db.patch(profile._id, {
+        accountStatus: "suspended",
+        suspendedAt: now,
+        suspendedUntil: null,
+        updatedAt: now,
       });
-      return {
-        ok: true,
-        created: false,
-        email: existingEmail.email,
-        message: "Existing user promoted to super admin.",
-      };
+      await ctx.db.insert("superAdminAuditLogs", {
+        superAdminName: "TASK-09 QA session cleanup",
+        superAdminEmail: "system:task09-qa-super-admin",
+        action: "disable_task09_qa_super_admin",
+        module: "access",
+        targetType: "user",
+        targetId: String(profile._id),
+        status: "success",
+        reason: "TASK-09 read-only QA completed; synthetic QA account suspended and sessions revoked",
+        metadataSafe: { outcome: "suspended", sessionRevocationRequested: true },
+        createdAt: now,
+      });
     }
+    const revokedSessions = Number((sessions as { count?: number } | null)?.count || 0);
+    return { ok: true, disabled: true, revokedSessions };
+  },
+});
+
+/** Reactivate only the existing synthetic TASK-09 QA admin on staging. */
+export const enableTask09QaSuperAdmin = internalMutation({
+  args: {},
+  returns: v.object({ ok: v.boolean(), enabled: v.boolean() }),
+  handler: async (ctx) => {
+    assertTask09QaSuperAdminStagingEnvironment();
+    const profile = await ctx.db.query("users")
+      .withIndex("by_email", (q) => q.eq("email", TASK09_QA_SUPER_ADMIN_EMAIL))
+      .unique();
+    if (!profile) throw new Error("The fixed TASK-09 QA Super Admin profile does not exist.");
+    if (
+      profile.accountType !== "super_admin"
+      || profile.role !== SUPER_ADMIN_ROLE
+      || profile.isSystemAdminAccount !== true
+      || profile.hiddenFromPublic !== true
+    ) {
+      throw new Error("The fixed TASK-09 identity is not the expected synthetic Super Admin; no account was changed.");
+    }
+    if (profile.accountStatus === "active") return { ok: true, enabled: false };
 
     const now = Date.now();
-    const phone = normalizePhone(args.phone);
-    const username = normalizeUsername(args.username || "superadmin");
-    const authPassword = await hashPassword(args.password);
-
-    const authUserData: {
-      email: string;
-      name: string;
-      emailVerified: boolean;
-      createdAt: number;
-      updatedAt: number;
-      phoneNumber?: string;
-      phoneNumberVerified?: boolean;
-    } = {
-      email: SUPER_ADMIN_EMAIL,
-      name: args.fullName?.trim() || "MatchHai Super Admin",
-      emailVerified: true,
-      createdAt: now,
+    await ctx.db.patch(profile._id, {
+      accountStatus: "active",
+      suspendedAt: undefined,
+      suspendedUntil: undefined,
       updatedAt: now,
-    };
+    });
+    await ctx.db.insert("superAdminAuditLogs", {
+      superAdminName: "TASK-09 QA session setup",
+      superAdminEmail: "system:task09-qa-super-admin",
+      action: "enable_task09_qa_super_admin",
+      module: "access",
+      targetType: "user",
+      targetId: String(profile._id),
+      status: "success",
+      reason: "Founder-authorized temporary read-only TASK-09 staging QA",
+      metadataSafe: { outcome: "reactivated", identity: "task09_qa_super_admin_01" },
+      createdAt: now,
+    });
+    return { ok: true, enabled: true };
+  },
+});
 
-    if (phone) {
-      authUserData.phoneNumber = phone;
-      authUserData.phoneNumberVerified = false;
+/** Replace credentials only for the fixed, synthetic TASK-09 QA Super Admin. */
+export const recoverTask09QaSuperAdminCredential = internalMutation({
+  args: {},
+  returns: v.object({ ok: v.boolean(), credentialUpdated: v.boolean() }),
+  handler: async (ctx) => {
+    assertTask09QaSuperAdminStagingEnvironment();
+    const env = process.env;
+    const password = String(env.MATCHHAI_TASK09_QA_SUPER_ADMIN_RECOVERY_PASSWORD || "");
+    if (env.MATCHHAI_TASK09_QA_SUPER_ADMIN_RECOVERY_ENABLED !== "1" || password.length < 24) {
+      throw new Error("TASK-09 QA Super Admin credential recovery is not authorized.");
     }
+    if (normalizeEmail(env.SUPER_ADMIN_EMAIL || "") === TASK09_QA_SUPER_ADMIN_EMAIL) {
+      throw new Error("The TASK-09 QA identity cannot replace the configured primary Super Admin.");
+    }
+    const profile = await ctx.db.query("users")
+      .withIndex("by_email", (q) => q.eq("email", TASK09_QA_SUPER_ADMIN_EMAIL)).unique();
+    if (!profile || profile.accountType !== "super_admin" || profile.role !== SUPER_ADMIN_ROLE
+      || profile.isSystemAdminAccount !== true || profile.hiddenFromPublic !== true || !profile.authId) {
+      throw new Error("The fixed TASK-09 QA identity is not the expected synthetic Super Admin; no credential was changed.");
+    }
+    const authUser = await ctx.runQuery(components.betterAuth.adapter.findOne, {
+      model: "user", where: [{ field: "_id", operator: "eq", value: profile.authId }],
+    }) as Record<string, unknown> | null;
+    if (!authUser || String(authUser.email || "").toLowerCase() !== TASK09_QA_SUPER_ADMIN_EMAIL) {
+      throw new Error("The TASK-09 QA authentication identity does not match its fixed profile.");
+    }
+    const account = await ctx.runQuery(components.betterAuth.adapter.findOne, {
+      model: "account", where: [
+        { field: "userId", operator: "eq", value: profile.authId },
+        { field: "providerId", operator: "eq", value: "credential" },
+      ],
+    }) as Record<string, unknown> | null;
+    const accountId = String(account?._id || "");
+    if (!accountId || account?.providerId !== "credential" || String(account.userId || "") !== profile.authId) {
+      throw new Error("A matching credential account was not found; no credential was changed.");
+    }
+    const now = Date.now();
+    const passwordHash = await hashPassword(password);
+    const updatedAccount = await ctx.runMutation(components.betterAuth.adapter.updateOne, {
+      input: { model: "account", where: [{ field: "_id", operator: "eq", value: accountId }],
+        update: { password: passwordHash, updatedAt: now } },
+    }) as Record<string, unknown> | null;
+    if (!updatedAccount || String(updatedAccount._id || "") !== accountId
+      || String(updatedAccount.userId || "") !== profile.authId || updatedAccount.providerId !== "credential"
+      || typeof updatedAccount.password !== "string"
+      || !(await verifyPassword({ hash: updatedAccount.password, password }))) {
+      throw new Error("The fixed TASK-09 Better Auth credential did not verify after recovery.");
+    }
+    await ctx.db.insert("superAdminAuditLogs", {
+      superAdminName: "TASK-09 QA credential recovery",
+      superAdminEmail: "system:task09-qa-super-admin",
+      action: "recover_task09_qa_super_admin_credential",
+      module: "access", targetType: "user", targetId: String(profile._id), status: "success",
+      reason: "Founder-authorized recovery of the fixed synthetic staging QA account",
+      metadataSafe: { outcome: "credential_replaced", identity: "task09_qa_super_admin_01", accountStatus: profile.accountStatus || "active" },
+      createdAt: now,
+    });
+    return { ok: true, credentialUpdated: true };
+  },
+});
 
-    const authUser = await ctx.runMutation(components.betterAuth.adapter.create, {
-      input: {
+/** Safe internal status projection for before/after staging QA comparisons. */
+export const task09QaSuperAdminStatus = internalQuery({
+  args: {},
+  returns: v.object({
+    profile: v.union(v.null(), v.object({
+      role: v.union(v.string(), v.null()),
+      accountType: v.string(),
+      accountStatus: v.string(),
+      isSystemAdminAccount: v.boolean(),
+      hiddenFromPublic: v.boolean(),
+      mustChangePassword: v.boolean(),
+      hasWalletFields: v.boolean(),
+    })),
+    hasAuthUser: v.boolean(),
+    authIdentityMatchesProfile: v.boolean(),
+    hasCredentialAccount: v.boolean(),
+    credentialLinkedToProfile: v.boolean(),
+    credentialHashConfigured: v.boolean(),
+    claimConsumed: v.boolean(),
+    provisioningAuditCount: v.number(),
+    disableAuditCount: v.number(),
+    existingAdminProfileCount: v.number(),
+    existingAdminFingerprint: v.string(),
+  }),
+  handler: async (ctx) => {
+    assertTask09QaSuperAdminStagingEnvironment();
+    const [profile, authUser, claim, admins, provisioningAudits, disableAudits] = await Promise.all([
+      ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", TASK09_QA_SUPER_ADMIN_EMAIL)).unique(),
+      ctx.runQuery(components.betterAuth.adapter.findOne, {
         model: "user",
-        data: authUserData,
-      },
-    });
+        where: [{ field: "email", operator: "eq", value: TASK09_QA_SUPER_ADMIN_EMAIL }],
+      }),
+      ctx.db.query("superAdminBootstrapClaims")
+        .withIndex("by_bootstrapId", (q) => q.eq("bootstrapId", "task09_qa_super_admin"))
+        .unique(),
+      Promise.all([
+        ctx.db.query("users").withIndex("by_role", (q) => q.eq("role", SUPER_ADMIN_ROLE)).collect(),
+        ctx.db.query("users").withIndex("by_role", (q) => q.eq("role", LEGACY_SUPER_ADMIN_ROLE)).collect(),
+      ]),
+      ctx.db.query("superAdminAuditLogs").withIndex("by_action_createdAt", (q) => q.eq("action", "provision_task09_qa_super_admin")).collect(),
+      ctx.db.query("superAdminAuditLogs").withIndex("by_action_createdAt", (q) => q.eq("action", "disable_task09_qa_super_admin")).collect(),
+    ]);
+    const credentialAccount = profile?.authId ? await ctx.runQuery(components.betterAuth.adapter.findOne, {
+      model: "account", where: [
+        { field: "userId", operator: "eq", value: profile.authId },
+        { field: "providerId", operator: "eq", value: "credential" },
+      ],
+    }) as Record<string, unknown> | null : null;
+    const authUserId = String((authUser as Record<string, unknown> | null)?._id || "");
+    const existingAdmins = admins.flat().filter((row) => row.email !== TASK09_QA_SUPER_ADMIN_EMAIL);
+    const fingerprint = existingAdmins.map((row) => [
+      String(row._id),
+      String(row.authId || ""),
+      String(row.role || ""),
+      row.accountType,
+      row.accountStatus || "active",
+      row.isSystemAdminAccount === true ? "1" : "0",
+      row.hiddenFromPublic === true ? "1" : "0",
+      String(row.updatedAt || row.createdAt || 0),
+    ].join(":")).sort().join("|");
+    return {
+      profile: profile ? {
+        role: profile.role || null,
+        accountType: profile.accountType,
+        accountStatus: profile.accountStatus || "active",
+        isSystemAdminAccount: profile.isSystemAdminAccount === true,
+        hiddenFromPublic: profile.hiddenFromPublic === true,
+        mustChangePassword: profile.mustChangePassword === true,
+        hasWalletFields: profile.walletBalance !== undefined || profile.walletHeldBalance !== undefined,
+      } : null,
+      hasAuthUser: Boolean(authUser),
+      authIdentityMatchesProfile: Boolean(authUser && profile?.authId && authUserId === profile.authId
+        && String((authUser as Record<string, unknown>).email || "").toLowerCase() === TASK09_QA_SUPER_ADMIN_EMAIL),
+      hasCredentialAccount: Boolean(credentialAccount && credentialAccount.providerId === "credential"),
+      credentialLinkedToProfile: Boolean(credentialAccount && profile?.authId
+        && String(credentialAccount.userId || "") === profile.authId),
+      credentialHashConfigured: typeof credentialAccount?.password === "string" && credentialAccount.password.length > 20,
+      claimConsumed: Boolean(claim),
+      provisioningAuditCount: provisioningAudits.length,
+      disableAuditCount: disableAudits.length,
+      existingAdminProfileCount: existingAdmins.length,
+      existingAdminFingerprint: fingerprint,
+    };
+  },
+});
 
-    const authUserId = String((authUser as any).id || (authUser as any)?._id || "");
-    if (!authUserId) {
-      throw new Error("Failed to create Better Auth user.");
+/**
+ * One-time, staging-only role/profile finalization for QA02. The auth identity
+ * and credential must already have been created through Better Auth's normal
+ * sign-up endpoint; this function never creates or hashes credentials.
+ */
+export const promoteTask09QaSuperAdmin02 = internalMutation({
+  args: {},
+  returns: v.object({ ok: v.boolean(), promoted: v.boolean() }),
+  handler: async (ctx) => {
+    const env = process.env;
+    if (
+      env.MATCHHAI_TASK09_QA02_DEPLOYMENT !== "dev:ardent-lynx-28"
+      || String(env.MATCHHAI_ENV || "").trim().toLowerCase() !== "development"
+      || String(env.CONVEX_CLOUD_URL || "").trim() !== "https://ardent-lynx-28.convex.cloud"
+      || String(env.CONVEX_SITE_URL || "").trim() !== "https://ardent-lynx-28.convex.site"
+    ) throw new Error("TASK-09 QA02 promotion is restricted to ardent-lynx-28 development.");
+    if (env.MATCHHAI_TASK09_QA02_PROMOTION_ENABLED !== "1") {
+      throw new Error("TASK-09 QA02 promotion is not currently authorized.");
+    }
+    if (normalizeEmail(env.SUPER_ADMIN_EMAIL || "") === TASK09_QA_SUPER_ADMIN_02_EMAIL) {
+      throw new Error("The synthetic QA identity cannot replace the configured primary Super Admin.");
+    }
+    const claimId = "task09_qa_super_admin_02";
+    const priorClaim = await ctx.db.query("superAdminBootstrapClaims")
+      .withIndex("by_bootstrapId", (q) => q.eq("bootstrapId", claimId)).unique();
+    if (priorClaim) throw new Error("TASK-09 QA02 promotion has already been consumed.");
+
+    const authUser = await ctx.runQuery(components.betterAuth.adapter.findOne, {
+      model: "user", where: [{ field: "email", operator: "eq", value: TASK09_QA_SUPER_ADMIN_02_EMAIL }],
+    }) as Record<string, unknown> | null;
+    const authId = String(authUser?._id || "");
+    if (!authId || String(authUser?.email || "").toLowerCase() !== TASK09_QA_SUPER_ADMIN_02_EMAIL) {
+      throw new Error("The QA02 Better Auth identity is missing or mismatched; no profile was changed.");
+    }
+    const credential = await ctx.runQuery(components.betterAuth.adapter.findOne, {
+      model: "account", where: [
+        { field: "userId", operator: "eq", value: authId },
+        { field: "providerId", operator: "eq", value: "credential" },
+      ],
+    }) as Record<string, unknown> | null;
+    if (!credential || String(credential.userId || "") !== authId
+      || credential.providerId !== "credential" || typeof credential.password !== "string"
+      || credential.password.length < 20) {
+      throw new Error("A normal Better Auth credential account is required before QA02 promotion.");
     }
 
-    await ctx.runMutation(components.betterAuth.adapter.create, {
-      input: {
-        model: "account",
-        data: {
-          accountId: authUserId,
-          providerId: "credential",
-          password: authPassword,
-          userId: authUserId,
-          createdAt: now,
-          updatedAt: now,
-        },
-      },
+    let profile = await ctx.db.query("users").withIndex("by_email", (q) => q.eq("email", TASK09_QA_SUPER_ADMIN_02_EMAIL)).unique();
+    if (profile && String(profile.authId || "") !== authId) {
+      throw new Error("The existing QA02 profile is linked to a different authentication identity.");
+    }
+    const now = Date.now();
+    if (!profile) {
+      const username = await allocateSuperAdminUsername(ctx, TASK09_QA_SUPER_ADMIN_02_EMAIL);
+      const profileId = await ctx.db.insert("users", {
+        authId,
+        email: TASK09_QA_SUPER_ADMIN_02_EMAIL,
+        fullName: String(authUser?.name || "TASK-09 Super Admin QA02"),
+        username,
+        usernameLower: username.toLowerCase(),
+        accountType: "super_admin",
+        role: SUPER_ADMIN_ROLE,
+        isSystemAdminAccount: true,
+        hiddenFromPublic: true,
+        accountStatus: "active",
+        isOnline: false,
+        onboardingCompleted: true,
+        onboardingStep: 4,
+        mustChangePassword: false,
+        passwordChangedAt: now,
+        createdBySuperAdmin: "system:task09-qa-super-admin-02",
+        phoneValidated: false,
+        createdAt: now,
+        updatedAt: now,
+      });
+      profile = await ctx.db.get(profileId);
+    } else {
+      if (profile.accountStatus === "suspended") throw new Error("QA02 must be active before promotion.");
+      if (profile.walletBalance !== undefined || profile.walletHeldBalance !== undefined) {
+        throw new Error("QA02 profile has financial fields; no profile was changed.");
+      }
+      await ctx.db.patch(profile._id, {
+        accountType: "super_admin", role: SUPER_ADMIN_ROLE, isSystemAdminAccount: true,
+        hiddenFromPublic: true, accountStatus: "active", isOnline: false,
+        onboardingCompleted: true, onboardingStep: 4, updatedAt: now,
+      });
+    }
+    if (!profile) throw new Error("Failed to establish the linked QA02 profile.");
+    await ctx.db.insert("superAdminBootstrapClaims", {
+      bootstrapId: claimId, deploymentId: "dev:ardent-lynx-28", claimedAt: now,
     });
-
-    const userId = await ctx.db.insert("users", {
-      authId: authUserId,
-      email: SUPER_ADMIN_EMAIL,
-      fullName: args.fullName?.trim() || "MatchHai Super Admin",
-      username,
-      usernameLower: username,
-      phone,
-      accountType: "player",
-      isOnline: false,
-      onboardingCompleted: true,
-      onboardingStep: 4,
-      role: SUPER_ADMIN_ROLE,
-      phoneValidated: false,
+    await ctx.db.insert("superAdminAuditLogs", {
+      superAdminName: "Authorized TASK-09 staging QA promotion",
+      superAdminEmail: "system:task09-qa-super-admin-02",
+      action: "promote_task09_qa_super_admin_02", module: "access", targetType: "user",
+      targetId: String(profile._id), status: "success",
+      reason: "Founder-authorized creation of the dedicated synthetic QA02 Super Admin",
+      metadataSafe: { outcome: "promoted", identity: "task09_qa_super_admin_02", authIdLinked: true, credentialProvider: "credential" },
       createdAt: now,
-      updatedAt: now,
     });
-
-    return {
-      ok: true,
-      created: true,
-      email: SUPER_ADMIN_EMAIL,
-      userId,
-      message: "Super admin created.",
-    };
+    return { ok: true, promoted: true };
   },
 });
 
@@ -5305,6 +8150,90 @@ export const listSuperAdminAccess = query({
       },
     };
   },
+})
+
+export const listSuperAdminAccessAudited = mutation({
+  args: { sessionToken: v.string() },
+  handler: async (ctx, args) => {
+    const admin = await getAuthenticatedAdmin(ctx, args.sessionToken);
+
+    const [canonicalAdmins, legacyAdmins] = await Promise.all([
+      ctx.db.query("users").withIndex("by_role", (q) => q.eq("role", SUPER_ADMIN_ROLE)).collect(),
+      ctx.db.query("users").withIndex("by_role", (q) => q.eq("role", LEGACY_SUPER_ADMIN_ROLE)).collect(),
+    ]);
+    const dbAdmins = [...canonicalAdmins, ...legacyAdmins];
+    const dbEmails = new Set(dbAdmins.map((user) => normalizeEmail(user.email || "")));
+
+    const dbRoleAdmins = dbAdmins.map((user) => ({
+      userId: String(user._id),
+      fullName: user.fullName || user.username || "Unknown user",
+      email: user.email || null,
+      role: user.role || null,
+      isCanonicalRole: user.role === SUPER_ADMIN_ROLE,
+      isLegacyRole: user.role === LEGACY_SUPER_ADMIN_ROLE,
+      accountType: user.accountType || null,
+      accountStatus: user.accountStatus || "active",
+      createdAt: user.createdAt ?? null,
+      lastActiveAt: user.lastActiveAt ?? null,
+      source: resolveSuperAdminAccessSource(user, user.email) || "db_role",
+      mustChangePassword: user.mustChangePassword === true,
+      passwordChangedAt: user.passwordChangedAt ?? null,
+      // Separate-account markers so the access overview can distinguish a
+      // provisioned admin account from an upgraded/legacy one.
+      isSystemAdminAccount: user.isSystemAdminAccount === true,
+      hiddenFromPublic: user.hiddenFromPublic === true,
+      isSeparateAccount: user.accountType === "super_admin",
+    }));
+
+    const allowlist = getSuperAdminAllowlist();
+    const envAllowlistAdmins = await Promise.all(
+      allowlist
+        .filter((entry) => entry.isActive && !dbEmails.has(entry.email))
+        .map(async (entry) => {
+          const user = await ctx.db
+            .query("users")
+            .withIndex("by_email", (q) => q.eq("email", entry.email))
+            .unique();
+          return {
+            displayName: entry.displayName,
+            email: entry.email,
+            role: SUPER_ADMIN_ROLE,
+            source: "env_allowlist" as const,
+            // Whether a normal account already exists for this allowlisted email,
+            // so an admin can decide to migrate it to a DB role. No PII beyond
+            // email (already an access identifier) is returned.
+            hasMatchingAccount: Boolean(user),
+            userId: user ? String(user._id) : null,
+            accountStatus: user?.accountStatus || null,
+            lastActiveAt: user?.lastActiveAt ?? null,
+          };
+        }),
+    );
+
+    const result = {
+      dbRoleAdmins,
+      envAllowlistAdmins,
+      summary: {
+        dbRoleCount: dbRoleAdmins.length,
+        canonicalRoleCount: dbRoleAdmins.filter((entry) => entry.isCanonicalRole).length,
+        legacyRoleCount: dbRoleAdmins.filter((entry) => entry.isLegacyRole).length,
+        envAllowlistCount: allowlist.filter((entry) => entry.isActive).length,
+        envAllowlistOnlyCount: envAllowlistAdmins.length,
+      },
+    };
+    await insertSuperAdminAuditLog(ctx, admin, {
+      action: "view_super_admin_access_configuration",
+      module: "super_admin",
+      status: "success",
+      metadataSafe: {
+        scope: "access_overview",
+        dbRoleCount: result.summary.dbRoleCount,
+        envAllowlistCount: result.summary.envAllowlistCount,
+        envAllowlistOnlyCount: result.summary.envAllowlistOnlyCount,
+      },
+    });
+    return result;
+  },
 });
 
 // Partner Super Admin onboarding — SEPARATE operational accounts model.
@@ -5377,7 +8306,7 @@ async function allocateSuperAdminUsername(ctx: any, email: string) {
 // and is never returned or logged.
 async function createSeparateSuperAdminAccount(
   ctx: any,
-  args: { email: string; tempPassword: string; actorEmail: string },
+  args: { email: string; tempPassword: string; actorEmail: string; mustChangePassword?: boolean },
 ) {
   const now = Date.now();
   const authPassword = await hashPassword(args.tempPassword);
@@ -5428,8 +8357,9 @@ async function createSeparateSuperAdminAccount(
     role: SUPER_ADMIN_ROLE,
     isSystemAdminAccount: true,
     hiddenFromPublic: true,
-    mustChangePassword: true,
-    passwordChangedAt: null,
+    accountStatus: "active",
+    mustChangePassword: args.mustChangePassword ?? true,
+    passwordChangedAt: (args.mustChangePassword ?? true) ? null : now,
     createdBySuperAdmin: args.actorEmail,
     phoneValidated: false,
     createdAt: now,

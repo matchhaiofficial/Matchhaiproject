@@ -17,6 +17,7 @@ import { useToast } from "../../../src/hooks/useToast";
 import { useZoneData } from "../../../src/hooks/useZoneData";
 import { useStartDiditKyc } from "../../../src/hooks/useDiditKyc";
 import { useEffectiveKycStatus } from "../../../src/hooks/useEffectiveKycStatus";
+import { getZoneBranchId } from "../../../src/utils/zoneBranch";
 import { COLORS, SPACING } from "../../../src/theme";
 import styles from "../../../app-shared/zone/(tabs)/branches.styles";
 
@@ -42,8 +43,8 @@ export default function ZoneBranches() {
     const branches = useMemo(() => {
         if (!zone?.branches || !Array.isArray(zone.branches)) return [];
         return zone.branches.map((branch: any, index: number) => ({
-            id: branch?.id || `branch_${index + 1}`,
             ...branch,
+            id: getZoneBranchId(branch, index),
         }));
     }, [zone?.branches]);
 

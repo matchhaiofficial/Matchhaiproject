@@ -27,6 +27,7 @@ import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system/legacy";
 import { formatVenueClock, formatVenueDate, formatVenueDateTime } from "../../../../src/utils/matchroomTime";
+import { getVenueWalletCreditDisplayStatus } from "../../../../src/features/zoneAdmin/withdrawalPresentation";
 import { getCanonicalGameLabel } from "../../../../src/utils/gameLabels";
 import { buildBookingReceiptHtml } from "../../../../src/utils/bookingReceipt";
 import { getReceiptFontFaceCss } from "../../../../src/utils/receiptFonts";
@@ -665,7 +666,7 @@ export default function BookingStatusScreen() {
                     </> : null}
                     <DetailKeyValueRow label="Payment method" value={activeOrderRefNum ? "Easypaisa" : "MatchHai Wallet"} />
                     <DetailKeyValueRow label="Funds" value={financialState} last />
-                    {settlementSummary ? <DetailKeyValueRow label="Venue payout" value={settlementSummary.venuePayoutStatus === "paid" ? "Paid" : "After match completion"} last /> : null}
+                    {settlementSummary ? <DetailKeyValueRow label="Venue wallet credit" value={getVenueWalletCreditDisplayStatus(settlementSummary.venuePayoutStatus, "After match completion")} last /> : null}
 
                     {isApproved && !isGatewayPending && !isGatewayFailed && !isPaidAwaitingBooking ? (
                         <Text style={styles.expiredHint}>
@@ -719,7 +720,7 @@ export default function BookingStatusScreen() {
                         </Text>
                     ) : null}
                 </DetailSectionCard>
-                {isCompleted ? <Text style={styles.expiredHint}>Approved refunds return to your MatchHai Wallet. Venue payout follows match completion.</Text> : null}
+                {isCompleted ? <Text style={styles.expiredHint}>Approved refunds return to your MatchHai Wallet. Venue earnings are credited to the venue wallet after match completion.</Text> : null}
                 <AppButton variant="secondary" onPress={() => void handleDownloadReceipt()} loading={downloadingReceipt} disabled={downloadingReceipt || !user?._id}>
                     <Text style={styles.secondaryBtnText}>{downloadingReceipt ? "Preparing Receipt…" : "Download Receipt (PDF)"}</Text>
                 </AppButton>

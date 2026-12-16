@@ -151,6 +151,7 @@ export default function TeamChallengesScreen() {
                 ) : (
                     visibleRows.map((item) => {
                         const created = toMillis(item.createdAt);
+                        const scheduled = parseScheduledDateTime(item.scheduledDate || "", item.scheduledTime || "");
                         return (
                             <Pressable
                                 key={item.id}
@@ -177,8 +178,7 @@ export default function TeamChallengesScreen() {
                                 ) : null}
                                 {activeTab === "active" ? (() => {
                                     const scheduledAtMs = toMillis((item as any).scheduledAt) || (() => {
-                                        const parsed = parseScheduledDateTime(item.scheduledDate || "", item.scheduledTime || "");
-                                        return parsed ? parsed.getTime() : 0;
+                                        return scheduled ? scheduled.getTime() : 0;
                                     })();
                                     if (!scheduledAtMs || scheduledAtMs <= now) return null;
                                     return (
@@ -188,7 +188,11 @@ export default function TeamChallengesScreen() {
                                     );
                                 })() : null}
                                 <Text style={styles.meta}>
-                                    {created ? formatVenueTimestamp(created) : "Just now"}
+                                    {scheduled
+                                        ? `Scheduled: ${formatVenueTimestamp(scheduled.getTime())}`
+                                        : created
+                                            ? `Created: ${formatVenueTimestamp(created)}`
+                                            : "Just now"}
                                 </Text>
                                 <View style={styles.linkRow}>
                                     <AppIcon name="arrow-forward" size="sm" tone="accent" />

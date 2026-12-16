@@ -1166,7 +1166,7 @@ export async function getActiveZones(
 
     return { ok: true, data: zones };
   } catch (error: any) {
-    console.error("[zoneService] getActiveZones error:", error);
+    console.error("[zoneService] getActiveZones failed");
     return { ok: false, message: "Failed to fetch zones" };
   }
 }
@@ -1184,7 +1184,7 @@ export async function getZoneById(zoneId: string): Promise<Result<Zone>> {
     }
     return { ok: true, data: transformZone(zone) };
   } catch (error: any) {
-    console.error("[zoneService] getZoneById error:", error);
+    console.error("[zoneService] getZoneById failed");
     return { ok: false, message: "Failed to fetch zone" };
   }
 }
@@ -1220,7 +1220,7 @@ export async function getZoneByOwner(ownerUid: string): Promise<Result<Zone>> {
     }
     return { ok: true, data: transformZone(zone) };
   } catch (error: any) {
-    console.error("[zoneService] getZoneByOwner error:", error);
+    console.error("[zoneService] getZoneByOwner failed");
     return { ok: false, message: "Failed to fetch zone" };
   }
 }
@@ -1239,7 +1239,7 @@ export async function updateZone(
     });
     return { ok: true };
   } catch (error: any) {
-    console.error("[zoneService] updateZone error:", error);
+    console.error("[zoneService] updateZone failed");
     return { ok: false, message: "Failed to update zone" };
   }
 }
@@ -1263,7 +1263,7 @@ export async function addBranch(
 
     return { ok: true, data: { id: branchId } };
   } catch (error: any) {
-    console.error("[zoneService] addBranch error:", error);
+    console.error("[zoneService] addBranch failed");
     return { ok: false, message: "Failed to add branch" };
   }
 }
@@ -1358,7 +1358,7 @@ export async function saveZoneRegistration(data: {
 
     return { ok: true };
   } catch (error: any) {
-    console.error("[zoneService] saveZoneRegistration error:", error);
+    console.error("[zoneService] saveZoneRegistration failed");
     return { ok: false, message: "Could not save your zone. Please try again." };
   }
 }
@@ -1368,11 +1368,11 @@ export async function saveZoneRegistration(data: {
  */
 export async function getPendingReviewZones(): Promise<Result<Zone[]>> {
   try {
-    const rawZones = await convex.query(api.zones.listPendingReview, {});
+    const rawZones = await convex.mutation(api.zones.listPendingReviewAudited, {});
     const zones = rawZones.map(transformZone);
     return { ok: true, data: zones };
   } catch (error: any) {
-    console.error("[zoneService] getPendingReviewZones error:", error);
+    console.error("[zoneService] getPendingReviewZones failed");
     return { ok: false, message: "Failed to fetch pending zones" };
   }
 }
@@ -1387,7 +1387,7 @@ export async function approveZone(zoneId: string): Promise<Result> {
     });
     return { ok: true };
   } catch (error: any) {
-    console.error("[zoneService] approveZone error:", error);
+    console.error("[zoneService] approveZone failed");
     return { ok: false, message: "Failed to approve zone" };
   }
 }
@@ -1406,7 +1406,7 @@ export async function rejectZone(
     });
     return { ok: true };
   } catch (error: any) {
-    console.error("[zoneService] rejectZone error:", error);
+    console.error("[zoneService] rejectZone failed");
     return { ok: false, message: "Failed to reject zone" };
   }
 }
@@ -1421,7 +1421,7 @@ export async function suspendZone(zoneId: string): Promise<Result> {
     });
     return { ok: true };
   } catch (error: any) {
-    console.error("[zoneService] suspendZone error:", error);
+    console.error("[zoneService] suspendZone failed");
     return { ok: false, message: "Failed to suspend zone" };
   }
 }

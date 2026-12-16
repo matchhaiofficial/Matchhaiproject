@@ -1,16 +1,18 @@
 // src/context/AuthContext.tsx
 import { createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
 import { AppState } from "react-native";
+import { useConvex, useConvexAuth } from "convex/react";
 import { authClient, AuthUser, AuthSession } from "../lib/auth-client";
 import { clearCachedAuthSession, loadCachedAuthSession, saveCachedAuthSession } from "../lib/authSessionCache";
-import { convex } from "../lib/convex";
 import { api } from "../../convex/_generated/api";
 import { Id, Doc } from "../../convex/_generated/dataModel";
 
 const PROFILE_FETCH_RETRY_DELAYS_MS = [0, 350, 900] as const;
 const AUTH_BOOTSTRAP_LOADING_TIMEOUT_MS = 15_000;
+const PROFILE_AUTH_WAIT_TIMEOUT_MS = 12_000;
+const PROFILE_FETCH_TIMEOUT_MS = 12_000;
 
-async function queryUserProfileWithRetry(authId: string) {
+async function queryUserProfileWithRetry(client: ReturnType<typeof useConvex>, authId: string) {
   let lastError: unknown = null;
 
   for (const delayMs of PROFILE_FETCH_RETRY_DELAYS_MS) {
@@ -18,13 +20,21 @@ async function queryUserProfileWithRetry(authId: string) {
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
     try {
-      return await convex.query(api.users.getByAuthId, { authId });
+      return await client.query(api.users.getByAuthId, { authId });
     } catch (error) {
       lastError = error;
     }
   }
 
   throw lastError;
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  let timeout: ReturnType<typeof setTimeout>;
+  const deadline = new Promise<never>((_, reject) => {
+    timeout = setTimeout(() => reject(new Error("Timed out while loading the signed-in profile.")), timeoutMs);
+  });
+  return Promise.race([promise, deadline]).finally(() => clearTimeout(timeout));
 }
 
 // User profile type from Convex
@@ -38,6 +48,8 @@ type AuthContextType = {
   userId: Id<"users"> | null;
   // Loading state
   loading: boolean;
+  // A Better Auth session exists while its authenticated Convex profile hydrates.
+  profileLoading: boolean;
   // Session
   session: AuthSession | null;
   // Refresh user profile
@@ -51,6 +63,7 @@ const AuthContext = createContext<AuthContextType>({
   user: null,
   userId: null,
   loading: true,
+  profileLoading: false,
   session: null,
   refreshUser: async () => { },
   refreshSession: async () => false,
@@ -59,16 +72,26 @@ const AuthContext = createContext<AuthContextType>({
 export const useAuth = () => useContext(AuthContext);
 
 export default function AuthProvider({ children }: { children: any }) {
+  const convexClient = useConvex();
+  const { isAuthenticated: convexAuthenticated } = useConvexAuth();
+  const convexClientRef = useRef(convexClient);
+  const convexAuthenticatedRef = useRef(convexAuthenticated);
+  convexClientRef.current = convexClient;
+  convexAuthenticatedRef.current = convexAuthenticated;
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [userId, setUserId] = useState<Id<"users"> | null>(null);
   const [session, setSession] = useState<AuthSession | null>(null);
+  const sessionRef = useRef<AuthSession | null>(null);
   const [loading, setLoading] = useState(true);
+  const [profileLoading, setProfileLoading] = useState(false);
   const profileRequestIdRef = useRef(0);
 
-  const applySessionState = useCallback(async (nextSession: AuthSession, persist = true) => {
+  const applySessionState = useCallback(async (nextSession: AuthSession, persist = true, showProfileLoading = true) => {
+    sessionRef.current = nextSession;
     setAuthUser(nextSession.user);
     setSession(nextSession);
+    if (showProfileLoading) setProfileLoading(true);
     if (persist) {
       await saveCachedAuthSession(nextSession);
     }
@@ -76,20 +99,31 @@ export default function AuthProvider({ children }: { children: any }) {
 
   const clearAuthState = useCallback((clearCache = true) => {
     profileRequestIdRef.current += 1;
+    sessionRef.current = null;
     setAuthUser(null);
     setSession(null);
     setUser(null);
     setUserId(null);
+    setProfileLoading(false);
     if (clearCache) {
       void clearCachedAuthSession();
     }
   }, []);
 
   // Fetch user profile from Convex
-  const fetchUserProfile = useCallback(async (authId: string) => {
+  const fetchUserProfile = useCallback(async (authId: string, showProfileLoading = true) => {
+    // The Convex query accepts public profile reads without an identity. Do not
+    // let that privacy-safe projection seed AuthContext as the signed-in user's
+    // profile: it omits account-scoped KYC and QA metadata. Wait for the
+    // authenticated provider token, then fetch through this provider's client.
+    if (!convexAuthenticatedRef.current) return;
     const requestId = ++profileRequestIdRef.current;
+    if (showProfileLoading) setProfileLoading(true);
     try {
-      const profile = await queryUserProfileWithRetry(authId);
+      const profile = await withTimeout(
+        queryUserProfileWithRetry(convexClientRef.current, authId),
+        PROFILE_FETCH_TIMEOUT_MS,
+      );
       if (requestId !== profileRequestIdRef.current) return;
       if (profile) {
         // Account was deleted by admin — sign out immediately so the user is
@@ -110,8 +144,34 @@ export default function AuthProvider({ children }: { children: any }) {
       // Clearing it while authenticated leaves mounted dashboards without their
       // required user and can turn a recoverable refresh into a root render crash.
       console.warn("[AuthContext] Failed to fetch user profile after retries:", error);
+    } finally {
+      if (showProfileLoading && requestId === profileRequestIdRef.current) setProfileLoading(false);
     }
   }, [clearAuthState]);
+
+  // Keep async auth work current without letting client/auth provider identity
+  // changes replace callbacks consumed by focused screens.
+  const applySessionStateRef = useRef(applySessionState);
+  const clearAuthStateRef = useRef(clearAuthState);
+  const fetchUserProfileRef = useRef(fetchUserProfile);
+  applySessionStateRef.current = applySessionState;
+  clearAuthStateRef.current = clearAuthState;
+  fetchUserProfileRef.current = fetchUserProfile;
+
+  useEffect(() => {
+    if (!convexAuthenticated || !authUser?.id) return;
+    void fetchUserProfile(authUser.id);
+  }, [authUser?.id, convexAuthenticated, fetchUserProfile]);
+
+  useEffect(() => {
+    if (!authUser?.id || convexAuthenticated) return;
+    const timeout = setTimeout(() => {
+      // A stale/invalid Better Auth session must not hold the launch screen or
+      // protected routes forever while Convex auth is unavailable.
+      setProfileLoading(false);
+    }, PROFILE_AUTH_WAIT_TIMEOUT_MS);
+    return () => clearTimeout(timeout);
+  }, [authUser?.id, convexAuthenticated]);
 
   const recheckBeforeClearing = useCallback(async () => {
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -119,8 +179,8 @@ export default function AuthProvider({ children }: { children: any }) {
       const { data } = await authClient.getSession();
       const liveSession = (data as AuthSession | null) ?? null;
       if (liveSession?.user) {
-        await applySessionState(liveSession);
-        await fetchUserProfile(liveSession.user.id);
+        await applySessionStateRef.current(liveSession);
+        await fetchUserProfileRef.current(liveSession.user.id);
         return;
       }
 
@@ -154,7 +214,10 @@ export default function AuthProvider({ children }: { children: any }) {
 
   // Refresh session - call this after login/signup to ensure auth state is updated
   const refreshSession = useCallback(async (): Promise<boolean> => {
-    const existingSession = session;
+    // Keep this callback stable for focus effects. Depending on the session
+    // object made every successful refresh replace the callback, which
+    // re-triggered focused route refreshes and repeatedly tore down the stack.
+    const existingSession = sessionRef.current;
 
     const getLiveSession = async () => {
       const { data } = await authClient.getSession();
@@ -183,8 +246,13 @@ export default function AuthProvider({ children }: { children: any }) {
     try {
       const liveSession = await retryableFetch();
       if (liveSession?.user) {
-        await applySessionState(liveSession);
-        await fetchUserProfile(liveSession.user.id);
+        // Focus refreshes happen while protected screens are mounted. Do not
+        // raise the layout's blocking profile-loading state for an already
+        // signed-in identity: doing so unmounts the screen, blurs it, and
+        // immediately triggers this focus refresh again.
+        const sameSignedInUser = existingSession?.user.id === liveSession.user.id;
+        await applySessionStateRef.current(liveSession, true, !sameSignedInUser);
+        await fetchUserProfileRef.current(liveSession.user.id, !sameSignedInUser);
         return true;
       }
 
@@ -194,14 +262,14 @@ export default function AuthProvider({ children }: { children: any }) {
       }
 
       // Only clear if we're certain there's no session at all
-      clearAuthState();
+      clearAuthStateRef.current();
       return false;
     } catch (error) {
       console.warn("[AuthContext] refreshSession failed:", error);
       // Never clear on error -- a network hiccup should never log the user out
       return existingSession?.user ? true : false;
     }
-  }, [applySessionState, clearAuthState, fetchUserProfile, session]);
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -289,7 +357,7 @@ export default function AuthProvider({ children }: { children: any }) {
   }, [applySessionState, fetchUserProfile]);
 
   return (
-    <AuthContext.Provider value={{ authUser, user, userId, loading, session, refreshUser, refreshSession }}>
+    <AuthContext.Provider value={{ authUser, user, userId, loading, profileLoading, session, refreshUser, refreshSession }}>
       {children}
     </AuthContext.Provider>
   );

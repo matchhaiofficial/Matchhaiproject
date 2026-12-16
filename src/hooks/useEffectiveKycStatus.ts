@@ -27,7 +27,7 @@ export function useEffectiveKycStatus() {
     const status = user?.kycFixtureSource === "synthetic_local_qa"
         ? user.kycVerificationStatus || null
         : currentKyc?.status || user?.kycVerificationStatus || null;
-    const accessAllowed = isKycAccessAllowed(status);
+    const accessAllowed = isKycAccessAllowed(status, user);
     const reviewActive = isKycReviewActive(status);
 
     useEffect(() => {

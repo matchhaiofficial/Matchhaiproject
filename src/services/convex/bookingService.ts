@@ -120,7 +120,7 @@ export async function getBookingIntent(
       } as BookingIntent,
     };
   } catch (error: any) {
-    console.error("[bookingService] getBookingIntent error:", error);
+    console.error("[bookingService] getBookingIntent failed");
     return { ok: false, message: "Failed to fetch booking intent" };
   }
 }
@@ -141,7 +141,7 @@ export async function getIntentsForMatchroom(
       data: intents.map((i: any) => ({ ...i, id: i._id })) as BookingIntent[],
     };
   } catch (error: any) {
-    console.error("[bookingService] getIntentsForMatchroom error:", error);
+    console.error("[bookingService] getIntentsForMatchroom failed");
     return { ok: false, message: "Failed to fetch booking intents" };
   }
 }
@@ -167,7 +167,7 @@ export async function getUserIntents(
       data: intents.map((i: any) => ({ ...i, id: i._id })) as BookingIntent[],
     };
   } catch (error: any) {
-    console.error("[bookingService] getUserIntents error:", error);
+    console.error("[bookingService] getUserIntents failed");
     return { ok: false, message: "Failed to fetch booking intents" };
   }
 }
@@ -205,7 +205,7 @@ export async function createBookingIntent(data: {
 
     return { ok: true, data: { id: intentId } };
   } catch (error: any) {
-    console.error("[bookingService] createBookingIntent error:", error);
+    console.error("[bookingService] createBookingIntent failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to create booking intent") };
   }
 }
@@ -226,7 +226,7 @@ export async function updateIntentApproval(
     });
     return { ok: true };
   } catch (error: any) {
-    console.error("[bookingService] updateIntentApproval error:", error);
+    console.error("[bookingService] updateIntentApproval failed");
     return { ok: false, message: "Failed to update approval" };
   }
 }
@@ -251,7 +251,7 @@ export async function updateIntentPaymentStatus(
     });
     return { ok: true };
   } catch (error: any) {
-    console.error("[bookingService] updateIntentPaymentStatus error:", error);
+    console.error("[bookingService] updateIntentPaymentStatus failed");
     return { ok: false, message: "Failed to update payment status" };
   }
 }
@@ -312,7 +312,7 @@ export async function cancelBookingIntent(
     });
     return { ok: true };
   } catch (error: any) {
-    console.error("[bookingService] cancelBookingIntent error:", error);
+    console.error("[bookingService] cancelBookingIntent failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to cancel booking") };
   }
 }
@@ -423,7 +423,7 @@ export async function createBookingIntentDetailed({
 
     return { ok: true, data: intentId };
   } catch (error: any) {
-    console.error("[bookingService] createBookingIntentDetailed error:", error);
+    console.error("[bookingService] createBookingIntentDetailed failed");
     return { ok: false, message: "Failed to create booking intent" };
   }
 }
@@ -445,7 +445,7 @@ export async function updateBookingIntentStatus(
     }
     return { ok: true };
   } catch (error: any) {
-    console.error("[bookingService] updateBookingIntentStatus error:", error);
+    console.error("[bookingService] updateBookingIntentStatus failed");
     return { ok: false, message: "Failed to update status" };
   }
 }
@@ -458,6 +458,6 @@ export async function cleanupExpiredIntents(matchroomId: string): Promise<void> 
     // In Convex, this would be handled by a scheduled function
     // No-op on client side
   } catch (e) {
-    console.error("[bookingService] cleanupExpiredIntents error:", e);
+    console.error("[bookingService] cleanupExpiredIntents failed");
   }
 }

@@ -30,6 +30,7 @@ import { AppButton } from "../../../src/components/AppPrimitives";
 import Screen from "../../../src/components/Screen";
 import { useToast } from "../../../src/hooks/useToast";
 import { useZoneData } from "../../../src/hooks/useZoneData";
+import { getZoneBranchId } from "../../../src/utils/zoneBranch";
 import { syncBranchResourcesFromPricing } from "../../../src/services/convex/zoneAdminResourceService";
 import { updateZone } from "../../../src/services/convex/zoneService";
 import { COLORS, SPACING } from "../../../src/theme";
@@ -60,7 +61,7 @@ const getRouteParam = (value: string | string[] | undefined) =>
     Array.isArray(value) ? value[0] : value || "";
 
 const getBranchEffectiveId = (branch: any, index: number) =>
-    String(branch?.id || `branch_${index + 1}`);
+    getZoneBranchId(branch, index);
 
 const normalizePhoneForSave = (value: string) => value.trim().replace(/\s|-/g, "");
 

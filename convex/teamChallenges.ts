@@ -2027,7 +2027,8 @@ export const holdSideFromProvider = internalMutation({
     side: v.union(v.literal("teamA"), v.literal("teamB")),
     userId: v.id("users"),
     amount: v.number(),
-    orderRefNum: v.string(),
+    orderRefNum: v.optional(v.string()),
+    receiptId: v.optional(v.id("paymentReceipts")),
   },
   returns: v.object({ held: v.boolean(), reason: v.optional(v.string()), amount: v.optional(v.number()),
     amountDue: v.optional(v.number()), alreadyApplied: v.optional(v.boolean()) }),
@@ -2046,18 +2047,41 @@ export const holdSideFromProvider = internalMutation({
     } catch {
       return { held: false as const, reason: "current_kyc_required" };
     }
-    const payment = await readLegacyFundedPayment(ctx, args.orderRefNum, args.userId, "wallet_topup");
-    const purpose = payment?.providerPayload?.checkoutContext?.teamChallengeHold;
-    if (!payment || payment.amount !== args.amount || !purpose || purpose.challengeId !== String(args.challengeId)
-      || purpose.side !== args.side || (purpose.captainUid != null && purpose.captainUid !== args.userId)
-      || (purpose.amount != null && purpose.amount !== payment.amount)) {
+    let fundingMatches = false;
+    let fundingReference = args.orderRefNum || "";
+    if (args.receiptId) {
+      const receipt = await ctx.db.get(args.receiptId);
+      if (receipt?.provider === "payfast" && receipt.applicationState === "pending" && receipt.fulfillmentState === "pending"
+        && receipt.walletTransactionId && receipt.userId === args.userId && receipt.amountMinor === Math.round(args.amount * 100)) {
+        const [intent, attempt, ledger] = await Promise.all([
+          ctx.db.get(receipt.intentId), ctx.db.get(receipt.attemptId), ctx.db.get(receipt.walletTransactionId),
+        ]);
+        fundingMatches = Boolean(intent && attempt && ledger && attempt.paymentIntentId === intent._id
+          && attempt.userId === args.userId && attempt.status === "paid" && attempt.receiptId === receipt._id
+          && intent.userId === args.userId && intent.purpose.kind === "team_challenge_hold"
+          && intent.purpose.challengeId === args.challengeId && intent.purpose.side === args.side
+          && intent.quote.source === "team_challenge" && intent.quote.challengeId === args.challengeId
+          && intent.quote.side === args.side && intent.quote.amountMinor === receipt.amountMinor
+          && intent.quote.currency === "PKR" && ledger.userId === args.userId && ledger.type === "deposit"
+          && ledger.status === "completed" && Math.round(ledger.amount * 100) === receipt.amountMinor);
+        fundingReference = receipt.reference;
+      }
+    } else if (args.orderRefNum) {
+      const payment = await readLegacyFundedPayment(ctx, args.orderRefNum, args.userId, "wallet_topup");
+      const purpose = payment?.providerPayload?.checkoutContext?.teamChallengeHold;
+      fundingMatches = Boolean(payment && payment.amount === args.amount && purpose
+        && purpose.challengeId === String(args.challengeId) && purpose.side === args.side
+        && (purpose.captainUid == null || purpose.captainUid === args.userId)
+        && (purpose.amount == null || purpose.amount === payment.amount));
+    }
+    if (!fundingMatches || Boolean(args.receiptId) === Boolean(args.orderRefNum)) {
       return { held: false as const, reason: "funding_purpose_unverified" };
     }
     if (["rejected", "expired", "completed"].includes(String(challenge.status))) {
       await notifySuperAdminsChallengePayment(ctx, {
         challenge,
         title: "Team Challenge payment kept as wallet credit",
-        body: `A captain's Easypaisa payment (${args.side}) could not be held because the challenge is ${challenge.status}; the amount stays in their MatchHai wallet.`,
+        body: `A provider payment (${args.side}) could not be held because the challenge is ${challenge.status}; the amount stays in their MatchHai wallet.`,
         dedupeKey: `team.challenge_provider_credit_only:${String(challenge._id)}:${args.side}`,
       });
       return { held: false as const, reason: "challenge_inactive" };
@@ -2127,12 +2151,12 @@ export const holdSideFromProvider = internalMutation({
         challenge,
         title: "Team Challenge payment amount mismatch",
         body: `A provider payment for ${args.side} did not match the server-owned challenge amount. Funds remain as wallet credit for review.`,
-        dedupeKey: `team.challenge_provider_amount_mismatch:${String(challenge._id)}:${args.side}:${args.orderRefNum}`,
+        dedupeKey: `team.challenge_provider_amount_mismatch:${String(challenge._id)}:${args.side}:${fundingReference}`,
       });
       return { held: false as const, reason: "amount_mismatch", amountDue: amount };
     }
     const result = await holdChallengeSide(ctx, challenge, args.side, args.userId, amount, {
-      providerOrderRef: args.orderRefNum,
+      providerOrderRef: fundingReference,
     });
     if (!result.ok) {
       return { held: false as const, reason: "hold_failed" };

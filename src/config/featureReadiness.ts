@@ -5,23 +5,23 @@ export const FEATURE_READINESS = {
       label: "MatchHai Wallet",
     },
     easypaisa: {
-      enabled: true,
-      label: "Easypaisa",
+      enabled: false,
+      label: "PayFast",
       description:
-        "Start an Easypaisa payment directly from MatchHai. Mobile Account is the default flow, with OTC available when explicitly enabled.",
+        "Pay through PayFast checkout when it is enabled for this environment.",
       unavailableMessage:
-        "Easypaisa is unavailable in this environment.",
+        "PayFast checkout is not enabled in this environment.",
     },
     card: {
       enabled: false,
       label: "Direct Card Entry",
       unavailableMessage:
-        "Direct in-app card entry is not available. Use Easypaisa instead.",
-      statusText: "Use Easypaisa",
+        "Direct in-app card entry is not available. Use an enabled PayFast method instead.",
+      statusText: "Use PayFast",
       rolloutNote:
-        "MatchHai Wallet and Easypaisa are live payment options.",
+        "MatchHai Wallet and enabled PayFast checkout methods are available.",
       walletOnlyInfo:
-        "Use MatchHai Wallet for instant payments or Easypaisa for direct mobile-account payments.",
+        "Use MatchHai Wallet for instant payments or an enabled PayFast checkout method.",
     },
   },
 } as const;

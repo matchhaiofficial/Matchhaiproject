@@ -2,6 +2,7 @@
 export const unstable_settings = { initialRouteName: "index" };
 
 import * as Linking from "expo-linking";
+import * as SplashScreen from "expo-splash-screen";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect } from "react";
@@ -72,6 +73,11 @@ import { useToast } from "../src/hooks/useToast";
 import { COLORS } from "../src/theme";
 import { toastConfig } from "../src/ui/toastConfig";
 
+// Keep the native splash visible only while the initial font set is loading.
+// A failed font asset must not leave the app permanently on a blank splash.
+void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+const FONT_LOAD_FALLBACK_MS = 8_000;
+
 export default function RootLayout() {
   const [montLoaded] = useMontserrat({
     Montserrat_400Regular,
@@ -89,7 +95,20 @@ export default function RootLayout() {
   });
 
   const ready = montLoaded && loraLoaded && martelLoaded && interLoaded;
+  const [fontLoadTimedOut, setFontLoadTimedOut] = React.useState(false);
+  const canRender = ready || fontLoadTimedOut;
   const { showToast } = useToast();
+
+  useEffect(() => {
+    if (ready) return;
+    const timer = setTimeout(() => setFontLoadTimedOut(true), FONT_LOAD_FALLBACK_MS);
+    return () => clearTimeout(timer);
+  }, [ready]);
+
+  useEffect(() => {
+    if (!canRender) return;
+    void SplashScreen.hideAsync().catch(() => undefined);
+  }, [canRender]);
 
   useEffect(() => {
     // Initialise provider-agnostic monitoring once, BEFORE the keep-awake
@@ -188,7 +207,7 @@ export default function RootLayout() {
     };
   }, [showToast]);
 
-  if (!ready) return null;
+  if (!canRender) return null;
 
   return (
     <AppErrorBoundary autoRetry maxAutoRetries={3}>

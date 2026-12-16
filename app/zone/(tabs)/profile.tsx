@@ -439,6 +439,10 @@ export default function ZoneProfile() {
                         <Text style={styles.profileMetaText}>
                             Identity review is in progress. Zone tools unlock after approval; profile settings and help remain available.
                         </Text>
+                    ) : user?.qaVerificationExemption === "manual_qa_hip_newt_300" ? (
+                        <Text style={styles.profileMetaText}>
+                            QA access simulation is active for this synthetic account. Didit and SMS were not contacted; identity and phone checks are not genuinely verified.
+                        </Text>
                     ) : user?.kycFixtureSource === "synthetic_local_qa" ? (
                         <Text style={styles.profileMetaText}>
                             Synthetic local QA verification. Didit was not contacted; this status is not real identity verification.

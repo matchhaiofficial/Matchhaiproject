@@ -186,6 +186,9 @@ export default defineSchema({
     isVerified: v.optional(v.boolean()),
     isDemo: v.optional(v.boolean()),
     seedSource: v.optional(v.string()),
+    // Assigned only by the secret-gated permanent development fixture mutation.
+    // This is an access simulation marker, never proof of Didit or SMS verification.
+    qaVerificationExemption: v.optional(v.literal("manual_qa_hip_newt_300")),
     accountStatus: v.optional(v.union(v.literal("active"), v.literal("suspended"))),
     suspendedAt: v.optional(v.number()),
     suspendedUntil: v.optional(v.union(v.number(), v.null())),
@@ -527,6 +530,7 @@ export default defineSchema({
     .index("by_userId_and_metadata_challengeId", ["userId", "metadata.challengeId"])
     .index("by_metadata_originalCaptureReference", ["metadata.originalCaptureReference"])
     .index("by_metadata_originalTransactionId", ["metadata.originalTransactionId"])
+    .index("by_metadata_paymentReceiptId", ["metadata.paymentReceiptId"])
     .index("by_metadata_matchroomId", ["metadata.matchroomId"]),
 
   // Authoritative platform revenue accounting events. Amounts are integer paisa;
@@ -593,7 +597,7 @@ export default defineSchema({
     .index("by_phoneHash_and_status_and_updatedAt", ["phoneHash", "status", "updatedAt"]),
 
   paymentIntents: defineTable({
-    userId: v.id("users"), environment: v.union(v.literal("synthetic"), v.literal("sandbox")), purpose: paymentPurposeValidator,
+    userId: v.id("users"), environment: v.union(v.literal("synthetic"), v.literal("sandbox"), v.literal("production")), purpose: paymentPurposeValidator,
     quote: paymentQuoteValidator, state: v.literal("created"), requestKey: v.string(), requestIdentity: v.string(),
     createdAt: v.number(), updatedAt: v.number(),
   })
@@ -601,35 +605,196 @@ export default defineSchema({
     .index("by_userId_and_environment_and_createdAt", ["userId", "environment", "createdAt"])
     .index("by_userId", ["userId"]),
 
-  paymentReceipts: defineTable({
+  paymentReceipts: defineTable(v.union(v.object({
     intentId: v.id("paymentIntents"), attemptId: v.id("paymentTransactions"), userId: v.id("users"),
     provider: v.literal("mock"), environment: v.literal("synthetic"), scope: v.literal("synthetic_v1"),
     reference: v.string(), verification: v.literal("synthetic"), outcome: v.literal("paid"),
     currency: v.literal("PKR"), amountMinor: v.number(), applicationState: v.union(v.literal("pending"), v.literal("applied")),
     walletTransactionId: v.optional(v.id("walletTransactions")), appliedAt: v.optional(v.number()), createdAt: v.number(),
-  })
+  }), v.object({
+    intentId: v.id("paymentIntents"), attemptId: v.id("paymentTransactions"), userId: v.id("users"),
+    provider: v.literal("payfast"), environment: v.literal("sandbox"), scope: v.literal("payfast_ipn_sandbox_v1"),
+    reference: v.string(), verification: v.literal("payfast_ipn"), outcome: v.literal("paid"),
+    merchantId: v.union(v.literal("102"), v.literal("14833")), basketId: v.string(),
+    providerTransactionId: v.string(), transactionIdProvenance: v.literal("ipn_field_not_common_hash_authenticated"),
+    amountVerificationBasis: v.union(v.literal("provider_written_token_amount_binding_assurance"), v.literal("static_qr_validation_data")),
+    currency: v.literal("PKR"), amountMinor: v.number(), verificationEvidenceId: v.id("payfastIpnInbox"),
+    tokenIssueEventId: v.id("paymentEvents"), applicationState: v.union(v.literal("pending"), v.literal("review"), v.literal("applied")),
+    walletTransactionId: v.optional(v.id("walletTransactions")), appliedAt: v.optional(v.number()),
+    fulfillmentState: v.optional(v.union(v.literal("pending"), v.literal("fulfilled"), v.literal("wallet_credit_only"), v.literal("review"))),
+    fulfillmentErrorCode: v.optional(v.string()), fulfilledAt: v.optional(v.number()),
+    createdAt: v.number(), verifiedAt: v.number(),
+  }), v.object({
+    intentId: v.id("paymentIntents"), attemptId: v.id("paymentTransactions"), userId: v.id("users"),
+    provider: v.literal("payfast"), environment: v.literal("production"), scope: v.literal("payfast_merchant_portal_review_v1"),
+    reference: v.string(), verification: v.literal("payfast_ipn"), outcome: v.literal("paid"),
+    merchantId: v.literal("795495"), basketId: v.string(), providerTransactionId: v.string(),
+    transactionIdProvenance: v.literal("merchant_portal_transaction_detail"),
+    amountVerificationBasis: v.literal("merchant_portal_transaction_detail"), currency: v.literal("PKR"), amountMinor: v.number(),
+    verificationEvidenceId: v.id("payfastIpnInbox"), reconciliationEvidenceId: v.id("payfastFinancialReviews"),
+    applicationState: v.union(v.literal("pending"), v.literal("review"), v.literal("applied")),
+    walletTransactionId: v.optional(v.id("walletTransactions")), appliedAt: v.optional(v.number()),
+    fulfillmentState: v.optional(v.union(v.literal("pending"), v.literal("fulfilled"), v.literal("wallet_credit_only"), v.literal("review"))),
+    fulfillmentErrorCode: v.optional(v.string()), fulfilledAt: v.optional(v.number()), createdAt: v.number(), verifiedAt: v.number(),
+  })))
     .index("by_attemptId", ["attemptId"])
     .index("by_provider_and_environment_and_scope_and_reference", ["provider", "environment", "scope", "reference"])
     .index("by_userId_and_applicationState", ["userId", "applicationState"]),
 
+  // An append-only, audited record of a reviewer reconciling one authenticated
+  // callback against the official Merchant Portal transaction detail.
+  payfastFinancialReviews: defineTable({
+    attemptId: v.id("paymentTransactions"), intentId: v.id("paymentIntents"), inboxId: v.id("payfastIpnInbox"),
+    reviewerId: v.id("users"), merchantId: v.literal("795495"), basketId: v.string(), transactionId: v.string(),
+    amountMinor: v.number(), currency: v.literal("PKR"), evidenceReference: v.string(), evidenceCheckedAt: v.number(), createdAt: v.number(),
+  }).index("by_attemptId", ["attemptId"]).index("by_inboxId", ["inboxId"]),
+
+  // This register records internal wallet refunds after their ledger operation
+  // commits. Provider-originated refunds remain separate lifecycle records and
+  // cannot be completed from a request response alone.
+  paymentRefunds: defineTable({
+    refundKey: v.string(),
+    kind: v.union(v.literal("internal_wallet"), v.literal("provider_original_instrument")),
+    status: v.union(v.literal("requested"), v.literal("approved"), v.literal("submitted"),
+      v.literal("pending_confirmation"), v.literal("completed"), v.literal("failed"),
+      v.literal("unknown"), v.literal("needs_review"), v.literal("disputed"), v.literal("unresolved")),
+    userId: v.id("users"), currency: v.literal("PKR"), amountMinor: v.number(),
+    originalWalletTransactionId: v.id("walletTransactions"),
+    refundWalletTransactionId: v.optional(v.id("walletTransactions")),
+    provider: v.optional(v.union(v.literal("easypaisa"), v.literal("payfast"))),
+    environment: v.optional(v.union(v.literal("sandbox"), v.literal("production"), v.literal("legacy"))),
+    providerReference: v.optional(v.string()), evidenceSource: v.optional(v.string()),
+    evidenceReference: v.optional(v.string()), reason: v.optional(v.string()),
+    originalPaymentReceiptId: v.optional(v.id("paymentReceipts")),
+    requestedBy: v.optional(v.id("users")), reviewedBy: v.optional(v.id("users")),
+    requestedAt: v.optional(v.number()), reviewedAt: v.optional(v.number()), completedAt: v.optional(v.number()),
+    createdAt: v.number(), updatedAt: v.number(),
+  })
+    .index("by_refundKey", ["refundKey"])
+    .index("by_originalWalletTransactionId", ["originalWalletTransactionId"])
+    .index("by_userId_and_createdAt", ["userId", "createdAt"])
+    .index("by_status_and_createdAt", ["status", "createdAt"])
+    .index("by_provider_and_providerReference", ["provider", "providerReference"])
+    .index("by_createdAt", ["createdAt"]),
+
+  payfastRefundReviews: defineTable({
+    refundId: v.id("paymentRefunds"), receiptId: v.id("paymentReceipts"), reviewerId: v.id("users"),
+    merchantId: v.literal("795495"), providerTransactionId: v.string(), providerRefundReference: v.string(),
+    amountMinor: v.number(), status: v.union(v.literal("pending_confirmation"), v.literal("completed"),
+      v.literal("failed"), v.literal("unknown"), v.literal("needs_review"), v.literal("disputed"), v.literal("unresolved")),
+    evidenceSource: v.literal("payfast_merchant_portal"), evidenceReference: v.string(), evidenceCheckedAt: v.number(), createdAt: v.number(),
+  })
+    .index("by_refundId_and_createdAt", ["refundId", "createdAt"])
+    .index("by_providerRefundReference", ["providerRefundReference"]),
+
+  payfastSettlementEvidence: defineTable({
+    settlementKey: v.string(), merchantId: v.literal("795495"), environment: v.literal("production"),
+    settlementReference: v.string(), settlementDate: v.number(), currency: v.literal("PKR"),
+    paymentReceiptIds: v.array(v.id("paymentReceipts")), paymentRefundIds: v.array(v.id("paymentRefunds")),
+    grossMinor: v.number(), refundedMinor: v.number(), feeMinor: v.number(), taxMinor: v.number(),
+    adjustmentMinor: v.number(), netMinor: v.number(), bankReference: v.optional(v.string()),
+    status: v.union(v.literal("pending"), v.literal("reconciled"), v.literal("disputed"), v.literal("unresolved")),
+    evidenceReference: v.string(), evidenceCheckedAt: v.number(), reviewerId: v.id("users"),
+    discrepancyCodes: v.array(v.string()), createdAt: v.number(), updatedAt: v.number(),
+  })
+    .index("by_settlementKey", ["settlementKey"])
+    .index("by_settlementReference", ["settlementReference"])
+    .index("by_status_and_settlementDate", ["status", "settlementDate"])
+    .index("by_settlementDate", ["settlementDate"]),
+
+  // Durable, conservative budget ledger for the explicitly bounded production
+  // pilot. One singleton counter document serializes reservations; reservations
+  // are never released automatically, including after uncertain outcomes.
+  payfastPilotBudgets: defineTable({
+    pilotKey: v.literal("founder_controlled_2026_v1"),
+    attemptsReserved: v.number(),
+    grossReservedMinor: v.number(),
+    initiationEnabled: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_pilotKey", ["pilotKey"]),
+
+  payfastPilotAttempts: defineTable({
+    pilotKey: v.literal("founder_controlled_2026_v1"),
+    requestKey: v.string(),
+    providerAttemptId: v.string(),
+    intentId: v.optional(v.id("paymentIntents")), paymentAttemptId: v.optional(v.id("paymentTransactions")),
+    payerUserId: v.id("users"),
+    venueId: v.id("zones"),
+    amountMinor: v.number(),
+    providerTransactionId: v.optional(v.string()),
+    state: v.union(v.literal("reserved"), v.literal("submitted"), v.literal("pending"),
+      v.literal("paid"), v.literal("failed"), v.literal("cancelled"), v.literal("unknown"), v.literal("needs_review")),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_pilotKey_and_requestKey", ["pilotKey", "requestKey"])
+    .index("by_providerAttemptId", ["providerAttemptId"])
+    .index("by_payerUserId_and_createdAt", ["payerUserId", "createdAt"]),
+
+  // PayFast callback evidence is deliberately separate from verified financial
+  // receipts. Standard validation_hash omits the amount and transaction ID.
+  payfastIpnInbox: defineTable({
+    attemptId: v.optional(v.id("paymentTransactions")), pilotAttemptId: v.optional(v.id("payfastPilotAttempts")),
+    intentId: v.optional(v.id("paymentIntents")),
+    userId: v.optional(v.id("users")), basketId: v.optional(v.string()),
+    merchantId: v.optional(v.union(v.literal("102"), v.literal("14833"), v.literal("795495"))),
+    environment: v.union(v.literal("sandbox"), v.literal("production")), state: v.union(v.literal("needs_review"), v.literal("conflict"),
+      v.literal("verified"), v.literal("failed"), v.literal("pending")),
+    transactionId: v.string(), requestId: v.string(), merchantReference: v.optional(v.string()),
+    errorCode: v.string(), currency: v.string(), reportedAmount: v.string(), transactionAmount: v.optional(v.string()),
+    paymentName: v.optional(v.string()), qrType: v.optional(v.string()), transactionStatus: v.optional(v.string()),
+    validationHash: v.string(), validationData: v.optional(v.string()),
+    amountBinding: v.union(v.literal("common_hash_only"), v.literal("static_qr")),
+    amountMatchesQuote: v.union(v.boolean(), v.null()), issueCodes: v.array(v.string()),
+    fingerprint: v.string(), conflictingTransactionId: v.optional(v.string()), conflictingFingerprint: v.optional(v.string()),
+    deliveryCount: v.number(), conflictCount: v.number(), firstReceivedAt: v.number(), lastReceivedAt: v.number(),
+    lastRequestId: v.string(),
+  })
+    .index("by_userId", ["userId"])
+    .index("by_attemptId", ["attemptId"])
+    .index("by_attemptId_and_transactionId", ["attemptId", "transactionId"])
+    .index("by_basketId_and_transactionId", ["basketId", "transactionId"])
+    .index("by_transactionId", ["transactionId"])
+    .index("by_state_and_firstReceivedAt", ["state", "firstReceivedAt"]),
+
   paymentEvents: defineTable({
     intentId: v.id("paymentIntents"), actorId: v.optional(v.id("users")),
-    actorKind: v.optional(v.union(v.literal("user"), v.literal("synthetic_adapter"))),
+    actorKind: v.optional(v.union(v.literal("user"), v.literal("synthetic_adapter"), v.literal("payfast_adapter"))),
     kind: v.union(v.literal("intent_created"), v.literal("attempt_created"), v.literal("receipt_recorded"), v.literal("receipt_applied"),
-      v.literal("simulation_started"), v.literal("simulation_pending"), v.literal("simulation_finished")),
+      v.literal("simulation_started"), v.literal("simulation_pending"), v.literal("simulation_finished"),
+      v.literal("payfast_token_request_claimed"), v.literal("payfast_token_issued"), v.literal("payfast_token_issued_withheld_for_review"),
+      v.literal("payfast_token_outcome_unknown"), v.literal("payfast_ipn_verified"),
+      v.literal("domain_fulfillment_succeeded"), v.literal("domain_fulfillment_fallback")),
     simulationOutcome: v.optional(v.union(v.literal("failed"), v.literal("expired"), v.literal("cancelled"))),
     attemptId: v.optional(v.id("paymentTransactions")),
     receiptId: v.optional(v.id("paymentReceipts")),
     walletTransactionId: v.optional(v.id("walletTransactions")),
-    environment: v.union(v.literal("synthetic"), v.literal("sandbox")), createdAt: v.number(),
-  }).index("by_intentId", ["intentId"]),
+    environment: v.union(v.literal("synthetic"), v.literal("sandbox"), v.literal("production")), createdAt: v.number(),
+  })
+    .index("by_intentId", ["intentId"])
+    .index("by_attemptId_and_kind", ["attemptId", "kind"])
+    .index("by_kind_and_createdAt", ["kind", "createdAt"]),
+
+  payfastCheckoutLaunches: defineTable({
+    grantHash: v.string(), attemptId: v.id("paymentTransactions"), intentId: v.id("paymentIntents"),
+    ownerUserId: v.id("users"), merchantId: v.union(v.literal("14833"), v.literal("102"), v.literal("795495")),
+    amountMinor: v.number(), currency: v.literal("PKR"), purposeIdentity: v.string(),
+    state: v.union(v.literal("preparing"), v.literal("ready"), v.literal("consumed"), v.literal("failed")),
+    createdAt: v.number(), expiresAt: v.number(), consumedAt: v.optional(v.number()),
+    formFields: v.optional(v.array(v.object({ name: v.string(), value: v.string() }))),
+  })
+    .index("by_grantHash", ["grantHash"])
+    .index("by_attemptId", ["attemptId"])
+    .index("by_expiresAt", ["expiresAt"]),
 
   paymentTransactions: defineTable({
     provider: v.union(v.literal("easypaisa"), v.literal("mock"), v.literal("payfast")),
     paymentIntentId: v.optional(v.id("paymentIntents")),
+    payfastMerchantId: v.optional(v.union(v.literal("14833"), v.literal("102"), v.literal("795495"))),
     attemptRequestKey: v.optional(v.string()),
     receiptId: v.optional(v.id("paymentReceipts")),
-    environment: v.optional(v.union(v.literal("synthetic"), v.literal("sandbox"))),
+    environment: v.optional(v.union(v.literal("synthetic"), v.literal("sandbox"), v.literal("production"))),
     mockScenario: v.optional(mockScenarioValidator),
     mockJobId: v.optional(v.id("_scheduled_functions")),
     mockGeneration: v.optional(v.number()), mockDeadline: v.optional(v.number()), mockRecoveryCount: v.optional(v.number()),
@@ -652,6 +817,10 @@ export default defineSchema({
     currency: v.string(),
     orderRefNum: v.string(),
     checkoutToken: v.optional(v.string()),
+    payfastTokenRequestState: v.optional(v.union(v.literal("requesting"), v.literal("issued"), v.literal("unknown"))),
+    payfastTokenRequestClaimId: v.optional(v.string()),
+    payfastTokenRequestStartedAt: v.optional(v.number()),
+    payfastTokenRequestResolvedAt: v.optional(v.number()),
     checkoutUrl: v.optional(v.string()),
     appReturnUrl: v.optional(v.string()),
     providerStatus: v.optional(v.string()),
@@ -682,6 +851,7 @@ export default defineSchema({
     .index("by_paymentIntentId", ["paymentIntentId"])
     .index("by_checkoutToken", ["checkoutToken"])
     .index("by_userId_and_provider_and_createdAt", ["userId", "provider", "createdAt"])
+    .index("by_userId_and_provider_and_environment_and_kind_and_createdAt", ["userId", "provider", "environment", "kind", "createdAt"])
     .index("by_userId_and_provider_and_status_and_createdAt", ["userId", "provider", "status", "createdAt"])
     .index("by_bookingIntentId", ["bookingIntentId"])
     .index("by_bookingIntentId_and_provider", ["bookingIntentId", "provider"])
@@ -2194,7 +2364,8 @@ export default defineSchema({
     .index("by_reference", ["reference"])
     .index("by_userId", ["userId"])
     .index("by_caseType_and_userId_createdAt", ["caseType", "userId", "createdAt"])
-    .index("by_caseType_and_userId_and_relatedMatchroomId_and_bookingCaseStatus", ["caseType", "userId", "relatedMatchroomId", "bookingCaseStatus"])
+    // Keep the published index for existing clients during the transition.
+    .index("by_caseType_userId_relatedMatchroomId_bookingCaseStatus", ["caseType", "userId", "relatedMatchroomId", "bookingCaseStatus"])
     .index("by_conversationId", ["conversationId"])
     .index("by_conversationId_createdAt", ["conversationId", "createdAt"])
     .index("by_assignedAdminId", ["assignedAdminId"])
@@ -2413,6 +2584,18 @@ export default defineSchema({
     .index("by_module_createdAt", ["module", "createdAt"])
     .index("by_status_createdAt", ["status", "createdAt"])
     .index("by_targetType_targetId", ["targetType", "targetId"]),
+
+  // A committed claim makes the primary staging Super Admin bootstrap
+  // single-use. This table contains no password, authorization token, or hash.
+  superAdminBootstrapClaims: defineTable({
+    bootstrapId: v.union(
+      v.literal("primary_staging_super_admin"),
+      v.literal("task09_qa_super_admin"),
+      v.literal("task09_qa_super_admin_02"),
+    ),
+    deploymentId: v.literal("dev:ardent-lynx-28"),
+    claimedAt: v.number(),
+  }).index("by_bootstrapId", ["bootstrapId"]),
 
   // ============================================
   // PSN TOKEN CACHE (for PSN API authentication)

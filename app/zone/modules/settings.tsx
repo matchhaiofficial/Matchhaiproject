@@ -93,7 +93,7 @@ export default function ZoneSettingsModule() {
                     {branchCount === 0 ? <InfoRow label="Operating hours" value="Add a branch first" /> : null}
                     <Pressable style={styles.pointRow} onPress={() => router.push("/zone/wallet" as any)}>
                         <AppIcon name="payments" size="sm" tone="accent" />
-                        <Text style={styles.pointText}>Payouts and withdrawals: Open wallet</Text>
+                        <Text style={styles.pointText}>Wallet earnings and withdrawals: Open wallet</Text>
                     </Pressable>
                 </View>
 

@@ -171,6 +171,7 @@ export default function Register() {
     const phoneOk =
       phoneFormatValid &&
       phoneStatus === "available" &&
+      Boolean(phoneCarrier) &&
       effectivePhoneVerified;
     const emailOk =
       emailValid && (emailStatus === "idle" || emailStatus === "available");
@@ -344,6 +345,10 @@ export default function Register() {
       });
       return;
     }
+    if (!phoneCarrier) {
+      setOtpMessage("Select your current mobile network before requesting an OTP.");
+      return;
+    }
 
     setOtpSending(true);
     setOtpMessage(null);
@@ -480,7 +485,7 @@ export default function Register() {
         type === "username"
           ? "Looks good. Username is available."
           : type === "phone"
-            ? "Looks good. Number is available."
+            ? "Number is available; SMS verification is still required."
             : "Looks good. Email is available.";
       style.push(styles.helperOk);
     } else if (status === "taken") {
@@ -708,7 +713,7 @@ export default function Register() {
           <View style={styles.phoneVerificationNotice}>
             <AppIcon name="verified-user" size={18} color={COLORS.warning} />
             <Text style={styles.phoneVerificationNoticeText}>
-              Required: enter your number, tap Verify, then enter the 6-digit SMS code.
+              Required: enter your number, choose its mobile network, then send and verify the 6-digit SMS code.
             </Text>
           </View>
         ) : null}
@@ -736,59 +741,28 @@ export default function Register() {
                 void checkPhone(phone);
               }}
             />
-            {phone.trim().length > 0 ? (
+            {phone.trim().length > 0 && phoneStatus !== "idle" ? (
               <AppIcon
                 name={
                   phoneStatus === "checking"
                     ? "hourglass-top"
                     : phoneStatus === "available"
                       ? "check-circle"
-                      : phoneStatus === "taken"
+                      : phoneStatus === "taken" || phoneStatus === "error"
                         ? "error-outline"
-                        : isPhoneFormatValid
-                          ? "check-circle"
-                          : "error-outline"
+                        : "error-outline"
                 }
                 size={18}
                 style={styles.suffixIcon}
                 color={
                   phoneStatus === "taken"
                     ? COLORS.error
-                    : phoneStatus === "available" || isPhoneFormatValid
+                    : phoneStatus === "available"
                       ? COLORS.success
                       : COLORS.muted
                 }
               />
             ) : null}
-            <Pressable
-              onPress={handleSendPhoneOtp}
-              disabled={skipPhoneOtp || !canSendOtp}
-              style={({ pressed }) => [
-                styles.platformButton,
-                styles.platformButtonInline,
-                styles.phoneVerifyButton,
-                canSendOtp && styles.phoneVerifyButtonReady,
-                effectivePhoneVerified && styles.platformButtonActive,
-                (!canSendOtp || resendCooldown > 0 || otpSending || skipPhoneOtp) && !effectivePhoneVerified
-                  ? { opacity: 0.5 }
-                  : null,
-                pressed && canSendOtp ? { opacity: 0.8 } : null,
-              ]}
-            >
-              {otpSending ? (
-                <ActivityIndicator size="small" color={COLORS.text} />
-              ) : (
-                <Text style={styles.platformButtonText}>
-                  {effectivePhoneVerified
-                    ? skipPhoneOtp
-                      ? "Verified (Dev)"
-                      : "Verified"
-                    : resendCooldown > 0
-                      ? `Resend in ${resendCooldown}s`
-                      : "Verify"}
-                </Text>
-              )}
-            </Pressable>
           </View>
           <View style={[styles.focusBar, { opacity: focused === "phone" ? 1 : 0 }]} />
         </View>
@@ -801,6 +775,44 @@ export default function Register() {
             {skipPhoneOtp ? "Phone verified (dev bypass enabled)" : "Phone verified"}
           </Text>
         ) : null}
+      </View>
+
+      <View style={styles.fieldGroup}>
+        <CustomSingleSelect
+          label={<RegistrationFieldLabel label="Mobile network" required />}
+          value={PAKISTANI_MOBILE_NETWORK_OPTIONS.find((option) => option.value === phoneCarrier)?.label || "Select mobile network"}
+          options={PAKISTANI_MOBILE_NETWORK_OPTIONS.filter((option) => option.value).map((option) => option.label)}
+          modalTitle="Select mobile network"
+          onChange={(label) => {
+            const selected = PAKISTANI_MOBILE_NETWORK_OPTIONS.find((option) => option.value && option.label === label);
+            if (!selected) return;
+            setPhoneCarrier(selected.value);
+            setStep1({ phoneCarrier: selected.value });
+          }}
+          icon="sensors"
+        />
+        <Text style={[styles.helperText, { color: COLORS.muted, marginTop: 6 }]}>Select the network currently serving this number. A network selection is required before an OTP can be sent.</Text>
+      </View>
+
+      <View style={styles.fieldGroup}>
+        <Pressable
+          onPress={handleSendPhoneOtp}
+          disabled={skipPhoneOtp || !canSendOtp || !phoneCarrier}
+          style={({ pressed }) => [
+            styles.platformButton,
+            styles.phoneVerifyButtonReady,
+            { width: "100%", marginLeft: 0 },
+            (!canSendOtp || !phoneCarrier || skipPhoneOtp) && !effectivePhoneVerified ? { opacity: 0.5 } : null,
+            effectivePhoneVerified && styles.platformButtonActive,
+            pressed && canSendOtp && phoneCarrier ? { opacity: 0.8 } : null,
+          ]}
+        >
+          {otpSending ? <ActivityIndicator size="small" color={COLORS.text} /> : (
+            <Text style={styles.platformButtonText}>
+              {effectivePhoneVerified ? (skipPhoneOtp ? "Verified (Dev)" : "Phone verified") : resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Send OTP"}
+            </Text>
+          )}
+        </Pressable>
         {otpVisible ? (
           <View style={styles.otpRow}>
             <View style={[styles.inputBox, styles.otpInputBox]}>
@@ -826,40 +838,15 @@ export default function Register() {
                 pressed && { opacity: 0.8 },
               ]}
             >
-              {otpVerifying ? (
-                <ActivityIndicator size="small" color={COLORS.text} />
-              ) : (
-                <Text style={styles.platformButtonText}>Verify OTP</Text>
-              )}
+              {otpVerifying ? <ActivityIndicator size="small" color={COLORS.text} /> : <Text style={styles.platformButtonText}>Verify OTP</Text>}
             </Pressable>
           </View>
         ) : null}
         {otpMessage ? (
-          <Text
-            style={[
-              styles.helperText,
-              phoneVerified ? styles.helperOk : styles.helperWarning,
-              { marginTop: 6 },
-            ]}
-          >
+          <Text style={[styles.helperText, phoneVerified ? styles.helperOk : styles.helperWarning, { marginTop: 6 }]}>
             {otpMessage}
           </Text>
         ) : null}
-      </View>
-
-      <View style={styles.fieldGroup}>
-        <CustomSingleSelect
-          label={<RegistrationFieldLabel label="Mobile network" required />}
-          value={PAKISTANI_MOBILE_NETWORK_OPTIONS.find((option) => option.value === phoneCarrier)?.label || PAKISTANI_MOBILE_NETWORK_OPTIONS[0].label}
-          options={PAKISTANI_MOBILE_NETWORK_OPTIONS.map((option) => option.label)}
-          onChange={(label) => {
-            const selected = PAKISTANI_MOBILE_NETWORK_OPTIONS.find((option) => option.label === label) || PAKISTANI_MOBILE_NETWORK_OPTIONS[0];
-            setPhoneCarrier(selected.value);
-            setStep1({ phoneCarrier: selected.value });
-          }}
-          icon="sensors"
-        />
-        <Text style={[styles.helperText, { color: COLORS.muted, marginTop: 6 }]}>Choose the current network for a ported number, or leave Automatic to use MNP lookup.</Text>
       </View>
 
       <View style={styles.fieldGroup}>

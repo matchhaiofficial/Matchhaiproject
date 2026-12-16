@@ -522,6 +522,7 @@ export function buildMatchroomCreateMutationArgs(roomData: Matchroom) {
     teamName: roomData.teamName || undefined,
     reservedSlots: roomData.reservedSlots,
     teamPaymentMode: roomData.teamPaymentMode,
+    assignedTeamMembers: roomData.assignedTeamMembers,
     bookingSource: roomData.bookingSource,
     isPrivate: roomData.isPrivate,
     paymentStatus: roomData.paymentStatus,
@@ -671,7 +672,7 @@ export async function checkMatchroomCreateAvailability(input: {
       },
     };
   } catch (error: any) {
-    console.error("[matchService] checkMatchroomCreateAvailability error:", error);
+    console.error("[matchService] checkMatchroomCreateAvailability failed");
     return {
       ok: false,
       message: cleanConvexErrorMessage(error, "Could not verify this time slot. Please try again."),
@@ -689,7 +690,7 @@ export async function getMatchrooms(limitCount = 20): Promise<Result<Matchroom[]
     });
     return { ok: true, data: rooms as Matchroom[] };
   } catch (error: any) {
-    console.error("[matchService] getMatchrooms error:", error);
+    console.error("[matchService] getMatchrooms failed");
     return { ok: false, message: "Failed to fetch matchrooms" };
   }
 }
@@ -715,7 +716,7 @@ export async function getMatchroom(id: string): Promise<Result<Matchroom>> {
     }
     return { ok: true, data: room as Matchroom };
   } catch (error: any) {
-    console.error("[matchService] getMatchroom error:", error);
+    console.error("[matchService] getMatchroom failed");
     return { ok: false, message: "Failed to load matchroom" };
   }
 }
@@ -739,7 +740,7 @@ export async function getUserMatchrooms(uid: string): Promise<Result<{ hosted: M
       },
     };
   } catch (error: any) {
-    console.error("[matchService] getUserMatchrooms error:", error);
+    console.error("[matchService] getUserMatchrooms failed");
     return { ok: false, message: "Failed to fetch your matchrooms" };
   }
 }
@@ -785,7 +786,7 @@ export async function getUserMatchroomsPage(input: {
       },
     };
   } catch (error: any) {
-    console.error("[matchService] getUserMatchroomsPage error:", error);
+    console.error("[matchService] getUserMatchroomsPage failed");
     return { ok: false, message: "Failed to fetch your matchrooms" };
   }
 }
@@ -833,7 +834,7 @@ export async function getUserScheduleMatchroomsPage(input: {
       },
     };
   } catch (error: any) {
-    console.error("[matchService] getUserScheduleMatchroomsPage error:", error);
+    console.error("[matchService] getUserScheduleMatchroomsPage failed");
     return { ok: false, message: "Failed to fetch your schedule" };
   }
 }
@@ -903,7 +904,7 @@ export async function joinMatchroom(
     });
     return { ok: true };
   } catch (error: any) {
-    console.error("[matchService] joinMatchroom error:", error);
+    console.error("[matchService] joinMatchroom failed");
     captureAnalyticsEvent("matchroom_join_failed", {
       failure_category: classifyAnalyticsFailure(error),
     });
@@ -933,7 +934,7 @@ export async function leaveMatchroom(
     });
     return { ok: true };
   } catch (error: any) {
-    console.error("[matchService] leaveMatchroom error:", error);
+    console.error("[matchService] leaveMatchroom failed");
     return {
       ok: false,
       message: error?.message || "Failed to leave matchroom",
@@ -951,7 +952,7 @@ export async function deleteMatchroom(roomId: string): Promise<Result> {
     });
     return { ok: true };
   } catch (error: any) {
-    console.error("[matchService] deleteMatchroom error:", error);
+    console.error("[matchService] deleteMatchroom failed");
     return { ok: false, message: "Failed to delete matchroom" };
   }
 }
@@ -974,7 +975,7 @@ export async function startMatch(
     });
     return { ok: true };
   } catch (error: any) {
-    console.error("[matchService] startMatch error:", error);
+    console.error("[matchService] startMatch failed");
     return { ok: false, message: "Failed to start match" };
   }
 }
@@ -995,7 +996,7 @@ export async function submitCaptainReport(
     });
     return { ok: true };
   } catch (error: any) {
-    console.error("[matchService] submitCaptainReport error:", error);
+    console.error("[matchService] submitCaptainReport failed");
     return {
       ok: false,
       message: getUserFacingErrorMessage(error, "Failed to submit report"),
@@ -1019,7 +1020,7 @@ export async function submitParticipantVote(
     });
     return { ok: true };
   } catch (error: any) {
-    console.error("[matchService] submitParticipantVote error:", error);
+    console.error("[matchService] submitParticipantVote failed");
     return {
       ok: false,
       message: getUserFacingErrorMessage(error, "Failed to submit vote"),
@@ -1043,9 +1044,12 @@ export async function adminCancelMatchroom(
       reason,
       note,
     });
+    if (result?.ok === false) {
+      return { ok: false, message: result.message || "Cancellation requires financial review." };
+    }
     return { ok: true, message: result.message };
   } catch (error: any) {
-    console.error("[matchService] adminCancelMatchroom error:", error);
+    console.error("[matchService] adminCancelMatchroom failed");
     return {
       ok: false,
       message: getUserFacingErrorMessage(error, "Failed to cancel lobby"),
@@ -1083,7 +1087,7 @@ export async function findUserTimeConflict(
 
     return { conflict: false };
   } catch (error) {
-    console.error("[matchService] findUserTimeConflict error:", error);
+    console.error("[matchService] findUserTimeConflict failed");
     return { conflict: false };
   }
 }
@@ -1172,7 +1176,7 @@ export async function requestJoinMatchroom(
     const blockMessage = blockCode
       ? "You cannot join this matchroom because of a blocked user in this matchroom."
       : null;
-    if (!blockCode) console.error("[matchService] requestJoinMatchroom error:", error);
+    if (!blockCode) console.error("[matchService] requestJoinMatchroom failed");
     captureAnalyticsEvent("matchroom_join_request_failed", {
       game: normalizeGameKey(room.game) || "unknown",
       failure_category: blockCode ? "privacy_restriction" : classifyAnalyticsFailure(error),
@@ -1208,7 +1212,7 @@ export async function cancelMatchJoinRequest(roomId: string, _userId: string): P
     );
     return { ok: true };
   } catch (error: any) {
-    console.error("[matchService] cancelMatchJoinRequest error:", error);
+    console.error("[matchService] cancelMatchJoinRequest failed");
     return { ok: false, message: "Failed to cancel request" };
   }
 }
@@ -1230,7 +1234,7 @@ export async function respondToMatchJoinRequest(
     });
     return { ok: true, message: result.message };
   } catch (error: any) {
-    console.error("[matchService] respondToMatchJoinRequest error:", error);
+    console.error("[matchService] respondToMatchJoinRequest failed");
     return {
       ok: false,
       message: getUserFacingErrorMessage(error, "Failed to process request"),

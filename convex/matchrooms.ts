@@ -10,7 +10,7 @@ import { requireCurrentUser, requireSuperAdmin, getCurrentUser, isSuperAdminProf
 import { isUserHiddenFromPublic } from "./userVisibility";
 import { isAccountSuspensionActive } from "./accountStatusPolicy";
 import { syncMatchroomMembers } from "./matchroomMembers";
-import { deductWalletFunds } from "./wallet";
+import { deductWalletFunds, holdPayFastBookingReceiptFundsInTransaction } from "./wallet";
 import { recordMatchhaiRevenueEvent } from "./revenueAccounting";
 import { getTeamACaptainUid } from "./matchroomCaptain";
 import { readLegacyFundedPayment } from "./legacyPaymentFunding";
@@ -1103,13 +1103,6 @@ async function assertRosterHasNoBlockedPair(ctx: any, rawUserIds: string[]) {
 async function requireVerifiedActor(ctx: any, expectedUid?: string) {
   const actor = await requireCurrentUser(ctx);
   const expectedUser = await resolveUserByAnyId(ctx, expectedUid);
-
-  console.log("[matchrooms] auth gate", {
-    authId: actor.authUser?.userId ?? actor.identity?.tokenIdentifier ?? actor.identity?.subject ?? null,
-    email: actor.authUser?.email ?? actor.identity?.email ?? null,
-    expectedUid: expectedUid ?? null,
-    expectedAuthId: expectedUser?.authId ?? null,
-  });
 
   assertKycAccessAllowed(actor.user, KYC_VERIFICATION_REQUIRED_MESSAGE);
 
@@ -4416,6 +4409,9 @@ const createMatchroomArgsValidator = {
     teamName: v.optional(v.string()),
     reservedSlots: v.optional(v.number()),
     teamPaymentMode: v.optional(v.string()),
+    assignedTeamMembers: v.optional(v.array(v.object({
+      uid: v.string(), username: v.string(), role: v.string(),
+    }))),
 
     // Other
     bookingSource: v.optional(v.string()),
@@ -4588,6 +4584,13 @@ async function createMatchroomFromValidatedArgs(ctx: any, args: any, options?: {
     }
   }
 
+  if (args.teamMode !== "team" && (
+    args.teamId || args.teamPaymentMode ||
+    (Array.isArray(args.assignedTeamMembers) && args.assignedTeamMembers.length > 0)
+  )) {
+    throw new Error("Team roster and payment details require team mode.");
+  }
+
   // P1 FIX 1: server-side authoritative price validation (underpayment guard).
   // The client supplies pricing.perPlayer / paymentAmount; a modified client
   // could send a price below the venue's configured rate. We recompute the
@@ -4694,8 +4697,82 @@ async function createMatchroomFromValidatedArgs(ctx: any, args: any, options?: {
     });
   }
 
+  let requestedPlayers = args.players;
+  let assignedTeamMembers = args.assignedTeamMembers;
+  let createdSlotsA = args.slotsA;
+  let createdSlotsB = args.slotsB;
+  if (args.teamMode === "team") {
+    if (!args.teamId || !args.teamPaymentMode) {
+      throw new Error("Choose an active team and payment mode before creating this matchroom.");
+    }
+    const teamId = ctx.db.normalizeId("teams", args.teamId);
+    const team = teamId ? await ctx.db.get(teamId) : null;
+    if (!team || team.status === "deleted" || String(team.captainUid) !== actorUid) {
+      throw new Error("Only the captain of an active team can create a team matchroom.");
+    }
+    if (normalizeGameKey(team.game) !== normalizeGameKey(args.game)) {
+      throw new Error("The selected team does not play this game.");
+    }
+    const requestedMembers = Array.isArray(assignedTeamMembers) ? assignedTeamMembers : [];
+    const requestedUids = requestedMembers.map((member: any) => String(member.uid || ""));
+    if (new Set(requestedUids).size !== requestedUids.length || requestedUids.includes(actorUid)
+      || requestedUids.some((uid: string) => !team.memberUids.map(String).includes(uid))) {
+      throw new Error("Every assigned player must be a unique member of the selected team.");
+    }
+    const reservedSlots = Number(args.reservedSlots || 1);
+    const paidSlots = Number(args.paymentReservedSlots || 1);
+    if (!Number.isSafeInteger(reservedSlots) || reservedSlots < 1 || reservedSlots > args.maxPlayers
+      || requestedUids.length + 1 > reservedSlots) {
+      throw new Error("Assigned team players exceed the reserved team seats.");
+    }
+    if (args.teamPaymentMode === "captain_pays_all") {
+      if (paidSlots !== requestedUids.length + 1 || reservedSlots !== paidSlots) {
+        throw new Error("Captain-paid team seats must match the assigned roster and payment.");
+      }
+      requestedPlayers = [{ uid: actorUid, username: actorUid, role: "Captain" }, ...requestedMembers];
+    } else if (args.teamPaymentMode === "captain_pays_self") {
+      if (paidSlots !== 1) throw new Error("Captain-pays-self must cover only the captain's seat.");
+      requestedPlayers = [{ uid: actorUid, username: actorUid, role: "Captain" }];
+    } else {
+      throw new Error("Choose a valid team payment mode.");
+    }
+    // Persist canonical roster identity from team membership records, never client labels.
+    assignedTeamMembers = requestedUids.length
+      ? await Promise.all(requestedUids.map(async (uid: string) => {
+          const user = await resolveUserByAnyId(ctx, uid);
+          if (!user || !team.memberUids.map(String).includes(String(user._id))) {
+            throw new Error("An assigned team member could not be verified.");
+          }
+          return { uid: String(user._id), username: user.username || user.fullName || "Player", role: "Player" };
+        }))
+      : [];
+    if (args.teamPaymentMode === "captain_pays_all") {
+      requestedPlayers = [
+        { uid: actorUid, username: actor.convexUser.username || actor.convexUser.fullName || "Player", role: "Captain" },
+        ...assignedTeamMembers,
+      ];
+    }
+    const teamACapacity = Math.ceil(args.maxPlayers / 2);
+    const teamBCapacity = Math.floor(args.maxPlayers / 2);
+    if (requestedPlayers.length > teamACapacity) {
+      throw new Error("Assigned team players exceed the room's team capacity.");
+    }
+    const createSlots = (side: "A" | "B", size: number, players: any[] = []) =>
+      Array.from({ length: size }, (_, index) => {
+        const player = side === "A" ? players[index] : undefined;
+        return {
+          slotId: `${side}${index + 1}`,
+          status: player ? "confirmed" : "open",
+          role: player?.role || "Player",
+          ...(player ? { uid: String(player.uid), user: { uid: String(player.uid), username: player.username } } : {}),
+        };
+      });
+    createdSlotsA = createSlots("A", teamACapacity, requestedPlayers);
+    createdSlotsB = createSlots("B", teamBCapacity);
+  }
+
   const normalizedPlayers = await Promise.all(
-    args.players.map((player: any) =>
+    requestedPlayers.map((player: any) =>
       createPlayerRecord(
         ctx,
         args.game,
@@ -4771,8 +4848,8 @@ async function createMatchroomFromValidatedArgs(ctx: any, args: any, options?: {
     requestedResourceTier: args.requestedResourceTier,
     selectedZoneRateKey: args.selectedZoneRateKey,
     matchCode: args.matchCode,
-    slotsA: args.slotsA,
-    slotsB: args.slotsB,
+    slotsA: createdSlotsA,
+    slotsB: createdSlotsB,
     captainUidA: args.captainUidA || actorUid,
     captainUidB: args.captainUidB,
     format: args.format,
@@ -4789,6 +4866,7 @@ async function createMatchroomFromValidatedArgs(ctx: any, args: any, options?: {
     teamName: args.teamName,
     reservedSlots: args.reservedSlots,
     teamPaymentMode: args.teamPaymentMode as any,
+    assignedTeamMembers,
     bookingSource: args.bookingSource,
     isPrivate: args.isPrivate,
     paymentStatus: args.paymentStatus as any,
@@ -7268,6 +7346,7 @@ async function confirmMatchroomSeatIntentForUser(
     intentId: Id<"bookingIntents">;
     userId: Id<"users">;
     externalPaymentReference?: string;
+    payFastReceiptId?: Id<"paymentReceipts">;
   },
 ) {
     const payer = await ctx.db.get(args.userId);
@@ -7401,19 +7480,20 @@ async function confirmMatchroomSeatIntentForUser(
 
     const now = Date.now();
     const holdReference = getBookingHoldReference(args.intentId, args.externalPaymentReference);
-    await ctx.runMutation(internal.wallet.holdFunds, {
-      userId: payer._id,
-      amount,
-      reference: holdReference,
-      metadata: {
-        source: "booking_intent_payment_hold",
-        provider: isExternalPayment ? "easypaisa" : "matchhai_wallet",
-        externalPaymentReference: args.externalPaymentReference || null,
-        matchroomId: String(room._id),
-        slotId,
-        intentId: String(args.intentId),
-      },
-    });
+    if (args.payFastReceiptId) {
+      await holdPayFastBookingReceiptFundsInTransaction(ctx, {
+        receiptId: args.payFastReceiptId, userId: payer._id, intentId: args.intentId, amount,
+        reference: holdReference, metadata: { externalPaymentReference: `payfast:${String(args.payFastReceiptId)}`,
+          matchroomId: String(room._id), slotId, intentId: String(args.intentId) },
+      });
+    } else {
+      await ctx.runMutation(internal.wallet.holdFunds, {
+        userId: payer._id, amount, reference: holdReference,
+        metadata: { source: "booking_intent_payment_hold", provider: isExternalPayment ? "easypaisa" : "matchhai_wallet",
+          externalPaymentReference: args.externalPaymentReference || null, matchroomId: String(room._id),
+          slotId, intentId: String(args.intentId) },
+      });
+    }
 
     const captureSchedule = await scheduleBookingHoldCapture(ctx, args.intentId, room);
     await ctx.db.patch(intent.matchroomId, rosterPatch.patch);
@@ -7521,6 +7601,47 @@ export const confirmPaidMatchroomSeatIntentFromProvider = internalMutation({
     }
     assertKycAccessAllowed(user, KYC_VERIFICATION_REQUIRED_MESSAGE);
     return await confirmMatchroomSeatIntentForUser(ctx, args);
+  },
+});
+
+// PayFast uses its verified receipt directly to fund the booking hold; it does
+// not create a wallet deposit or fabricate a legacy Easypaisa transaction.
+export const confirmPaidMatchroomSeatIntentFromPayFast = internalMutation({
+  args: { receiptId: v.id("paymentReceipts"), intentId: v.id("bookingIntents") },
+  returns: v.object({ ok: v.boolean(), matchroomId: v.id("matchrooms"), alreadyConfirmed: v.optional(v.boolean()), willBeFull: v.optional(v.boolean()) }),
+  handler: async (ctx, args) => {
+    const receipt = await ctx.db.get(args.receiptId);
+    if (!receipt || receipt.provider !== "payfast" || !(receipt.environment === "sandbox" || receipt.environment === "production") || receipt.applicationState !== "pending"
+      || receipt.fulfillmentState !== "pending") {
+      throw new Error("PayFast booking receipt is not awaiting domain fulfillment.");
+    }
+    const [intent, attempt, paymentIntent, evidence] = await Promise.all([
+      ctx.db.get(args.intentId), ctx.db.get(receipt.attemptId), ctx.db.get(receipt.intentId),
+      ctx.db.get(receipt.verificationEvidenceId),
+    ]);
+    const tokenEvent = receipt.environment === "sandbox" ? await ctx.db.get(receipt.tokenIssueEventId) : null;
+    const financialReview = receipt.environment === "production" ? await ctx.db.get(receipt.reconciliationEvidenceId) : null;
+    if (!intent || !attempt || !paymentIntent || !evidence
+      || (receipt.environment === "sandbox" && !tokenEvent) || (receipt.environment === "production" && !financialReview)
+      || receipt.intentId !== attempt.paymentIntentId
+      || receipt.userId !== intent.createdByUid || receipt.amountMinor !== Math.round(Number(intent.pricing?.totalCost || 0) * 100)
+      || receipt.currency !== "PKR" || attempt.userId !== receipt.userId || attempt.status !== "paid"
+      || attempt.amountMinor !== receipt.amountMinor || attempt.currency !== receipt.currency
+      || paymentIntent.purpose.kind !== "booking_intent" || paymentIntent.purpose.bookingIntentId !== intent._id
+      || paymentIntent.quote.source !== "booking_intent" || paymentIntent.quote.bookingIntentId !== intent._id
+      || paymentIntent.quote.matchroomId !== intent.matchroomId || paymentIntent.quote.amountMinor !== receipt.amountMinor
+      || paymentIntent.quote.currency !== "PKR" || evidence.state !== "verified" || evidence.attemptId !== attempt._id
+      || evidence.transactionId !== receipt.providerTransactionId
+      || (tokenEvent !== null && (tokenEvent.kind !== "payfast_token_issued" || tokenEvent.attemptId !== attempt._id))
+      || (financialReview !== null && (financialReview.inboxId !== evidence._id
+        || financialReview.transactionId !== receipt.providerTransactionId || financialReview.amountMinor !== receipt.amountMinor))) {
+      throw new Error("PayFast receipt does not match the stored booking purpose.");
+    }
+    const user = await ctx.db.get(receipt.userId);
+    if (!user || user._id !== intent.createdByUid) throw new Error("Booking payer identity requires review.");
+    assertKycAccessAllowed(user, KYC_VERIFICATION_REQUIRED_MESSAGE);
+    return await confirmMatchroomSeatIntentForUser(ctx, { intentId: intent._id, userId: user._id,
+      externalPaymentReference: `payfast:${String(receipt._id)}`, payFastReceiptId: receipt._id });
   },
 });
 

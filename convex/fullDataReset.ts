@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { action, internalMutation } from "./_generated/server";
+import { hasPayFastSubmissionAuditEventsReference } from "./payfastSubmissionEvidence";
 import { assertSyntheticDataResetAllowed, getRuntimeEnv } from "./runtimeEnv";
 
 const REQUIRED_CONFIRMATION = "WIPE_ALL_MATCHHAI_DATA";
@@ -11,6 +12,7 @@ const RESET_TOKEN_ENV = "MATCHHAI_FULL_RESET_TOKEN";
 const LEGACY_RESET_ENABLED_ENV = "MATCHHAI_ALLOW_UNPROTECTED_RESET";
 
 const APP_TABLES_IN_DELETE_ORDER = [
+  "payfastIpnInbox",
   "supportAgentRateLimits",
   "supportAgentAuditLogs",
   "supportTicketNotes",
@@ -57,14 +59,13 @@ const APP_TABLES_IN_DELETE_ORDER = [
   "users",
 ] as const;
 
+// The 0.13 component no longer exposes the legacy OIDC Provider tables;
+// leave their undeclared historical documents untouched. JWKS stays infrastructure.
 const AUTH_MODELS_IN_DELETE_ORDER = [
   "session",
   "account",
   "verification",
   "twoFactor",
-  "oauthAccessToken",
-  "oauthConsent",
-  "oauthApplication",
   "rateLimit",
   "user",
 ] as const;
@@ -122,6 +123,14 @@ export const deleteApplicationTableBatch = internalMutation({
   handler: async (ctx, args) => {
     assertSyntheticDataResetAllowed();
     assertAppTableName(args.tableName);
+    if (args.tableName === "paymentEvents" || args.tableName === "paymentTransactions") {
+      if (await ctx.runQuery(hasPayFastSubmissionAuditEventsReference, {})) {
+        throw new Error("Refusing to reset PayFast provider-submission audit evidence.");
+      }
+    }
+    if (args.tableName === "payfastIpnInbox" && await ctx.db.query("payfastIpnInbox").first()) {
+      throw new Error("Refusing to reset durable PayFast callback evidence; export and resolve it first.");
+    }
     const safeLimit = Math.max(1, Math.min(Math.floor(args.limit), 250));
     const documents = await ctx.db.query(args.tableName).take(safeLimit);
     let storageDeleted = 0;
@@ -182,6 +191,10 @@ export const wipeAllData = action({
     }
     if (!args.includeAuth) {
       throw new Error("includeAuth must be true for a complete MatchHai reset.");
+    }
+
+    if (await ctx.runQuery(hasPayFastSubmissionAuditEventsReference, {})) {
+      throw new Error("Refusing to reset PayFast provider-submission audit evidence.");
     }
 
     const applicationDeleted: Record<string, number> = {};

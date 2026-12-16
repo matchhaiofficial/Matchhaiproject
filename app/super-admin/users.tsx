@@ -14,6 +14,7 @@ import { AppButton, StatusPill } from "../../src/components/AppPrimitives";
 import Screen from "../../src/components/Screen";
 import SegmentedTabs from "../../src/components/SegmentedTabs";
 import { DiscoverFilterRow } from "../../src/features/discover/components/DiscoverShared";
+import { buildSuperAdminRoleOptions, getSuperAdminUserRole } from "../../src/features/superAdmin/userRoleFilter";
 import { useAuth } from "../../src/context/AuthContext";
 import { useTabBarClearance } from "../../src/hooks/useTabBarClearance";
 import { useToast } from "../../src/hooks/useToast";
@@ -236,8 +237,7 @@ export default function SuperAdminUsersScreen() {
   }, [users]);
 
   const roleOptions = useMemo(() => {
-    const present = Array.from(new Set(users.map((u) => u.role).filter(Boolean) as string[])).sort();
-    return [{ key: ALL, label: "All" }, ...present.map((r) => ({ key: r, label: formatLabel(r) }))];
+    return buildSuperAdminRoleOptions(users.map((user) => user.role));
   }, [users]);
 
   const kycOptions = useMemo(() => {
@@ -250,7 +250,7 @@ export default function SuperAdminUsersScreen() {
     const needle = search.trim().toLowerCase();
     return users.filter((user) => {
       if (statusFilter !== ALL && (user.accountStatus || "active") !== statusFilter) return false;
-      if (roleFilter !== ALL && user.role !== roleFilter) return false;
+      if (roleFilter !== ALL && getSuperAdminUserRole(user.role) !== roleFilter) return false;
       if (kycFilter !== ALL && (user.kycVerificationStatus || "not_started") !== kycFilter) return false;
       if (!matchesDateRange(user.createdAt, dateFilter)) return false;
       if (!needle) return true;

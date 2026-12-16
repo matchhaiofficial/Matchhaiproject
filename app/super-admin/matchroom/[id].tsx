@@ -18,6 +18,7 @@ import {
 } from "../../../src/services/convex/superAdminService";
 import { COLORS, FONTS, SPACING } from "../../../src/theme";
 import { formatVenueTimestamp } from "../../../src/utils/matchroomTime";
+import { getVenueWalletCreditDisplayStatus } from "../../../src/features/zoneAdmin/withdrawalPresentation";
 
 function lifecycleLabel(value?: string | null) {
   switch (value) {
@@ -298,7 +299,7 @@ export default function SuperAdminMatchroomDetail() {
               <AdminInfoLine label="Pricing summary" value={pricingSummary(room.pricing)} />
               <AdminInfoLine label="Held / captured / refunded" value={statusSummary(roomAny.paymentHoldStatus || roomAny.captureStatus || roomAny.refundStatus)} />
               <AdminInfoLine label="Booking intent" value={statusSummary(roomAny.bookingIntentStatus || roomAny.bookingIntentCount)} />
-              <AdminInfoLine label="Venue payout" value={statusSummary(roomAny.venuePayoutStatus)} />
+              <AdminInfoLine label="Venue wallet credit" value={getVenueWalletCreditDisplayStatus(roomAny.venuePayoutStatus)} />
             </View>
           </AppCard>
 

@@ -22,6 +22,7 @@ import {
 } from "../../src/components/AppPrimitives";
 import Screen from "../../src/components/Screen";
 import SegmentedTabs from "../../src/components/SegmentedTabs";
+import { getZoneWithdrawalDisplayStatus } from "../../src/features/zoneAdmin/withdrawalPresentation";
 import { useTabBarClearance } from "../../src/hooks/useTabBarClearance";
 import { useRouteLogger } from "../../src/hooks/useRouteLogger";
 import { useZoneData } from "../../src/hooks/useZoneData";
@@ -43,7 +44,7 @@ const formatDate = (ts: number) => formatVenueDate(ts, { year: true });
 
 const getTxLabel = (item: any): string => {
     if (item.type === "deposit" && item.source === "matchroom_completion_payout")
-        return "Matchroom Payout";
+        return "Matchroom wallet credit";
     if (item.type === "withdrawal") return "Withdrawal";
     if (item.type === "refund") return "Refund";
     if (item.type === "deposit") return "Deposit";
@@ -117,13 +118,7 @@ const ZoneTxRow = React.memo(({ item }: { item: any }) => {
     const amountColor =
         sign === "+" ? COLORS.successBright : COLORS.error;
     const displayStatus = item.type === "withdrawal"
-        ? item.adminDecision === "approved"
-            ? "Approved internally"
-            : item.adminDecision === "rejected"
-                ? "Rejected internally"
-                : item.status === "pending"
-                    ? "Awaiting admin review"
-                    : `${String(item.status || "Status unavailable")} (decision details unavailable)`
+        ? getZoneWithdrawalDisplayStatus(item.status, item.adminDecision)
         : String(item.status || "");
 
     return (
@@ -283,7 +278,7 @@ export default function ZoneWalletScreen() {
                 iconColor: COLORS.successBright,
             },
             {
-                label: "Approved withdrawals",
+                label: "Approved withdrawals (internal)",
                 value: fmt(summary.totalWithdrawn),
                 iconName: "wallet",
                 iconColor: COLORS.textSecondary,
@@ -395,7 +390,8 @@ export default function ZoneWalletScreen() {
                         ) : null}
                         {Number(summary.pendingEarningCount || 0) > 0 ? (
                             <Text style={styles.pendingNote}>
-                                {summary.pendingEarningCount} matchroom payout
+                                {summary.pendingEarningCount} matchroom wallet credit
+                                {summary.pendingEarningCount === 1 ? "" : "s"}
                                 {summary.pendingEarningCount > 1 ? "s" : ""} pending clearing
                                 {summary.nextPayoutEligibleAt
                                     ? ` until ${formatVenueTimestamp(summary.nextPayoutEligibleAt)}`
@@ -498,8 +494,8 @@ export default function ZoneWalletScreen() {
                                 <Text style={styles.emptySubtext}>
                                     {txStatus === "CanLoadMore" || txStatus === "LoadingMore"
                                         ? "Load older transactions to continue checking this history."
-                                        : selectedBranch ? "Branch payouts and withdrawal requests will appear here."
-                                        : "Matchroom payouts will appear here after completion."}
+                                        : selectedBranch ? "Branch wallet credits and withdrawal requests will appear here."
+                                        : "Matchroom wallet credits will appear here after completion."}
                                 </Text>
                             </View>
                         )

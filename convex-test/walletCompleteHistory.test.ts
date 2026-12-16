@@ -18,11 +18,12 @@ const payment = (userId: any, orderRefNum: string, createdAt: number) => ({ user
 const wallet = (userId: any, createdAt: number, reference?: string) => ({ userId, createdAt, reference,
   type: "deposit" as const, status: "completed" as const, amount: 10 });
 
-describe.sequential("complete traversal of over 500 records per source with timestamp ties", () => {
+describe("complete traversal of over 500 records per source with timestamp ties", () => {
   let state: Awaited<ReturnType<typeof fixture>>;
   let ids: string[];
   const seen: string[] = [];
   let cursor: string | null = null;
+  let firstPage: FunctionReturnType<typeof api.wallet.listCompleteHistoryPage>;
   beforeAll(async () => {
     state = await fixture();
     ids = await state.t.run(async ctx => {
@@ -35,8 +36,18 @@ describe.sequential("complete traversal of over 500 records per source with time
       await ctx.db.insert("paymentTransactions", { ...payment(state.owner, "mock-hidden", 102), provider: "mock" });
       return result;
     });
+    firstPage = await state.actor.query(api.wallet.listCompleteHistoryPage, { userId: state.owner, cursor, limit: 50 });
+    seen.push(...firstPage.page.map(row => row.id));
+    cursor = firstPage.continueCursor;
   });
-  test.each([252, 504, 756, 1010])("traverses through record %s without duplicates or omissions", async target => {
+  test("starts traversal with one bounded page", async () => {
+    expect(firstPage.page.length).toBeGreaterThan(0);
+    expect(firstPage.page.length).toBeLessThanOrEqual(6);
+    expect(new Set(seen).size).toBe(seen.length);
+    expect(firstPage.isDone).toBe(false);
+    expect(firstPage.continueCursor).not.toBeNull();
+  });
+  test.each([60, 120, 180, 252, 504, 756, 1010])("traverses through record %s without duplicates or omissions", async target => {
     while (seen.length < target) {
       const result = await state.actor.query(api.wallet.listCompleteHistoryPage, { userId: state.owner, cursor, limit: 50 });
       expect(result.page.length).toBeLessThanOrEqual(6);

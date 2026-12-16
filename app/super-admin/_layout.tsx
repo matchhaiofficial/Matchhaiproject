@@ -14,12 +14,12 @@ import {
 } from "../../src/services/convex/superAdminService";
 
 export default function SuperAdminLayout() {
-    const { user, loading: authLoading } = useAuth();
+    const { user, loading: authLoading, profileLoading } = useAuth();
     const resetLoginForm = useLoginFormStore((state) => state.reset);
     const isSuperAdmin = isSuperAdminProfile(user);
 
     useEffect(() => {
-        if (authLoading || !user) return;
+        if (authLoading || profileLoading || !user) return;
         if (isSuperAdmin) {
             resetLoginForm();
             void recordSuperAdminRouteAccess("/super-admin");
@@ -27,10 +27,10 @@ export default function SuperAdminLayout() {
         }
         Logger.warn("SuperAdminLayout", "Access denied: user is not a super-admin", { role: user?.role });
         void recordSuperAdminAccessDenied("/super-admin", "not_authorized");
-    }, [authLoading, isSuperAdmin, resetLoginForm, user]);
+    }, [authLoading, isSuperAdmin, profileLoading, resetLoginForm, user]);
 
     // Show loading while checking auth state or profile
-    if (authLoading) {
+    if (authLoading || profileLoading) {
         return (
             <View style={{ flex: 1, backgroundColor: COLORS.backgroundDark, alignItems: 'center', justifyContent: 'center' }}>
                 <ActivityIndicator color={COLORS.accent} />
@@ -72,6 +72,7 @@ export default function SuperAdminLayout() {
             <Stack.Screen name="identity-verifications" options={{ headerShown: false }} />
             <Stack.Screen name="withdrawals" options={{ headerShown: false }} />
             <Stack.Screen name="payment/[orderRefNum]" options={{ presentation: 'modal', headerShown: false }} />
+            <Stack.Screen name="payfast-ipn-review" options={{ headerShown: false }} />
             <Stack.Screen name="matchrooms" options={{ headerShown: false }} />
             <Stack.Screen name="matchroom/[id]" options={{ presentation: 'modal', headerShown: false }} />
             <Stack.Screen name="support" options={{ presentation: 'modal', headerShown: false }} />

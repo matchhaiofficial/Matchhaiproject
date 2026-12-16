@@ -344,6 +344,31 @@ export type AdminPaymentsQueryInput = {
   limit?: number;
 };
 
+export type AdminPayFastIpnReviewRow = {
+  id: string;
+  attemptId: string | null;
+  attemptStatus: "created" | "redirected" | "token_received" | "pending" | "paid" | "failed" | "expired" | "cancelled" | null;
+  attemptAmountMinor: number | null;
+  attemptCurrency: string | null;
+  basketId: string | null;
+  transactionId: string;
+  state: "needs_review" | "conflict";
+  currency: string;
+  reportedAmount: string;
+  transactionAmount: string | null;
+  errorCode: string;
+  qrType: string | null;
+  amountBinding: "common_hash_only" | "static_qr";
+  amountMatchesQuote: boolean | null;
+  issueCodes: string[];
+  hasValidationData: boolean;
+  deliveryCount: number;
+  conflictCount: number;
+  firstReceivedAt: number;
+  lastReceivedAt: number;
+  ownerDisplayName: string;
+};
+
 export type SuperAdminPaymentDetail = {
   paymentTransaction: {
     _id: string;
@@ -612,7 +637,6 @@ async function getRequiredSessionToken() {
   }
   return token;
 }
-
 function readCache<T>(key: string): T | null {
   const entry = superAdminCache.get(key);
   if (!entry) return null;
@@ -708,42 +732,30 @@ function mapZone(doc: any): Zone {
   } as Zone;
 }
 
-export async function getDashboardSummary(options?: { forceRefresh?: boolean }): Promise<Result<SuperAdminSummary>> {
+export async function getDashboardSummary(): Promise<Result<SuperAdminSummary>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const summary = await getCachedOrLoad(
-      `summary:${sessionToken}`,
-      () => convex.query(api.admin.getDashboardSummary, { sessionToken }),
-      options
-    );
-    await recordSuperAdminAuditSafe({ action: "super_admin_route_access", module: "super_admin", metadataSafe: { screen: "dashboard" } });
+    const summary = await convex.mutation(api.admin.getDashboardSummaryAudited, { sessionToken });
     return { ok: true, data: summary };
   } catch (error: any) {
-    console.error("[superAdminService] getDashboardSummary error", error);
+    console.error("[superAdminService] getDashboardSummary failed");
     return { ok: false, message: "Failed to load dashboard summary." };
   }
 }
 
 export async function getZones(
-  status?: "pending-review" | "approved_pending_migration" | "active" | "rejected" | "suspended",
-  options?: { forceRefresh?: boolean }
+  status?: "pending-review" | "approved_pending_migration" | "active" | "rejected" | "suspended"
 ): Promise<Result<Zone[]>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const zones = await getCachedOrLoad(
-      `zones:${sessionToken}:${status || "all"}`,
-      () =>
-        convex.query(api.admin.listZones, {
-          sessionToken,
-          status,
-          limit: 100,
-        }),
-      options
-    );
-    await recordSuperAdminAuditSafe({ action: "view_zone", module: "zones", metadataSafe: { status: status || "all", count: zones.length } });
+    const zones = await convex.mutation(api.admin.listZonesAudited, {
+      sessionToken,
+      status,
+      limit: 100,
+    });
     return { ok: true, data: zones.map(mapZone) };
   } catch (error: any) {
-    console.error("[superAdminService] getZones error", error);
+    console.error("[superAdminService] getZones failed");
     return { ok: false, message: "Failed to load zones." };
   }
 }
@@ -755,17 +767,11 @@ export async function getZonesPage(input?: {
 }): Promise<Result<SuperAdminPageResult<Zone>>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const result = await convex.query((api as any).admin.listZonesPage, {
+    const result = await convex.mutation(api.admin.listZonesPageAudited, {
       sessionToken,
       status: input?.status,
       limit: input?.limit || 50,
       cursor: input?.cursor ?? null,
-      paginationOpts: { numItems: input?.limit || 50, cursor: input?.cursor ?? null },
-    });
-    await recordSuperAdminAuditSafe({
-      action: "view_zone",
-      module: "zones",
-      metadataSafe: { status: input?.status || "all", paginated: true, count: result?.page?.length || 0 },
     });
     return {
       ok: true,
@@ -777,7 +783,7 @@ export async function getZonesPage(input?: {
       },
     };
   } catch (error: any) {
-    console.error("[superAdminService] getZonesPage error", error);
+    console.error("[superAdminService] getZonesPage failed");
     return { ok: false, message: "Failed to load zones." };
   }
 }
@@ -787,30 +793,17 @@ export async function getPendingZones(): Promise<Result<Zone[]>> {
 }
 
 export async function getAdminZoneById(
-  zoneId: string,
-  options?: { forceRefresh?: boolean }
+  zoneId: string
 ): Promise<Result<Zone | null>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const zone = await getCachedOrLoad(
-      `zone:${sessionToken}:${zoneId}`,
-      () =>
-        convex.query(api.admin.getZoneById, {
-          sessionToken,
-          zoneId: zoneId as Id<"zones">,
-        }),
-      options,
-    );
-    await recordSuperAdminAuditSafe({
-      action: "view_zone_detail",
-      module: "zones",
-      targetType: "zone",
-      targetId: zoneId,
-      metadataSafe: { found: Boolean(zone) },
+    const zone = await convex.mutation(api.admin.getZoneByIdAudited, {
+      sessionToken,
+      zoneId: zoneId as Id<"zones">,
     });
     return { ok: true, data: zone ? mapZone(zone) : null };
   } catch (error: any) {
-    console.error("[superAdminService] getAdminZoneById error", error);
+    console.error("[superAdminService] getAdminZoneById failed");
     return { ok: false, message: "Failed to load zone." };
   }
 }
@@ -820,19 +813,14 @@ export async function getUsers(
 ): Promise<Result<SuperAdminUser[]>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const users = await getCachedOrLoad(
-      `users:${sessionToken}:${accountType || "all"}`,
-      () =>
-        convex.query(api.admin.listUsers, {
-          sessionToken,
-          accountType,
-          limit: 150,
-        })
-    );
-    await recordSuperAdminAuditSafe({ action: "view_user", module: "users", metadataSafe: { accountType: accountType || "all", count: users.length } });
+    const users = await convex.mutation(api.admin.listUsersAudited, {
+      sessionToken,
+      accountType,
+      limit: 150,
+    });
     return { ok: true, data: users as SuperAdminUser[] };
   } catch (error: any) {
-    console.error("[superAdminService] getUsers error", error);
+    console.error("[superAdminService] getUsers failed");
     return { ok: false, message: "Failed to load users." };
   }
 }
@@ -844,16 +832,11 @@ export async function getUsersPage(input?: {
 }): Promise<Result<SuperAdminPageResult<SuperAdminUser>>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const result = await convex.query((api as any).admin.listUsersPage, {
+    const result = await convex.mutation(api.admin.listUsersPageAudited, {
       sessionToken,
       accountType: input?.accountType,
       limit: input?.limit || 50,
       cursor: input?.cursor ?? null,
-    });
-    await recordSuperAdminAuditSafe({
-      action: "view_user",
-      module: "users",
-      metadataSafe: { accountType: input?.accountType || "all", paginated: true, count: result?.page?.length || 0 },
     });
     return {
       ok: true,
@@ -865,7 +848,7 @@ export async function getUsersPage(input?: {
       },
     };
   } catch (error: any) {
-    console.error("[superAdminService] getUsersPage error", error);
+    console.error("[superAdminService] getUsersPage failed");
     return { ok: false, message: "Failed to load users." };
   }
 }
@@ -876,24 +859,15 @@ export async function getIdentityVerifications(input?: {
 }): Promise<Result<SuperAdminIdentityVerification[]>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const rows = await getCachedOrLoad(
-      `identityVerifications:${sessionToken}:${input?.status || "all"}:${input?.role || "all"}`,
-      () =>
-        convex.query(api.admin.listIdentityVerifications, {
-          sessionToken,
-          status: input?.status,
-          role: input?.role,
-          limit: 150,
-        }),
-    );
-    await recordSuperAdminAuditSafe({
-      action: "view_identity_verifications",
-      module: "identity",
-      metadataSafe: { status: input?.status || "all", role: input?.role || "all", count: rows.length },
+    const rows = await convex.mutation(api.admin.listIdentityVerificationsAudited, {
+      sessionToken,
+      status: input?.status,
+      role: input?.role,
+      limit: 150,
     });
     return { ok: true, data: rows as SuperAdminIdentityVerification[] };
   } catch (error: any) {
-    console.error("[superAdminService] getIdentityVerifications error", error);
+    console.error("[superAdminService] getIdentityVerifications failed");
     return { ok: false, message: "Failed to load identity verifications." };
   }
 }
@@ -912,7 +886,7 @@ export async function manuallyVerifyIdentityVerification(
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] manuallyVerifyIdentityVerification error", error);
+    console.error("[superAdminService] manuallyVerifyIdentityVerification failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to manually verify identity.") };
   }
 }
@@ -920,13 +894,10 @@ export async function manuallyVerifyIdentityVerification(
 export async function getSuperAdminAllowlistConfig(): Promise<Result<SuperAdminAllowlistEntry[]>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const rows = await getCachedOrLoad(
-      `superAdminAllowlist:${sessionToken}`,
-      () => convex.query(api.admin.getSuperAdminAllowlistConfig, { sessionToken }),
-    );
+    const rows = await convex.mutation(api.admin.getSuperAdminAllowlistConfigAudited, { sessionToken });
     return { ok: true, data: rows as SuperAdminAllowlistEntry[] };
   } catch (error: any) {
-    console.error("[superAdminService] getSuperAdminAllowlistConfig error", error);
+    console.error("[superAdminService] getSuperAdminAllowlistConfig failed");
     return { ok: false, message: "Failed to load Super Admin allowlist." };
   }
 }
@@ -997,19 +968,13 @@ export type SuperAdminAccessOverview = {
 
 // Read-only overview of who currently has Super Admin access (DB role + env
 // allowlist) and via which source. Use to confirm Ovais/partner access.
-export async function getSuperAdminAccessOverview(
-  options?: { forceRefresh?: boolean },
-): Promise<Result<SuperAdminAccessOverview>> {
+export async function getSuperAdminAccessOverview(): Promise<Result<SuperAdminAccessOverview>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const data = await getCachedOrLoad(
-      `superAdminAccessOverview:${sessionToken}`,
-      () => convex.query(api.admin.listSuperAdminAccess, { sessionToken }),
-      options,
-    );
+    const data = await convex.mutation(api.admin.listSuperAdminAccessAudited, { sessionToken });
     return { ok: true, data: data as SuperAdminAccessOverview };
   } catch (error: any) {
-    console.error("[superAdminService] getSuperAdminAccessOverview error", error);
+    console.error("[superAdminService] getSuperAdminAccessOverview failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to load Super Admin access overview.") };
   }
 }
@@ -1032,7 +997,7 @@ export async function grantSuperAdmin(input: {
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] grantSuperAdmin error", error);
+    console.error("[superAdminService] grantSuperAdmin failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to grant Super Admin access.") };
   }
 }
@@ -1055,7 +1020,7 @@ export async function revokeSuperAdmin(input: {
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] revokeSuperAdmin error", error);
+    console.error("[superAdminService] revokeSuperAdmin failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to revoke Super Admin access.") };
   }
 }
@@ -1078,7 +1043,7 @@ export async function bootstrapPartnerSuperAdmins(input?: {
     clearSuperAdminCache();
     return { ok: true, data: data as PartnerSuperAdminBootstrapResult };
   } catch (error: any) {
-    console.error("[superAdminService] bootstrapPartnerSuperAdmins error", error);
+    console.error("[superAdminService] bootstrapPartnerSuperAdmins failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to onboard partner Super Admins.") };
   }
 }
@@ -1094,7 +1059,7 @@ export async function getSuperAdminAuditLogs(input?: {
 }): Promise<Result<SuperAdminAuditLog[]>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const rows = await convex.query(api.admin.listSuperAdminAuditLogs, {
+    const rows = await convex.mutation(api.admin.listSuperAdminAuditLogsAudited, {
       sessionToken,
       superAdminEmail: input?.superAdminEmail || undefined,
       action: input?.action || undefined,
@@ -1105,17 +1070,9 @@ export async function getSuperAdminAuditLogs(input?: {
       to: input?.to,
       limit: 150,
     });
-    await recordSuperAdminAuditSafe({
-      action: "view_super_admin_audit_logs",
-      module: "super_admin",
-      metadataSafe: {
-        filtered: Boolean(input?.superAdminEmail || input?.action || input?.module || input?.status || input?.targetId),
-        count: rows.length,
-      },
-    });
     return { ok: true, data: rows as SuperAdminAuditLog[] };
   } catch (error: any) {
-    console.error("[superAdminService] getSuperAdminAuditLogs error", error);
+    console.error("[superAdminService] getSuperAdminAuditLogs failed");
     return { ok: false, message: "Failed to load audit logs." };
   }
 }
@@ -1125,19 +1082,14 @@ export async function getReports(
 ): Promise<Result<SuperAdminReport[]>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const reports = await getCachedOrLoad(
-      `reports:${sessionToken}:${status || "all"}`,
-      () =>
-        convex.query(api.admin.listReports, {
-          sessionToken,
-          status,
-          limit: 100,
-        })
-    );
-    await recordSuperAdminAuditSafe({ action: "view_reports", module: "reports", metadataSafe: { status: status || "all", count: reports.length } });
+    const reports = await convex.mutation(api.admin.listReportsAudited, {
+      sessionToken,
+      status,
+      limit: 100,
+    });
     return { ok: true, data: reports as SuperAdminReport[] };
   } catch (error: any) {
-    console.error("[superAdminService] getReports error", error);
+    console.error("[superAdminService] getReports failed");
     return { ok: false, message: "Failed to load reports." };
   }
 }
@@ -1148,20 +1100,14 @@ export async function getSupportTickets(
 ): Promise<Result<SuperAdminSupportTicket[]>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const tickets = await getCachedOrLoad(
-      `supportTickets:${sessionToken}:${status || "all"}`,
-      () =>
-        convex.query(api.admin.listSupportTickets, {
-          sessionToken,
-          status,
-          limit: 100,
-        }),
-      options
-    );
-    await recordSuperAdminAuditSafe({ action: "view_support_tickets", module: "support", metadataSafe: { status: status || "all", count: tickets.length } });
+    const tickets = await convex.mutation(api.admin.listSupportTicketsAudited, {
+      sessionToken,
+      status,
+      limit: 100,
+    });
     return { ok: true, data: tickets as SuperAdminSupportTicket[] };
   } catch (error: any) {
-    console.error("[superAdminService] getSupportTickets error", error);
+    console.error("[superAdminService] getSupportTickets failed");
     return { ok: false, message: "Failed to load support tickets." };
   }
 }
@@ -1175,18 +1121,13 @@ export async function getSupportTicketsPage(input?: {
 }): Promise<Result<SuperAdminPageResult<SuperAdminSupportTicket>>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const result = await convex.query((api as any).admin.listSupportTicketsPage, {
+    const result = await convex.mutation(api.admin.listSupportTicketsPageAudited, {
       sessionToken,
       status: input?.status,
       caseType: input?.caseType || "all",
       bookingCaseStatus: input?.bookingCaseStatus || "all",
       limit: input?.limit || 50,
       cursor: input?.cursor ?? null,
-    });
-    await recordSuperAdminAuditSafe({
-      action: "view_support_tickets",
-      module: "support",
-      metadataSafe: { status: input?.status || "all", paginated: true, count: result?.page?.length || 0 },
     });
     return {
       ok: true,
@@ -1198,7 +1139,7 @@ export async function getSupportTicketsPage(input?: {
       },
     };
   } catch (error: any) {
-    console.error("[superAdminService] getSupportTicketsPage error", error);
+    console.error("[superAdminService] getSupportTicketsPage failed");
     return { ok: false, message: "Failed to load support tickets." };
   }
 }
@@ -1221,7 +1162,7 @@ export async function getSuperAdminNotifications(
     );
     return { ok: true, data: notifications as SuperAdminNotification[] };
   } catch (error: any) {
-    console.error("[superAdminService] getSuperAdminNotifications error", error);
+    console.error("[superAdminService] getSuperAdminNotifications failed");
     return { ok: false, message: "Failed to load notifications." };
   }
 }
@@ -1239,7 +1180,7 @@ export async function getSuperAdminAuditLogsPage(input?: {
 }): Promise<Result<SuperAdminPageResult<SuperAdminAuditLog>>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const result = await convex.query((api as any).admin.listSuperAdminAuditLogsPage, {
+    const result = await convex.mutation(api.admin.listSuperAdminAuditLogsPageAudited, {
       sessionToken,
       superAdminEmail: input?.superAdminEmail || undefined,
       action: input?.action || undefined,
@@ -1250,15 +1191,6 @@ export async function getSuperAdminAuditLogsPage(input?: {
       to: input?.to,
       limit: input?.limit || 50,
       cursor: input?.cursor ?? null,
-    });
-    await recordSuperAdminAuditSafe({
-      action: "view_super_admin_audit_logs",
-      module: "super_admin",
-      metadataSafe: {
-        filtered: Boolean(input?.superAdminEmail || input?.action || input?.module || input?.status || input?.targetId),
-        paginated: true,
-        count: result?.page?.length || 0,
-      },
     });
     return {
       ok: true,
@@ -1271,7 +1203,7 @@ export async function getSuperAdminAuditLogsPage(input?: {
       },
     };
   } catch (error: any) {
-    console.error("[superAdminService] getSuperAdminAuditLogsPage error", error);
+    console.error("[superAdminService] getSuperAdminAuditLogsPage failed");
     return { ok: false, message: "Failed to load audit logs." };
   }
 }
@@ -1284,22 +1216,12 @@ export async function getIdentityVerificationsPage(input?: {
 }): Promise<Result<SuperAdminPageResult<SuperAdminIdentityVerification>>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const result = await convex.query((api as any).admin.listIdentityVerificationsPage, {
+    const result = await convex.mutation(api.admin.listIdentityVerificationsPageAudited, {
       sessionToken,
       status: input?.status,
       role: input?.role,
       limit: input?.limit || 50,
       cursor: input?.cursor ?? null,
-    });
-    await recordSuperAdminAuditSafe({
-      action: "view_identity_verifications",
-      module: "identity",
-      metadataSafe: {
-        status: input?.status || "all",
-        role: input?.role || "all",
-        paginated: true,
-        count: result?.page?.length || 0,
-      },
     });
     return {
       ok: true,
@@ -1312,7 +1234,7 @@ export async function getIdentityVerificationsPage(input?: {
       },
     };
   } catch (error: any) {
-    console.error("[superAdminService] getIdentityVerificationsPage error", error);
+    console.error("[superAdminService] getIdentityVerificationsPage failed");
     return { ok: false, message: "Failed to load identity verifications." };
   }
 }
@@ -1341,7 +1263,7 @@ export async function getSuperAdminNotificationsPage(input: {
       },
     };
   } catch (error: any) {
-    console.error("[superAdminService] getSuperAdminNotificationsPage error", error);
+    console.error("[superAdminService] getSuperAdminNotificationsPage failed");
     return { ok: false, message: "Failed to load notifications." };
   }
 }
@@ -1355,7 +1277,7 @@ export async function getSuperAdminUnreadNotificationCount(): Promise<Result<num
     });
     return { ok: true, data: Number(count || 0) };
   } catch (error: any) {
-    console.error("[superAdminService] getSuperAdminUnreadNotificationCount error", error);
+    console.error("[superAdminService] getSuperAdminUnreadNotificationCount failed");
     return { ok: false, message: "Failed to load notification count." };
   }
 }
@@ -1378,7 +1300,7 @@ export async function markSuperAdminNotificationRead(notificationId: string): Pr
     void refreshSuperAdminLocalBadge();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] markSuperAdminNotificationRead error", error);
+    console.error("[superAdminService] markSuperAdminNotificationRead failed");
     return { ok: false, message: "Failed to mark notification as read." };
   }
 }
@@ -1394,7 +1316,7 @@ export async function archiveSuperAdminNotification(notificationId: string): Pro
     void refreshSuperAdminLocalBadge();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] archiveSuperAdminNotification error", error);
+    console.error("[superAdminService] archiveSuperAdminNotification failed");
     return { ok: false, message: "Failed to archive notification." };
   }
 }
@@ -1402,57 +1324,15 @@ export async function archiveSuperAdminNotification(notificationId: string): Pro
 export async function getSupportTicketById(ticketId: string): Promise<Result<SuperAdminSupportTicket | null>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const ticket = await convex.query(api.admin.getSupportTicketById, {
+    const ticket = await convex.mutation(api.admin.getSupportTicketByIdAudited, {
       sessionToken,
       ticketId: ticketId as Id<"supportTickets">,
     });
-    await recordSuperAdminAuditSafe({
-      action: "view_support_ticket_detail",
-      module: "support",
-      targetType: "supportTicket",
-      targetId: ticketId,
-      metadataSafe: { found: Boolean(ticket) },
-    });
     return { ok: true, data: ticket as SuperAdminSupportTicket | null };
   } catch (error: any) {
-    console.error("[superAdminService] getSupportTicketById error", error);
+    console.error("[superAdminService] getSupportTicketById failed");
     return { ok: false, message: "Failed to load support ticket." };
   }
-}
-
-export function subscribeSupportTicketById(
-  ticketId: string,
-  onData: (ticket: SuperAdminSupportTicket | null) => void,
-  onError: (error: unknown) => void,
-) {
-  let disposed = false;
-  let unsubscribe: (() => void) | undefined;
-  void (async () => {
-    try {
-      const sessionToken = await getRequiredSessionToken();
-      if (disposed) return;
-      const watch = convex.watchQuery(api.admin.getSupportTicketById, {
-        sessionToken,
-        ticketId: ticketId as Id<"supportTickets">,
-      });
-      const publishCurrent = () => {
-        try {
-          const result = watch.localQueryResult();
-          if (result !== undefined) onData(result as SuperAdminSupportTicket | null);
-        } catch (error) {
-          onError(error);
-        }
-      };
-      unsubscribe = watch.onUpdate(publishCurrent);
-      publishCurrent();
-    } catch (error) {
-      if (!disposed) onError(error);
-    }
-  })();
-  return () => {
-    disposed = true;
-    unsubscribe?.();
-  };
 }
 
 export async function updateSupportTicketStatus(
@@ -1469,7 +1349,7 @@ export async function updateSupportTicketStatus(
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] updateSupportTicketStatus error", error);
+    console.error("[superAdminService] updateSupportTicketStatus failed");
     return { ok: false, message: "Failed to update support ticket status." };
   }
 }
@@ -1485,7 +1365,7 @@ export async function addSupportTicketInternalNote(ticketId: string, note: strin
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] addSupportTicketInternalNote error", error);
+    console.error("[superAdminService] addSupportTicketInternalNote failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to add internal note.") };
   }
 }
@@ -1501,7 +1381,7 @@ export async function replyToSupportTicketUser(ticketId: string, message: string
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] replyToSupportTicketUser error", error);
+    console.error("[superAdminService] replyToSupportTicketUser failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to send support reply.") };
   }
 }
@@ -1516,7 +1396,7 @@ export async function assignSupportTicket(ticketId: string): Promise<BasicResult
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] assignSupportTicket error", error);
+    console.error("[superAdminService] assignSupportTicket failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to assign support ticket.") };
   }
 }
@@ -1532,7 +1412,7 @@ export async function resolveSupportTicket(ticketId: string, resolutionSummary: 
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] resolveSupportTicket error", error);
+    console.error("[superAdminService] resolveSupportTicket failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to resolve support ticket.") };
   }
 }
@@ -1551,7 +1431,7 @@ export async function updateBookingSupportCase(
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] updateBookingSupportCase error", error);
+    console.error("[superAdminService] updateBookingSupportCase failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to update Booking Support case.") };
   }
 }
@@ -1566,7 +1446,7 @@ export async function processAccountDeletion(ticketId: string): Promise<BasicRes
     clearSuperAdminCache();
     return { ok: true, message: result.status === "scheduled" ? "Account deletion was scheduled." : undefined };
   } catch (error: any) {
-    console.error("[superAdminService] processAccountDeletion error", error);
+    console.error("[superAdminService] processAccountDeletion failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to process account deletion.") };
   }
 }
@@ -1581,7 +1461,7 @@ export async function deleteUserAccount(userId: string): Promise<BasicResult> {
     clearSuperAdminCache();
     return { ok: true, message: result.status === "scheduled" ? "Account deletion was scheduled." : undefined };
   } catch (error: any) {
-    console.error("[superAdminService] deleteUserAccount error", error);
+    console.error("[superAdminService] deleteUserAccount failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to delete user account.") };
   }
 }
@@ -1591,19 +1471,14 @@ export async function getEasypaisaTransactions(
 ): Promise<Result<EasypaisaAdminTransaction[]>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const transactions = await convex.query(api.admin.listEasypaisaTransactions, {
+    const transactions = await convex.mutation(api.admin.listEasypaisaTransactionsAudited, {
       sessionToken,
       orderRefNum,
       limit: 20,
     });
-    await recordSuperAdminAuditSafe({
-      action: "view_payment_transaction",
-      module: "payments",
-      metadataSafe: { orderRefNum: orderRefNum ? "filtered" : "all", count: transactions.length },
-    });
     return { ok: true, data: transactions as EasypaisaAdminTransaction[] };
   } catch (error: any) {
-    console.error("[superAdminService] getEasypaisaTransactions error", error);
+    console.error("[superAdminService] getEasypaisaTransactions failed");
     return { ok: false, message: "Failed to load Easypaisa transactions." };
   }
 }
@@ -1616,7 +1491,7 @@ export async function getAdminPayments(
 ): Promise<Result<AdminPaymentListItem[]>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const transactions = await convex.query(api.admin.listPaymentsV2, {
+    const transactions = await convex.mutation(api.admin.listPaymentsV2Audited, {
       sessionToken,
       status: input?.status,
       kind: input?.kind,
@@ -1628,19 +1503,9 @@ export async function getAdminPayments(
       includeReconciliation: input?.includeReconciliation,
       limit: input?.limit ?? 50,
     });
-    await recordSuperAdminAuditSafe({
-      action: "view_payment_transaction",
-      module: "payments",
-      metadataSafe: {
-        status: input?.status || "any",
-        kind: input?.kind || "any",
-        reconciliation: input?.includeReconciliation ? "on" : "off",
-        count: transactions.length,
-      },
-    });
     return { ok: true, data: transactions as AdminPaymentListItem[] };
   } catch (error: any) {
-    console.error("[superAdminService] getAdminPayments error", error);
+    console.error("[superAdminService] getAdminPayments failed");
     return { ok: false, message: "Failed to load payments." };
   }
 }
@@ -1650,21 +1515,162 @@ export async function getPaymentDetailByOrderRefNum(
 ): Promise<Result<SuperAdminPaymentDetail | null>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const detail = await convex.query(api.admin.getPaymentDetailByOrderRefNum, {
+    const detail = await convex.mutation(api.admin.getPaymentDetailByOrderRefNumAudited, {
       sessionToken,
       orderRefNum,
     });
-    await recordSuperAdminAuditSafe({
-      action: "view_payment_detail",
-      module: "payments",
-      targetType: "payment",
-      targetId: detail?.support?.paymentTransactionId || orderRefNum,
-      metadataSafe: { orderRefNum, found: Boolean(detail) },
-    });
     return { ok: true, data: detail as SuperAdminPaymentDetail | null };
   } catch (error: any) {
-    console.error("[superAdminService] getPaymentDetailByOrderRefNum error", error);
+    console.error("[superAdminService] getPaymentDetailByOrderRefNum failed");
     return { ok: false, message: "Failed to load payment detail." };
+  }
+}
+
+export type SuperAdminPaymentRefund = {
+  id: string;
+  userId: string;
+  ownerDisplayName: string;
+  kind: "internal_wallet" | "provider_original_instrument";
+  status: "requested" | "approved" | "submitted" | "pending_confirmation" | "completed" | "failed" | "unknown" | "needs_review" | "disputed" | "unresolved";
+  currency: "PKR";
+  amountMinor: number;
+  refundKey: string;
+  originalWalletTransactionId: string;
+  originalPaymentReceiptId: string | null;
+  refundWalletTransactionId: string | null;
+  originalType: string | null;
+  originalReference: string | null;
+  provider: string | null;
+  environment: string | null;
+  providerReference: string | null;
+  evidenceSource: string | null;
+  evidenceReference: string | null;
+  reason: string | null;
+  requestedBy: string | null;
+  reviewedBy: string | null;
+  requestedAt: number | null;
+  reviewedAt: number | null;
+  completedAt: number | null;
+  createdAt: number;
+};
+
+export async function getAdminPaymentRefundsPage(input?: {
+  status?: SuperAdminPaymentRefund["status"];
+  limit?: number;
+  cursor?: string | null;
+}): Promise<Result<{ page: SuperAdminPaymentRefund[]; isDone: boolean; continueCursor: string | null }>> {
+  try {
+    const sessionToken = await getRequiredSessionToken();
+    const result = await convex.mutation(api.admin.listPaymentRefundsPage, {
+      sessionToken,
+      status: input?.status,
+      paginationOpts: { numItems: input?.limit ?? 50, cursor: input?.cursor ?? null },
+    });
+    return { ok: true, data: { page: result.page as SuperAdminPaymentRefund[], isDone: result.isDone, continueCursor: result.continueCursor } };
+  } catch (error: any) {
+    console.error("[superAdminService] getAdminPaymentRefundsPage failed");
+    return { ok: false, message: "Failed to load payment refund history." };
+  }
+}
+
+export type PayFastRefundEvidenceStatus = "pending_confirmation" | "completed" | "failed" | "unknown" | "needs_review" | "disputed" | "unresolved";
+export type PayFastSettlementEvidenceStatus = "pending" | "reconciled" | "disputed" | "unresolved";
+
+export async function recordPayFastProductionRefundEvidence(input: {
+  receiptId: string; providerRefundReference: string; amountMinor: number; status: PayFastRefundEvidenceStatus;
+  evidenceReference: string; evidenceCheckedAt: number;
+}): Promise<Result<{ refundId: string; status: PayFastRefundEvidenceStatus; alreadyRecorded: boolean }>> {
+  try {
+    const sessionToken = await getRequiredSessionToken();
+    const result = await convex.mutation(api.admin.recordPayFastProductionRefundEvidence, {
+      sessionToken, receiptId: input.receiptId as any, providerRefundReference: input.providerRefundReference,
+      amountMinor: input.amountMinor, status: input.status, evidenceReference: input.evidenceReference,
+      evidenceCheckedAt: input.evidenceCheckedAt,
+    });
+    return { ok: true, data: result as { refundId: string; status: PayFastRefundEvidenceStatus; alreadyRecorded: boolean } };
+  } catch (error: any) {
+    console.error("[superAdminService] recordPayFastProductionRefundEvidence failed");
+    return { ok: false, message: "PayFast Merchant Portal refund evidence could not be reconciled." };
+  }
+}
+
+export type PayFastSettlementEvidenceRow = {
+  id: string; settlementReference: string; settlementDate: number; paymentReceiptIds: string[]; paymentRefundIds: string[];
+  grossMinor: number; refundedMinor: number; feeMinor: number; taxMinor: number; adjustmentMinor: number; netMinor: number;
+  bankReference: string | null; status: PayFastSettlementEvidenceStatus; evidenceReference: string; evidenceCheckedAt: number;
+  discrepancyCodes: string[]; createdAt: number;
+};
+
+export async function recordPayFastSettlementEvidence(input: Omit<PayFastSettlementEvidenceRow, "id" | "createdAt" | "discrepancyCodes">
+  & { discrepancyCodes?: string[] }): Promise<Result<{ settlementId: string; status: PayFastSettlementEvidenceStatus; discrepancyCodes: string[]; alreadyRecorded: boolean }>> {
+  try {
+    const sessionToken = await getRequiredSessionToken();
+    const result = await convex.mutation(api.admin.recordPayFastSettlementEvidence, { ...input, sessionToken,
+      bankReference: input.bankReference ?? undefined,
+      paymentReceiptIds: input.paymentReceiptIds as any, paymentRefundIds: input.paymentRefundIds as any });
+    return { ok: true, data: result as { settlementId: string; status: PayFastSettlementEvidenceStatus; discrepancyCodes: string[]; alreadyRecorded: boolean } };
+  } catch (error: any) {
+    console.error("[superAdminService] recordPayFastSettlementEvidence failed");
+    return { ok: false, message: "PayFast Merchant Portal settlement evidence could not be reconciled." };
+  }
+}
+
+export async function getPayFastSettlementEvidencePage(input?: { limit?: number; cursor?: string | null; status?: PayFastSettlementEvidenceStatus }): Promise<Result<{
+  page: PayFastSettlementEvidenceRow[]; isDone: boolean; continueCursor: string | null;
+}>> {
+  try {
+    const sessionToken = await getRequiredSessionToken();
+    const result = await convex.mutation(api.admin.listPayFastSettlementEvidencePage, { sessionToken, status: input?.status,
+      paginationOpts: { numItems: input?.limit ?? 50, cursor: input?.cursor ?? null } });
+    return { ok: true, data: { page: result.page as PayFastSettlementEvidenceRow[], isDone: result.isDone, continueCursor: result.continueCursor } };
+  } catch (error: any) {
+    console.error("[superAdminService] getPayFastSettlementEvidencePage failed");
+    return { ok: false, message: "PayFast settlement evidence could not be loaded." };
+  }
+}
+
+export type AdminPayFastReconciliationRow = {
+  id: string; userId: string; ownerDisplayName: string; provider: "payfast"; environment: "sandbox" | "production" | null;
+  merchantId: "102" | "14833" | "795495" | null; basketId: string;
+  purpose: "wallet_topup" | "booking_intent" | "team_challenge_hold" | "legacy_unlinked";
+  amountMinor: number | null; currency: string; attemptStatus: string;
+  tokenRequestState: "requesting" | "issued" | "unknown" | null; receiptId: string | null; receiptOutcome: "paid" | null;
+  verification: "synthetic" | "payfast_ipn" | null; applicationState: "pending" | "review" | "applied" | null;
+  fulfillmentState: "pending" | "fulfilled" | "wallet_credit_only" | "review" | null; providerReference: string | null;
+  walletTransactionId: string | null; walletLedgerRecords: Array<{ id: string; type: string; amountMinor: number | null; status: string; reference: string | null }>;
+  callbackEvidence: Array<{ id: string; state: string; transactionId: string; issueCodes: string[]; receivedAt: number }>;
+  createdAt: number; updatedAt: number;
+};
+
+export async function getPayFastReconciliationPage(input?: { limit?: number; cursor?: string | null }): Promise<Result<{
+  page: AdminPayFastReconciliationRow[]; isDone: boolean; continueCursor: string | null;
+}>> {
+  try {
+    const sessionToken = await getRequiredSessionToken();
+    const result = await convex.mutation(api.admin.listPayFastPaymentsPage, {
+      sessionToken, paginationOpts: { numItems: input?.limit ?? 50, cursor: input?.cursor ?? null },
+    });
+    return { ok: true, data: { page: result.page as AdminPayFastReconciliationRow[], isDone: result.isDone, continueCursor: result.continueCursor } };
+  } catch (error: any) {
+    console.error("[superAdminService] getPayFastReconciliationPage failed");
+    return { ok: false, message: "Failed to load PayFast reconciliation evidence." };
+  }
+}
+
+export async function reconcilePayFastProductionPayment(input: {
+  inboxId: string; basketId: string; transactionId: string; amountMinor: number; evidenceReference: string; evidenceCheckedAt: number;
+}): Promise<Result<{ receiptId: string; applicationState: "pending" }>> {
+  try {
+    const sessionToken = await getRequiredSessionToken();
+    const result = await convex.mutation(api.admin.reconcilePayFastProductionPayment, {
+      sessionToken, inboxId: input.inboxId as any, merchantId: "795495", basketId: input.basketId,
+      transactionId: input.transactionId, amountMinor: input.amountMinor, currency: "PKR",
+      evidenceReference: input.evidenceReference, evidenceCheckedAt: input.evidenceCheckedAt,
+    });
+    return { ok: true, data: result as { receiptId: string; applicationState: "pending" } };
+  } catch (error: any) {
+    console.error("[superAdminService] reconcilePayFastProductionPayment failed");
+    return { ok: false, message: "Merchant Portal evidence could not be reconciled to this payment." };
   }
 }
 
@@ -1673,19 +1679,14 @@ export async function getZoneWithdrawalRequests(
 ): Promise<Result<SuperAdminWithdrawalRequest[]>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const withdrawals = await convex.query(api.admin.listZoneWithdrawalRequests, {
+    const withdrawals = await convex.mutation(api.admin.listZoneWithdrawalRequestsAudited, {
       sessionToken,
       status: input?.status || "pending",
       limit: input?.limit || 50,
     });
-    await recordSuperAdminAuditSafe({
-      action: "view_withdrawals",
-      module: "withdrawals",
-      metadataSafe: { status: input?.status || "pending", count: withdrawals.length },
-    });
     return { ok: true, data: withdrawals as SuperAdminWithdrawalRequest[] };
   } catch (error: any) {
-    console.error("[superAdminService] getZoneWithdrawalRequests error", error);
+    console.error("[superAdminService] getZoneWithdrawalRequests failed");
     return { ok: false, message: "Failed to load withdrawal requests." };
   }
 }
@@ -1695,19 +1696,14 @@ export async function getZoneFinanceSummaries(
 ): Promise<Result<SuperAdminZoneFinanceResult>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const result = await convex.query((api as any).admin.listZoneFinanceSummaries, {
+    const result = await convex.mutation(api.admin.listZoneFinanceSummariesAudited, {
       sessionToken,
       search: input?.search || undefined,
       limit: input?.limit || 50,
     });
-    await recordSuperAdminAuditSafe({
-      action: "view_zone_finance_summaries",
-      module: "withdrawals",
-      metadataSafe: { filtered: Boolean(input?.search), count: result?.rows?.length || 0 },
-    });
     return { ok: true, data: result as SuperAdminZoneFinanceResult };
   } catch (error: any) {
-    console.error("[superAdminService] getZoneFinanceSummaries error", error);
+    console.error("[superAdminService] getZoneFinanceSummaries failed");
     return { ok: false, message: "Failed to load zone finance summaries." };
   }
 }
@@ -1726,7 +1722,7 @@ export async function getZoneWithdrawalRequestsPage(
 ): Promise<Result<SuperAdminPageResult<SuperAdminWithdrawalRequest>>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const result = await convex.query((api as any).admin.listZoneWithdrawalRequestsPage, {
+    const result = await convex.mutation(api.admin.listZoneWithdrawalRequestsPageAudited, {
       sessionToken,
       status: input?.status || "pending",
       limit: input?.limit || 50,
@@ -1736,11 +1732,6 @@ export async function getZoneWithdrawalRequestsPage(
       amountMin: input?.amountMin,
       amountMax: input?.amountMax,
       search: input?.search,
-    });
-    await recordSuperAdminAuditSafe({
-      action: "view_withdrawals",
-      module: "withdrawals",
-      metadataSafe: { status: input?.status || "pending", paginated: true, count: result?.page?.length || 0 },
     });
     return {
       ok: true,
@@ -1753,7 +1744,7 @@ export async function getZoneWithdrawalRequestsPage(
       },
     };
   } catch (error: any) {
-    console.error("[superAdminService] getZoneWithdrawalRequestsPage error", error);
+    console.error("[superAdminService] getZoneWithdrawalRequestsPage failed");
     return { ok: false, message: "Failed to load withdrawal requests." };
   }
 }
@@ -1763,20 +1754,13 @@ export async function getZoneWithdrawalPayoutDetails(
 ): Promise<Result<{ accountNumberFull?: string | null; accountNumberMasked?: string | null; bankName?: string | null }>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const detail = await convex.query((api as any).admin.getZoneWithdrawalPayoutDetails, {
+    const detail = await convex.mutation(api.admin.getZoneWithdrawalPayoutDetailsAudited, {
       sessionToken,
       withdrawalId: withdrawalId as Id<"walletTransactions">,
     });
-    await recordSuperAdminAuditSafe({
-      action: "view_withdrawal_payout_details",
-      module: "withdrawals",
-      targetType: "walletTransaction",
-      targetId: withdrawalId,
-      metadataSafe: { found: Boolean(detail) },
-    });
     return { ok: true, data: detail || {} };
   } catch (error) {
-    console.error("[superAdminService] getZoneWithdrawalPayoutDetails error", error);
+    console.error("[superAdminService] getZoneWithdrawalPayoutDetails failed");
     return { ok: false, message: "Failed to load payout details." };
   }
 }
@@ -1786,7 +1770,7 @@ export async function getAdminPaymentsPage(
 ): Promise<Result<SuperAdminPageResult<AdminPaymentListItem>>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const result = await convex.query((api as any).admin.listPaymentsPageV2, {
+    const result = await convex.mutation(api.admin.listPaymentsPageV2Audited, {
       sessionToken,
       status: input?.status,
       kind: input?.kind,
@@ -1799,16 +1783,6 @@ export async function getAdminPaymentsPage(
       limit: input?.limit ?? 50,
       cursor: input?.cursor ?? null,
     });
-    await recordSuperAdminAuditSafe({
-      action: "view_payment_transaction",
-      module: "payments",
-      metadataSafe: {
-        status: input?.status || "any",
-        kind: input?.kind || "any",
-        paginated: true,
-        count: result?.page?.length || 0,
-      },
-    });
     return {
       ok: true,
       data: {
@@ -1820,8 +1794,34 @@ export async function getAdminPaymentsPage(
       },
     };
   } catch (error: any) {
-    console.error("[superAdminService] getAdminPaymentsPage error", error);
+    console.error("[superAdminService] getAdminPaymentsPage failed");
     return { ok: false, message: "Failed to load payments." };
+  }
+}
+
+export async function getPayFastIpnReviewPage(input?: {
+  state?: "needs_review" | "conflict";
+  cursor?: string | null;
+  numItems?: number;
+}): Promise<Result<SuperAdminPageResult<AdminPayFastIpnReviewRow>>> {
+  try {
+    const sessionToken = await getRequiredSessionToken();
+    const result = await convex.mutation((api as any).admin.listPayFastIpnReviewPage, {
+      sessionToken,
+      state: input?.state,
+      paginationOpts: { numItems: input?.numItems ?? 50, cursor: input?.cursor ?? null },
+    });
+    return {
+      ok: true,
+      data: {
+        page: (result?.page || []) as AdminPayFastIpnReviewRow[],
+        isDone: Boolean(result?.isDone),
+        continueCursor: result?.continueCursor ?? null,
+      },
+    };
+  } catch {
+    console.error("[superAdminService] getPayFastIpnReviewPage failed");
+    return { ok: false, message: "Failed to load PayFast callback review evidence." };
   }
 }
 
@@ -1837,7 +1837,7 @@ export async function getReportsPage(input?: {
 }): Promise<Result<SuperAdminPageResult<SuperAdminReport>>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const result = await convex.query((api as any).admin.listReportsPage, {
+    const result = await convex.mutation(api.admin.listReportsPageAudited, {
       sessionToken,
       status: input?.status,
       typeGroup: input?.typeGroup,
@@ -1847,11 +1847,6 @@ export async function getReportsPage(input?: {
       search: input?.search,
       limit: input?.limit || 50,
       cursor: input?.cursor ?? null,
-    });
-    await recordSuperAdminAuditSafe({
-      action: "view_reports",
-      module: "reports",
-      metadataSafe: { status: input?.status || "all", paginated: true, count: result?.page?.length || 0 },
     });
     return {
       ok: true,
@@ -1864,7 +1859,7 @@ export async function getReportsPage(input?: {
       },
     };
   } catch (error: any) {
-    console.error("[superAdminService] getReportsPage error", error);
+    console.error("[superAdminService] getReportsPage failed");
     return { ok: false, message: "Failed to load reports." };
   }
 }
@@ -1879,7 +1874,7 @@ export async function approveZoneWithdrawal(withdrawalId: string): Promise<Super
     clearSuperAdminCache();
     return result as SuperAdminWithdrawalDecisionResult;
   } catch (error: any) {
-    console.error("[superAdminService] approveZoneWithdrawal error", error);
+    console.error("[superAdminService] approveZoneWithdrawal failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to approve withdrawal.") };
   }
 }
@@ -1898,7 +1893,7 @@ export async function rejectZoneWithdrawal(
     clearSuperAdminCache();
     return result as SuperAdminWithdrawalDecisionResult;
   } catch (error: any) {
-    console.error("[superAdminService] rejectZoneWithdrawal error", error);
+    console.error("[superAdminService] rejectZoneWithdrawal failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to reject withdrawal.") };
   }
 }
@@ -1906,14 +1901,13 @@ export async function rejectZoneWithdrawal(
 export async function getSuperAdminMatchrooms(): Promise<Result<SuperAdminMatchroom[]>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const rooms = await convex.query(api.admin.listSuperAdminMatchrooms, {
+    const rooms = await convex.mutation(api.admin.listSuperAdminMatchroomsAudited, {
       sessionToken,
       limit: 150,
     });
-    await recordSuperAdminAuditSafe({ action: "view_matchrooms", module: "matchrooms", metadataSafe: { count: rooms.length } });
     return { ok: true, data: rooms as SuperAdminMatchroom[] };
   } catch (error: any) {
-    console.error("[superAdminService] getSuperAdminMatchrooms error", error);
+    console.error("[superAdminService] getSuperAdminMatchrooms failed");
     return { ok: false, message: "Failed to load matchrooms." };
   }
 }
@@ -1924,15 +1918,10 @@ export async function getSuperAdminMatchroomsPage(input?: {
 }): Promise<Result<SuperAdminPageResult<SuperAdminMatchroom>>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const result = await convex.query((api as any).admin.listSuperAdminMatchroomsPage, {
+    const result = await convex.mutation(api.admin.listSuperAdminMatchroomsPageAudited, {
       sessionToken,
       limit: input?.limit || 50,
       cursor: input?.cursor ?? null,
-    });
-    await recordSuperAdminAuditSafe({
-      action: "view_matchrooms",
-      module: "matchrooms",
-      metadataSafe: { paginated: true, count: result?.page?.length || 0 },
     });
     return {
       ok: true,
@@ -1944,7 +1933,7 @@ export async function getSuperAdminMatchroomsPage(input?: {
       },
     };
   } catch (error: any) {
-    console.error("[superAdminService] getSuperAdminMatchroomsPage error", error);
+    console.error("[superAdminService] getSuperAdminMatchroomsPage failed");
     return { ok: false, message: "Failed to load matchrooms." };
   }
 }
@@ -1952,20 +1941,13 @@ export async function getSuperAdminMatchroomsPage(input?: {
 export async function getSuperAdminMatchroomById(matchroomId: string): Promise<Result<SuperAdminMatchroom | null>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const room = await convex.query(api.admin.getSuperAdminMatchroomById, {
+    const room = await convex.mutation(api.admin.getSuperAdminMatchroomByIdAudited, {
       sessionToken,
       matchroomId: matchroomId as Id<"matchrooms">,
     });
-    await recordSuperAdminAuditSafe({
-      action: "view_matchroom",
-      module: "matchrooms",
-      targetType: "matchroom",
-      targetId: matchroomId,
-      metadataSafe: { found: Boolean(room) },
-    });
     return { ok: true, data: room as SuperAdminMatchroom | null };
   } catch (error: any) {
-    console.error("[superAdminService] getSuperAdminMatchroomById error", error);
+    console.error("[superAdminService] getSuperAdminMatchroomById failed");
     return { ok: false, message: "Failed to load matchroom." };
   }
 }
@@ -1973,20 +1955,13 @@ export async function getSuperAdminMatchroomById(matchroomId: string): Promise<R
 export async function getReportById(reportId: string): Promise<Result<SuperAdminReport | null>> {
   try {
     const sessionToken = await getRequiredSessionToken();
-    const report = await convex.query(api.admin.getReportById, {
+    const report = await convex.mutation(api.admin.getReportByIdAudited, {
       sessionToken,
       reportId: reportId as Id<"reports">,
     });
-    await recordSuperAdminAuditSafe({
-      action: "view_report",
-      module: "reports",
-      targetType: "report",
-      targetId: reportId,
-      metadataSafe: { found: Boolean(report) },
-    });
     return { ok: true, data: report as SuperAdminReport | null };
   } catch (error: any) {
-    console.error("[superAdminService] getReportById error", error);
+    console.error("[superAdminService] getReportById failed");
     return { ok: false, message: "Failed to load report." };
   }
 }
@@ -2007,7 +1982,7 @@ export async function setZoneStatus(
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] setZoneStatus error", error);
+    console.error("[superAdminService] setZoneStatus failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to update zone status.") };
   }
 }
@@ -2038,7 +2013,7 @@ export async function retryZoneMigration(zoneId: string): Promise<BasicResult> {
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] retryZoneMigration error", error);
+    console.error("[superAdminService] retryZoneMigration failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to retry zone migration.") };
   }
 }
@@ -2063,7 +2038,7 @@ export async function updateReportStatus(
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] updateReportStatus error", error);
+    console.error("[superAdminService] updateReportStatus failed");
     return { ok: false, message: "Failed to update report status." };
   }
 }
@@ -2079,7 +2054,7 @@ export async function addReportModerationNote(reportId: string, note: string): P
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] addReportModerationNote error", error);
+    console.error("[superAdminService] addReportModerationNote failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to add moderation note.") };
   }
 }
@@ -2095,7 +2070,7 @@ export async function warnReportedUser(reportId: string, note: string): Promise<
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] warnReportedUser error", error);
+    console.error("[superAdminService] warnReportedUser failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to warn user.") };
   }
 }
@@ -2111,7 +2086,7 @@ export async function warnReportedZoneAdmin(reportId: string, note: string): Pro
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] warnReportedZoneAdmin error", error);
+    console.error("[superAdminService] warnReportedZoneAdmin failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to warn zone admin.") };
   }
 }
@@ -2132,7 +2107,7 @@ export async function suspendReportedUser(
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] suspendReportedUser error", error);
+    console.error("[superAdminService] suspendReportedUser failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to suspend user.") };
   }
 }
@@ -2147,7 +2122,7 @@ export async function reactivateReportedUser(reportId: string): Promise<BasicRes
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] reactivateReportedUser error", error);
+    console.error("[superAdminService] reactivateReportedUser failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to reactivate user.") };
   }
 }
@@ -2163,7 +2138,7 @@ export async function flagReportedZone(reportId: string, note?: string): Promise
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] flagReportedZone error", error);
+    console.error("[superAdminService] flagReportedZone failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to flag zone.") };
   }
 }
@@ -2179,7 +2154,7 @@ export async function suspendReportedZone(reportId: string, reason: string): Pro
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] suspendReportedZone error", error);
+    console.error("[superAdminService] suspendReportedZone failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to suspend zone.") };
   }
 }
@@ -2194,7 +2169,7 @@ export async function reactivateReportedZone(reportId: string): Promise<BasicRes
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] reactivateReportedZone error", error);
+    console.error("[superAdminService] reactivateReportedZone failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to reactivate zone.") };
   }
 }
@@ -2210,7 +2185,7 @@ export async function markReportedMatchroomForReview(reportId: string, note?: st
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] markReportedMatchroomForReview error", error);
+    console.error("[superAdminService] markReportedMatchroomForReview failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to flag matchroom for review.") };
   }
 }
@@ -2229,7 +2204,7 @@ export async function cancelReportedMatchroom(reportId: string, reason: string):
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] cancelReportedMatchroom error", error);
+    console.error("[superAdminService] cancelReportedMatchroom failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to cancel matchroom.") };
   }
 }
@@ -2248,7 +2223,7 @@ export async function updateUserRole(
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] updateUserRole error", error);
+    console.error("[superAdminService] updateUserRole failed");
     return { ok: false, message: "Failed to update user role." };
   }
 }
@@ -2273,30 +2248,7 @@ export async function setUserSuspension(
     clearSuperAdminCache();
     return { ok: true };
   } catch (error: any) {
-    console.error("[superAdminService] setUserSuspension error", error);
+    console.error("[superAdminService] setUserSuspension failed");
     return { ok: false, message: getUserFacingErrorMessage(error, "Failed to update user suspension.") };
-  }
-}
-
-export async function bootstrapInitialSuperAdmin(input: {
-  password: string;
-  fullName?: string;
-  username?: string;
-  phone?: string;
-}): Promise<Result<{ created: boolean; email: string; message: string }>> {
-  try {
-    const result = await convex.mutation(api.admin.bootstrapInitialSuperAdmin, input);
-    clearSuperAdminCache();
-    return {
-      ok: true,
-      data: {
-        created: Boolean((result as any).created),
-        email: String((result as any).email),
-        message: String((result as any).message),
-      },
-    };
-  } catch (error: any) {
-    console.error("[superAdminService] bootstrapInitialSuperAdmin error", error);
-    return { ok: false, message: "Failed to bootstrap super admin." };
   }
 }

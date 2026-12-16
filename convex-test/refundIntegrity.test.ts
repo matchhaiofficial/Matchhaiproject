@@ -19,7 +19,7 @@ async function fixture() {
   const refund = (amount: number, reference = "synthetic-refund") => ({
     userId: owner, amount, reference, metadata: { source: "matchroom_create_refund", originalReference: "synthetic-purchase", originalTransactionId: String(originalId) },
   });
-  const state = () => t.run(async (ctx) => ({ users: await ctx.db.query("users").take(10), rows: await ctx.db.query("walletTransactions").take(400) }));
+  const state = () => t.run(async (ctx) => ({ users: await ctx.db.query("users").take(10), rows: await ctx.db.query("walletTransactions").take(400), refunds: await ctx.db.query("paymentRefunds").take(100) }));
   return { t, owner, other, originalId, refund, state };
 }
 
@@ -82,7 +82,13 @@ describe("refund original payment integrity", () => {
     await expect(t.mutation(internal.wallet.refundFunds, refund(21, "over-refund"))).rejects.toThrow();
     expect(await state()).toEqual(partial);
     await t.mutation(internal.wallet.refundFunds, refund(20, "final-refund"));
-    expect((await state()).users.find((u) => u._id === owner)?.walletBalance).toBe(150);
+    const final = await state();
+    expect(final.users.find((u) => u._id === owner)?.walletBalance).toBe(150);
+    expect(final.refunds).toHaveLength(2);
+    expect(final.refunds.map((row) => row.amountMinor).sort()).toEqual([2000, 3000]);
+    expect(final.refunds.every((row) => row.kind === "internal_wallet" && row.status === "completed")).toBe(true);
+    expect(final.refunds.every((row) => final.rows.some((ledger) => ledger._id === row.originalWalletTransactionId && ledger.type === "withdrawal"))).toBe(true);
+    expect(final.refunds.every((row) => final.rows.some((ledger) => ledger._id === row.refundWalletTransactionId && ledger.type === "refund" && ledger.status === "completed"))).toBe(true);
   });
 
   test("conflicting source identifiers reject without writing", async () => {

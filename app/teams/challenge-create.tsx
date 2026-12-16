@@ -616,7 +616,7 @@ export default function TeamChallengeCreateScreen() {
             showToast({
                 type: "success",
                 title: "Challenge created",
-                message: `Pay PKR ${captainPaymentAmount} for ${challengerTeam.name} to hold your team's spot.`,
+                message: `Pay PKR ${captainPaymentAmount} for ${challengerTeam.name} to hold your team's spot. Payment options are on the challenge page.`,
             });
             router.replace(`/teams/challenge?id=${newChallengeId}` as any);
             return;

@@ -10,7 +10,7 @@ import { COLORS } from "../../src/theme";
 import { getDefaultSignedInRoute, isZoneAccount, isSuperAdminProfile } from "../../src/utils/accountRouting";
 
 export default function PlayerLayout() {
-  const { user, loading } = useAuth();
+  const { user, loading, profileLoading } = useAuth();
   const pathname = usePathname();
   const resetLoginForm = useLoginFormStore((state) => state.reset);
   const registrationPhase = useOnboardingStore((state) => state.registrationPhase);
@@ -27,7 +27,7 @@ export default function PlayerLayout() {
     }
   }, [isSuperAdmin, isZoneUser, loading, registrationPhase, resetLoginForm, resetOnboarding, user]);
 
-  if (loading) {
+  if (loading || profileLoading) {
     return (
       <View
         style={{

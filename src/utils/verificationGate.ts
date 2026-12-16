@@ -1,4 +1,5 @@
 import { Alert } from "react-native";
+import Constants from "expo-constants";
 import Toast from "react-native-toast-message";
 
 import type { AuthUser } from "../lib/auth-client";
@@ -13,18 +14,31 @@ export const KYC_VERIFICATION_DASHBOARD_DETAIL_MESSAGE =
 export const KYC_VERIFICATION_PENDING_MESSAGE =
   "Your verification is under review. MatchHai gameplay features unlock after approval; profile settings and help remain available.";
 
-export function isKycVerificationBypassEnabled(): boolean {
-  return (
-    __DEV__ && (
-      process.env.EXPO_PUBLIC_SKIP_KYC_VERIFICATION === "1" ||
-      process.env.EXPO_PUBLIC_SKIP_PHONE_OTP === "1"
-    )
-  );
+type QaVerificationProfile = {
+  isDemo?: boolean;
+  seedSource?: string;
+  qaVerificationExemption?: string;
+};
+
+export function isSyntheticQaVerificationExempt(
+  profile?: QaVerificationProfile | null,
+  qaRuntime = Constants.expoConfig?.extra?.appVariant === "qa"
+    && process.env.EXPO_PUBLIC_ENV === "development"
+    && process.env.EXPO_PUBLIC_CONVEX_URL === "https://hip-newt-300.convex.cloud"
+    && process.env.EXPO_PUBLIC_CONVEX_SITE_URL === "https://hip-newt-300.convex.site",
+): boolean {
+  return qaRuntime
+    && profile?.isDemo === true
+    && profile.seedSource === "permanent_dev_manual_qa_2026"
+    && profile.qaVerificationExemption === "manual_qa_hip_newt_300";
 }
 
-export function isKycAccessAllowed(status?: string | null): boolean {
-  if (isKycVerificationBypassEnabled()) return true;
-  return status === "verified";
+export function isKycAccessAllowed(
+  status?: string | null,
+  profile?: QaVerificationProfile | null,
+  qaRuntime?: boolean,
+): boolean {
+  return status === "verified" || isSyntheticQaVerificationExempt(profile, qaRuntime);
 }
 
 export function isKycReviewActive(status?: string | null): boolean {
@@ -32,11 +46,10 @@ export function isKycReviewActive(status?: string | null): boolean {
 }
 
 export function isUserFullyVerified(_authUser?: AuthUser | null, userProfile?: UserProfile | null): boolean {
-  return isKycAccessAllowed(userProfile?.kycVerificationStatus);
+  return isKycAccessAllowed(userProfile?.kycVerificationStatus, userProfile);
 }
 
 export function showKycVerificationRequiredToast() {
-  if (isKycVerificationBypassEnabled()) return;
   Toast.show({
     type: "warning",
     text1: "Verify your identity",
@@ -48,6 +61,5 @@ export function showKycVerificationRequiredToast() {
 }
 
 export function showKycVerificationRequiredAlert() {
-  if (isKycVerificationBypassEnabled()) return;
   Alert.alert("Verify your identity", KYC_VERIFICATION_REQUIRED_MESSAGE, [{ text: "OK" }]);
 }
