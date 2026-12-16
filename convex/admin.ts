@@ -7439,10 +7439,10 @@ export const bootstrapInitialSuperAdmin = internalMutation({
     const authorization = String(env.MATCHHAI_INITIAL_SUPER_ADMIN_BOOTSTRAP_AUTHORIZATION || "");
     if (
       env.MATCHHAI_INITIAL_SUPER_ADMIN_BOOTSTRAP_ENABLED !== "1"
-      || env.MATCHHAI_INITIAL_SUPER_ADMIN_BOOTSTRAP_DEPLOYMENT !== "dev:ardent-lynx-28"
+      || env.MATCHHAI_INITIAL_SUPER_ADMIN_BOOTSTRAP_DEPLOYMENT !== "dev:hip-newt-300"
       || String(env.MATCHHAI_ENV || "").trim().toLowerCase() !== "development"
-      || cloudUrl !== "https://ardent-lynx-28.convex.cloud"
-      || siteUrl !== "https://ardent-lynx-28.convex.site"
+      || cloudUrl !== "https://hip-newt-300.convex.cloud"
+      || siteUrl !== "https://hip-newt-300.convex.site"
       || !email.endsWith("@matchhai.com")
       || tempPassword.length < 16
       || authorization.length < 32
@@ -7470,7 +7470,7 @@ export const bootstrapInitialSuperAdmin = internalMutation({
 
     await ctx.db.insert("superAdminBootstrapClaims", {
       bootstrapId: "primary_staging_super_admin",
-      deploymentId: "dev:ardent-lynx-28",
+      deploymentId: "dev:hip-newt-300",
       claimedAt: Date.now(),
     });
     const userId = await createSeparateSuperAdminAccount(ctx, {
@@ -7500,12 +7500,12 @@ const TASK09_QA_SUPER_ADMIN_02_EMAIL = "qa.superadmin02@matchhai.demo";
 function assertTask09QaSuperAdminStagingEnvironment() {
   const env = process.env;
   if (
-    env.MATCHHAI_TASK09_QA_SUPER_ADMIN_DEPLOYMENT !== "dev:ardent-lynx-28"
+    env.MATCHHAI_TASK09_QA_SUPER_ADMIN_DEPLOYMENT !== "dev:hip-newt-300"
     || String(env.MATCHHAI_ENV || "").trim().toLowerCase() !== "development"
-    || String(env.CONVEX_CLOUD_URL || "").trim() !== "https://ardent-lynx-28.convex.cloud"
-    || String(env.CONVEX_SITE_URL || "").trim() !== "https://ardent-lynx-28.convex.site"
+    || String(env.CONVEX_CLOUD_URL || "").trim() !== "https://hip-newt-300.convex.cloud"
+    || String(env.CONVEX_SITE_URL || "").trim() !== "https://hip-newt-300.convex.site"
   ) {
-    throw new Error("TASK-09 Super Admin QA provisioning is restricted to ardent-lynx-28 development.");
+    throw new Error("TASK-09 Super Admin QA provisioning is restricted to hip-newt-300 development.");
   }
 }
 
@@ -7545,7 +7545,7 @@ export const provisionTask09QaSuperAdmin = internalMutation({
 
     await ctx.db.insert("superAdminBootstrapClaims", {
       bootstrapId: "task09_qa_super_admin",
-      deploymentId: "dev:ardent-lynx-28",
+      deploymentId: "dev:hip-newt-300",
       claimedAt: Date.now(),
     });
     const userId = await createSeparateSuperAdminAccount(ctx, {
@@ -7817,11 +7817,11 @@ export const promoteTask09QaSuperAdmin02 = internalMutation({
   handler: async (ctx) => {
     const env = process.env;
     if (
-      env.MATCHHAI_TASK09_QA02_DEPLOYMENT !== "dev:ardent-lynx-28"
+      env.MATCHHAI_TASK09_QA02_DEPLOYMENT !== "dev:hip-newt-300"
       || String(env.MATCHHAI_ENV || "").trim().toLowerCase() !== "development"
-      || String(env.CONVEX_CLOUD_URL || "").trim() !== "https://ardent-lynx-28.convex.cloud"
-      || String(env.CONVEX_SITE_URL || "").trim() !== "https://ardent-lynx-28.convex.site"
-    ) throw new Error("TASK-09 QA02 promotion is restricted to ardent-lynx-28 development.");
+      || String(env.CONVEX_CLOUD_URL || "").trim() !== "https://hip-newt-300.convex.cloud"
+      || String(env.CONVEX_SITE_URL || "").trim() !== "https://hip-newt-300.convex.site"
+    ) throw new Error("TASK-09 QA02 promotion is restricted to hip-newt-300 development.");
     if (env.MATCHHAI_TASK09_QA02_PROMOTION_ENABLED !== "1") {
       throw new Error("TASK-09 QA02 promotion is not currently authorized.");
     }
@@ -7894,7 +7894,7 @@ export const promoteTask09QaSuperAdmin02 = internalMutation({
     }
     if (!profile) throw new Error("Failed to establish the linked QA02 profile.");
     await ctx.db.insert("superAdminBootstrapClaims", {
-      bootstrapId: claimId, deploymentId: "dev:ardent-lynx-28", claimedAt: now,
+      bootstrapId: claimId, deploymentId: "dev:hip-newt-300", claimedAt: now,
     });
     await ctx.db.insert("superAdminAuditLogs", {
       superAdminName: "Authorized TASK-09 staging QA promotion",

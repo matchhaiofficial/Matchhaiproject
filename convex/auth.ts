@@ -14,13 +14,15 @@ export const authComponent = createClient<DataModel>(components.betterAuth);
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
 const RESEND_FROM_EMAIL = process.env.RESEND_FROM_EMAIL || "MatchHai <no-reply@matchhai.com>";
-const DEFAULT_SITE_URL = process.env.EXPO_PUBLIC_CONVEX_SITE_URL || process.env.APP_BASE_URL || "";
-const TRUSTED_ORIGINS = [
-  "matchhai://",
+const DEFAULT_SITE_URL = process.env.EXPO_PUBLIC_CONVEX_SITE_URL || process.env.CONVEX_SITE_URL || process.env.APP_BASE_URL || "";
+const IS_PRODUCTION_ENVIRONMENT = [process.env.MATCHHAI_ENV, process.env.APP_ENV]
+  .some((value) => ["prod", "production"].includes(String(value || "").trim().toLowerCase()));
+const CONFIGURED_TRUSTED_ORIGINS = String(process.env.TRUSTED_ORIGINS || "")
+  .split(/[\s,]+/)
+  .map((value) => value.trim())
+  .filter(Boolean);
+const LOCAL_DEVELOPMENT_ORIGINS = IS_PRODUCTION_ENVIRONMENT ? [] : [
   "exp://",
-  DEFAULT_SITE_URL,
-  process.env.APP_BASE_URL,
-  process.env.EXPO_PUBLIC_APP_WEB_URL,
   "http://localhost",
   "http://localhost:8081",
   "http://localhost:8082",
@@ -30,6 +32,14 @@ const TRUSTED_ORIGINS = [
   "http://127.0.0.1:8082",
   "http://127.0.0.1:19000",
   "http://127.0.0.1:19006",
+];
+const TRUSTED_ORIGINS = [
+  ...CONFIGURED_TRUSTED_ORIGINS,
+  `${String(process.env.EXPO_PUBLIC_APP_SCHEME || "matchhai").trim() || "matchhai"}://`,
+  DEFAULT_SITE_URL,
+  process.env.APP_BASE_URL,
+  process.env.EXPO_PUBLIC_APP_WEB_URL,
+  ...LOCAL_DEVELOPMENT_ORIGINS,
 ].filter((value, index, array): value is string => Boolean(value) && array.indexOf(value) === index);
 
 async function sendResendEmail(input: { to: string; subject: string; text: string; html?: string }) {

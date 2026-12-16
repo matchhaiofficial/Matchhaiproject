@@ -48,11 +48,12 @@ describe("Easypaisa capability gating", () => {
     expect(source.slice(source.indexOf("export const syncTransactionStatus"), source.indexOf("export const syncTransactionStatus") + 1200)).toContain("ensurePaymentConfig();");
   });
 
-  it("keeps the QA payment option visibly disabled before any provider action", () => {
+  it("keeps retired Easypaisa out of checkout and wallet screens", () => {
     const source = fs.readFileSync(path.join(process.cwd(), "app/matchrooms/book/pay/[intentId].tsx"), "utf8");
-    expect(source).toContain("api.easypaisa.getCapability");
-    expect(source).toContain("disabled={!easypaisaAvailable}");
-    expect(source).toContain("Easypaisa unavailable");
-    expect(fs.readFileSync(path.join(process.cwd(), "app/(player)/wallet.tsx"), "utf8")).toContain("!easypaisaAvailable");
+    expect(source).toContain("PayFastDomainCheckoutPanel");
+    expect(source).not.toContain("api.easypaisa.getCapability");
+    const wallet = fs.readFileSync(path.join(process.cwd(), "app/(player)/wallet.tsx"), "utf8");
+    expect(wallet).toContain("PayFast wallet top-up");
+    expect(wallet).not.toContain("easypaisaAvailable");
   });
 });

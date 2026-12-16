@@ -17,7 +17,7 @@ async function fixture() {
     const userId = await ctx.db.insert("users", user("seat_payer"));
     const otherId = await ctx.db.insert("users", user("seat_other"));
     const roomId = await ctx.db.insert("matchrooms", { hostUid: String(otherId), hostName: "seat_other", game: "cs2", title: "Synthetic Seat", status: "open",
-      maxPlayers: 2, currentPlayers: 0, players: [], playerUids: [], pricing: { perPlayer: 15, currency: "PKR" },
+      maxPlayers: 4, currentPlayers: 1, players: [{ uid: String(otherId), username: "seat_other", joinedAt: 1 }], playerUids: [String(otherId)], captainUidA: String(otherId), pricing: { perPlayer: 15, currency: "PKR" },
       slotsA: [{ slotId: "A1", status: "open" }], slotsB: [{ slotId: "B1", status: "open" }],
       scheduledStartAt: Date.now() + 5 * 86400000, createdAt: 1, updatedAt: 1 });
     const intentId = await ctx.db.insert("bookingIntents", { matchroomId: roomId, createdByUid: userId, side: "A", selectedSlots: [0], selectedSlotIds: ["A1"],
@@ -118,7 +118,10 @@ describe("seat confirmation notification read boundary", () => {
       if (!owner) throw new Error("Missing fixture captain");
       const { _id, _creationTime, ...fields } = owner;
       const captainB = await ctx.db.insert("users", { ...fields, authId: "captain_b", email: "captain_b@example.test", username: "captain_b", usernameLower: "captain_b" });
-      await ctx.db.patch(f.roomId, { captainUidA: String(f.otherId), captainUidB: String(captainB) });
+      const room = await ctx.db.get(f.roomId);
+      await ctx.db.patch(f.roomId, { captainUidA: String(f.otherId), captainUidB: String(captainB),
+        players: [...(room?.players || []), { uid: String(captainB), username: "captain_b", joinedAt: 1 }],
+        playerUids: [...(room?.playerUids || []), String(captainB)], currentPlayers: 2 });
       const data = { requesterUid: String(f.userId), approvalRequired: true, requiredCaptainUids: [String(f.otherId), String(captainB)] };
       await ctx.db.insert("notifications", { toUid: f.otherId, fromUid: f.userId, matchroomId: f.roomId, type: "match.join_request", status: "accepted", data, createdAt: 1, updatedAt: 1 });
       return await ctx.db.insert("notifications", { toUid: captainB, fromUid: f.userId, matchroomId: f.roomId, type: "match.join_request", status: "pending", data, createdAt: 1, updatedAt: 1 });
@@ -136,7 +139,10 @@ describe("seat confirmation notification read boundary", () => {
       if (!owner) throw new Error("Missing fixture captain");
       const { _id, _creationTime, ...fields } = owner;
       const captainB = await ctx.db.insert("users", { ...fields, authId: "captain_b", email: "captain_b@example.test", username: "captain_b", usernameLower: "captain_b" });
-      await ctx.db.patch(f.roomId, { captainUidA: String(f.otherId), captainUidB: String(captainB) });
+      const room = await ctx.db.get(f.roomId);
+      await ctx.db.patch(f.roomId, { captainUidA: String(f.otherId), captainUidB: String(captainB),
+        players: [...(room?.players || []), { uid: String(captainB), username: "captain_b", joinedAt: 1 }],
+        playerUids: [...(room?.playerUids || []), String(captainB)], currentPlayers: 2 });
       const data = { requesterUid: String(f.userId), approvalRequired: true, requiredCaptainUids: [String(f.otherId), String(captainB)] };
       const base = { fromUid: f.userId, matchroomId: f.roomId, type: "match.join_request", status: "pending" as const, data, createdAt: 1, updatedAt: 1 };
       return { captainB, first: await ctx.db.insert("notifications", { ...base, toUid: f.otherId }), second: await ctx.db.insert("notifications", { ...base, toUid: captainB }) };
@@ -201,7 +207,10 @@ describe("seat confirmation notification read boundary", () => {
     const target = await f.t.run(async (ctx) => {
       const captainB = await ctx.db.insert("users", { authId: "captain_b", email: "captain_b@example.test", fullName: "Captain B", username: "captain_b", usernameLower: "captain_b", accountType: "player",
         isOnline: false, kycVerificationStatus: "verified", createdAt: 1, updatedAt: 1 });
-      await ctx.db.patch(f.roomId, { captainUidA: String(f.otherId), captainUidB: String(captainB) });
+      const room = await ctx.db.get(f.roomId);
+      await ctx.db.patch(f.roomId, { captainUidA: String(f.otherId), captainUidB: String(captainB),
+        players: [...(room?.players || []), { uid: String(captainB), username: "captain_b", joinedAt: 1 }],
+        playerUids: [...(room?.playerUids || []), String(captainB)], currentPlayers: 2 });
       await ctx.db.insert("notifications", { toUid: captainB, matchroomId: f.roomId, type: "match_join_request", status: "accepted",
         data: { requesterUid: String(f.userId), approvalRequired: true }, createdAt: 1, updatedAt: 1 });
       return await ctx.db.insert("notifications", { toUid: f.otherId, fromUid: f.userId, matchroomId: f.roomId, type: "match.join_request", status: "pending",

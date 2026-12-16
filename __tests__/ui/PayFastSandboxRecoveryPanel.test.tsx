@@ -33,7 +33,7 @@ let launchCheckout: jest.Mock;
 beforeEach(async () => {
   await AsyncStorage.clear();
   prepareAttempt = jest.fn(async () => ({ attempt: { basketId: "PF-payfast-intent" } }));
-  launchCheckout = jest.fn(async () => ({ launchUrl: "https://ardent-lynx-28.convex.site/payments/payfast/launch?attemptId=payfast-attempt#opaque", attemptId: "payfast-attempt", expiresAt: Date.now() + 1000 }));
+  launchCheckout = jest.fn(async () => ({ launchUrl: "https://hip-newt-300.convex.site/payments/payfast/launch?attemptId=payfast-attempt#opaque", attemptId: "payfast-attempt", expiresAt: Date.now() + 1000 }));
   history = { page: [row], isDone: true, continueCursor: "" };
   (useMutation as jest.Mock).mockImplementation((reference) => {
     const name = getFunctionName(reference);
@@ -96,7 +96,7 @@ test("prepares an owner sandbox attempt without requesting payment", async () =>
 test("opens the single PKR 100 launch in the system browser and keeps returns unverified", async () => {
   history = { page: [{ ...row, amountMinor: 10000, checkoutState: "not_requested", callbackEvidence: "none" }],
     isDone: true, continueCursor: "" };
-  launchCheckout.mockResolvedValue({ launchUrl: "https://ardent-lynx-28.convex.site/payments/payfast/launch?attemptId=payfast-attempt#opaque", attemptId: row.attemptId, expiresAt: Date.now() + 1000 });
+  launchCheckout.mockResolvedValue({ launchUrl: "https://hip-newt-300.convex.site/payments/payfast/launch?attemptId=payfast-attempt#opaque", attemptId: row.attemptId, expiresAt: Date.now() + 1000 });
   const user = userEvent.setup();
   render(<PayFastSandboxRecoveryPanel enabled ownerId="wallet-owner" />);
   await waitFor(() => expect(screen.getByRole("button", { name: "Start one PKR 100 UAT checkout" })).toBeEnabled());

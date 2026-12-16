@@ -563,7 +563,7 @@ describe("matchroom funding authority", () => {
           { uid: String(userId), username: "room_owner", joinedAt: 1 },
           { uid: String(otherId), username: "start_match_player", joinedAt: 1 },
         ],
-        playerUids: [String(userId), String(otherId)], pricing: { perPlayer: 15, currency: "PKR" },
+        playerUids: [String(userId), String(otherId)], captainUidA: String(userId), pricing: { perPlayer: 15, currency: "PKR" },
         slotsA: [], slotsB: [], scheduledStartAt: Date.now() - 1000, createdAt: 1, updatedAt: 1,
       });
       const intentId = await ctx.db.insert("bookingIntents", {

@@ -1,8 +1,10 @@
 # TASK-10 — Final Security and Partner QA Handover
 
+> **Continuation on 2026-12-17:** This handover records the 2026-12-16 checkpoint. Its deployment, OTP, callback, and environment statements are historical. The current configuration and campaign outcomes are recorded in [Production QA Continuation](PRODUCTION_QA_CONTINUATION_2026-12-17.md), [Execution Log](AUTONOMOUS_QA_EXECUTION_LOG.md), [Coverage Matrix](AUTONOMOUS_QA_COVERAGE_MATRIX.md), and [Defect Register](AUTONOMOUS_QA_DEFECT_REGISTER.md).
+
 Date: 2026-12-16  
 Candidate branch: `feature/task10-final-delivery`  
-Latest reviewed candidate commit: `c35fa6fc34ceff000a1ab3d97b0fc42978896bb7`
+Build source commit submitted to EAS: `addead0a6f3629e5984b9040922bdf8262889a1f`
 Candidate code commit deployed: `5e7e1f99c7eece93b29951f3bc248509ce830970`  
 Public recovery endpoint removal commit: `33d329980cc2f7be28b88ce3c7d5165ddade69b6`  
 Development deployment: `hip-newt-300` (Convex reported functions ready at 2026-12-16 12:28:43 PKT)  
@@ -49,7 +51,9 @@ Read-only Convex inspection of `hip-newt-300` returned:
 
 ## APK status
 
-The existing APK was preserved before any artifact change. Its SHA-256 is `FD3AE51EB55203D1576C6E7DF6BADF8689530FB713DE7703932A4614A948FE86`, size 137,852,594 bytes, package `com.ovaisto.matchhai.qa`, and on-disk timestamp 2026-12-15 18:50:53 UTC. The deployment App Links fingerprint matches the previously recorded QA signing fingerprint. Current local `apksigner` could not run because Java is unavailable; the prior APK’s certificate was not freshly verified.
+The prior APK was archived before replacement with SHA-256 `FD3AE51EB55203D1576C6E7DF6BADF8689530FB713DE7703932A4614A948FE86` and size 137,852,594 bytes. EAS build `967987cb-764c-4e91-9ef8-cbd5d94f2474` finished for exact source commit `addead0a6f3629e5984b9040922bdf8262889a1f`; its internal APK is at `D:\matchhai_payfast\artifacts\partner-qa\Matchhai-QA-Android.apk` (137,860,478 bytes, SHA-256 `B26F6B89683E3439B44F23C239DBADAAE77FD7D1E5BFB5D3B340FA790363CF44`). Android SDK `aapt` verified label `Matchhai QA`, package `com.ovaisto.matchhai.qa`, version `1.0.1`; `zipalign` verification passed. Its signing-block certificate SHA-256 is `96729a2cc9c9f933af508e4a7079c7074505d579a6024776f42ec5b7c0f4ddd1`, matching the new EAS-managed QA key. `apksigner verify` could not run because Java is unavailable.
 
-The embedded bundle still references `happy-otter-123.convex.cloud`; this APK is not the final partner distribution artifact. EAS access is confirmed for `@matchhai/matchhai` project `cc63aac8-7e68-4dbc-9e95-c59e145fb7b4` ([dashboard](https://expo.dev/accounts/matchhai/projects/matchhai)). The resolved QA profile uses package `com.ovaisto.matchhai.qa`, development backend `hip-newt-300`, isolated EAS Update channel `qa`, and `developmentClient: false`. EAS reports no Android credentials for the QA package. Local SDK tools are present, but bounded searches found only debug keystores and no established QA signing key. No replacement key was generated and no build was started, as required. No emulator or physical device was attached. Distribution remains on hold until the established QA signing key is recovered or the Founder explicitly decides to authorize a new QA signing identity.
+Static inspection found the configured backend URLs `https://hip-newt-300.convex.cloud` and `https://hip-newt-300.convex.site`. The obsolete host text appears once only in Convex SDK diagnostic example text, not as an endpoint or fallback. The APK has a bundled React Native JS bundle, uses no development client, and is configured for isolated update channel `qa`. QA package `com.ovaisto.matchhai.qa` differs from public package `com.ovaisto.matchhai`. `hip-newt-300` serves the new fingerprint for the QA package in Digital Asset Links (HTTP 200); production association configuration was not changed. The AVD remained ADB-unauthorized and no physical device was connected, so installation, startup, and runtime routing could not be tested. See the [release notes](../../artifacts/partner-qa/Matchhai-QA-Release-Notes.md) and [known issues](../../artifacts/partner-qa/Matchhai-QA-Known-Issues.md).
+
+The EAS-managed keystore is the system of record. An authorized `@matchhai` maintainer can recover it using `eas credentials --platform android`, selecting profile `qa` → Keystore → Download existing keystore, then storing any export in the organization's encrypted secrets vault. Never commit or leave exported credentials in the repository. Expo documents that automatically managed credentials are stored on its servers and re-used for subsequent builds ([managed credentials](https://docs.expo.dev/app-signing/managed-credentials/)).
 

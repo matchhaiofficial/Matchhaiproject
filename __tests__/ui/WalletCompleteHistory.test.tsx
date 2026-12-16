@@ -148,7 +148,7 @@ test("an unresolved wallet summary stops blocking the screen and never displays 
   });
   expect(screen.getByText("Wallet Balance")).toBeOnTheScreen();
   expect(screen.getByText("Your balance could not be loaded. Reconnect and return to Wallet to retry.")).toBeOnTheScreen();
-  expect(screen.getAllByText("Unavailable").length).toBeGreaterThanOrEqual(4);
+  expect(screen.getAllByText("Unavailable")).toHaveLength(2);
   expect(screen.queryByText("PKR 0")).not.toBeOnTheScreen();
 });
 

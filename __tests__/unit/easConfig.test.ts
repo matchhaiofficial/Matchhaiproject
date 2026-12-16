@@ -37,12 +37,18 @@ describe("EAS project and release configuration", () => {
   });
 
   it("keeps production isolated while remote QA uses an internal Android APK", () => {
-    expect(Object.keys(eas.build || {})).toEqual(["preview", "production"]);
+    expect(Object.keys(eas.build || {})).toEqual(["preview", "qa", "founder-production-qa", "production"]);
     expect(eas.build?.preview?.environment).toBe("preview");
     expect(eas.build?.preview?.distribution).toBe("internal");
     expect(eas.build?.preview?.android?.buildType).toBe("apk");
     expect(eas.build?.preview?.env?.EXPO_PUBLIC_ENV).toBe("development");
     expect(eas.build?.production?.environment).toBe("production");
+    expect(eas.build?.["founder-production-qa"]?.environment).toBe("production");
+    expect(eas.build?.["founder-production-qa"]?.distribution).toBe("internal");
+    expect(eas.build?.["founder-production-qa"]?.android?.buildType).toBe("apk");
+    expect(eas.build?.["founder-production-qa"]?.env?.EXPO_PUBLIC_ENV).toBe("production");
+    expect(eas.build?.["founder-production-qa"]?.env?.EXPO_PUBLIC_CONVEX_URL).toBe("https://graceful-ant-859.convex.cloud");
+    expect(eas.build?.["founder-production-qa"]?.env?.EXPO_PUBLIC_APP_SCHEME).toBe("matchhai-qa");
     expect(eas.submit?.production).toEqual({});
   });
 

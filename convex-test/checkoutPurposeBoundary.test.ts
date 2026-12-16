@@ -185,7 +185,8 @@ describe("checkout purpose isolation", () => {
     });
     const before = await state();
     expect(before.rooms).toHaveLength(1);
-    expect(before.ledger).toHaveLength(2);
+    expect(before.ledger).toHaveLength(3);
+    expect(before.ledger.filter((row) => row.type === "refund" && row.reference?.startsWith("matchroom_create_refund:"))).toHaveLength(1);
     await t.mutation(internal.easypaisa.applyProviderUpdate, update);
     const after = await state();
     expect(after.user).toEqual(before.user);

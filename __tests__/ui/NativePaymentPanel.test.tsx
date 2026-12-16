@@ -49,7 +49,7 @@ beforeEach(() => {
 test("quote review uses exact cents and initiation sends only the stored intent ID", async () => {
   initiate.mockResolvedValue({ attemptId: payment.attemptId, status: "paid" });
   const user = userEvent.setup();
-  render(<NativePaymentPanel />);
+  render(<NativePaymentPanel enabled />);
   await user.type(screen.getByLabelText("Test top-up amount in PKR"), "0.29");
   await user.press(screen.getByRole("button", { name: "Review test top-up" }));
   expect(create).toHaveBeenCalledWith({ purpose: { kind: "wallet_topup" }, amount: 0.29, currency: "PKR", requestKey: expect.stringMatching(/^native:/) });
@@ -62,7 +62,7 @@ test("quote review uses exact cents and initiation sends only the stored intent 
 test("lost quote response retries the same request identity", async () => {
   const user = userEvent.setup();
   create.mockRejectedValueOnce(new Error("response lost"));
-  render(<NativePaymentPanel />);
+  render(<NativePaymentPanel enabled />);
   await user.type(screen.getByLabelText("Test top-up amount in PKR"), "10.01");
   await user.press(screen.getByRole("button", { name: "Review test top-up" }));
   await screen.findByText(/Could not confirm the request/);
@@ -74,7 +74,7 @@ test("lost quote response retries the same request identity", async () => {
 
 test.each(["1.001", "-1", "0", "Infinity"])("invalid customer amount %s cannot create a quote", async (amount) => {
   const user = userEvent.setup();
-  render(<NativePaymentPanel />);
+  render(<NativePaymentPanel enabled />);
   await user.type(screen.getByLabelText("Test top-up amount in PKR"), amount);
   await user.press(screen.getByRole("button", { name: "Review test top-up" }));
   expect(screen.getByText(/Enter a positive PKR amount/)).toBeVisible();
@@ -84,7 +84,7 @@ test.each(["1.001", "-1", "0", "Infinity"])("invalid customer amount %s cannot c
 test("history reopens received funds without presenting success or a cancellation button", async () => {
   selectedStatus = { ...quote, payment };
   const user = userEvent.setup();
-  render(<NativePaymentPanel />);
+  render(<NativePaymentPanel enabled />);
   await user.press(screen.getByRole("button", { name: `Open test payment ${intentId}` }));
   expect(screen.getByText(/Simulated payment received. Wallet update pending/)).toBeVisible();
   expect(screen.queryByRole("button", { name: "Cancel simulation" })).not.toBeOnTheScreen();
@@ -98,7 +98,7 @@ test("disabled writes keep applied history readable with explicit test-funds lab
   capabilities = { syntheticIntentCreation: false, initiationAvailable: false };
   selectedStatus = { ...quote, payment: { ...payment, applicationState: "applied", successful: true } };
   const user = userEvent.setup();
-  render(<NativePaymentPanel />);
+  render(<NativePaymentPanel enabled />);
   await user.press(screen.getByRole("button", { name: `Open test payment ${intentId}` }));
   expect(screen.getByText("Test funds added to your wallet.")).toBeVisible();
   expect(screen.getByText("Simulation · Test funds only")).toBeVisible();
@@ -109,7 +109,7 @@ test("disabled writes keep applied history readable with explicit test-funds lab
 test("history pagination requests ten items without background polling", async () => {
   history = { page: [historyItem], isDone: false, continueCursor: "owned-next-page" };
   const user = userEvent.setup();
-  render(<NativePaymentPanel />);
+  render(<NativePaymentPanel enabled />);
   await user.press(screen.getByRole("button", { name: "Older simulations" }));
   expect(useQuery).toHaveBeenCalledWith(api.payments.listMyHistory, { paginationOpts: { numItems: 10, cursor: "owned-next-page" } });
   await user.press(screen.getByRole("button", { name: "Latest simulations" }));
@@ -118,7 +118,7 @@ test("history pagination requests ten items without background polling", async (
 });
 
 test("history displays authoritative amount, status, timestamp and safe reference", () => {
-  render(<NativePaymentPanel />);
+  render(<NativePaymentPanel enabled />);
   expect(screen.getByText("PKR 10.01")).toBeVisible();
   expect(screen.getByText("Applied to test wallet")).toBeVisible();
   expect(screen.getByText(/Reference: mock:synthetic-intent/)).toBeVisible();
@@ -140,7 +140,7 @@ test.each(["failed", "expired", "cancelled"] as const)("%s state is explicit and
 test("pending simulation can be cancelled using only its owned intent ID", async () => {
   selectedStatus = { ...quote, payment: { ...payment, paymentState: "pending", verificationState: "not_verified", applicationState: "not_started", receiptId: null } };
   const user = userEvent.setup();
-  render(<NativePaymentPanel />);
+  render(<NativePaymentPanel enabled />);
   await user.press(screen.getByRole("button", { name: `Open test payment ${intentId}` }));
   expect(screen.getByText(/Simulation pending/)).toBeVisible();
   await user.press(screen.getByRole("button", { name: "Cancel simulation" }));
@@ -153,7 +153,7 @@ test("changing history selection clears the previous success while new status lo
   history.page = [historyItem, { ...historyItem, intentId: otherId }];
   selectedStatus = { ...quote, payment: { ...payment, applicationState: "applied", successful: true } };
   const user = userEvent.setup();
-  render(<NativePaymentPanel />);
+  render(<NativePaymentPanel enabled />);
   await user.press(screen.getByRole("button", { name: `Open test payment ${intentId}` }));
   expect(screen.getByText("Test funds added to your wallet.")).toBeVisible();
   selectedStatus = undefined;
@@ -173,7 +173,7 @@ test("disabled environment with no synthetic history does not present a simulato
 
 test("enabled simulator renders its empty history copy inside native text content", () => {
   history.page = [];
-  render(<NativePaymentPanel />);
+  render(<NativePaymentPanel enabled />);
   expect(screen.getByText("Simulation history")).toBeOnTheScreen();
   expect(screen.getByText("No simulations yet")).toBeOnTheScreen();
   expect(screen.getByText("Test top-ups you start will appear here with their current status.")).toBeOnTheScreen();

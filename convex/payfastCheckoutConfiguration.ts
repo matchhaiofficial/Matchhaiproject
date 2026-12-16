@@ -50,7 +50,7 @@ export function getPayFastCheckoutConfiguration(
       && env.PAYFAST_PRODUCTION_HOSTED_CHECKOUT_ENABLED === "1";
     const configuredDestination = validatedProductionPostTransactionUrl(env.PAYFAST_PRODUCTION_POST_TRANSACTION_URL || PAYFAST_PRODUCTION_POST_TRANSACTION_URL);
     if (!productionDeployment || !productionRuntime || !gatesEnabled
-      || callbackOrigin.includes("ardent-lynx-28")
+      || callbackOrigin.includes("hip-newt-300")
       || !configuredDestination
       || !env.PAYFAST_PRODUCTION_MERCHANT_ID || !env.PAYFAST_PRODUCTION_SECURED_KEY
       || env.PAYFAST_SANDBOX_SECURED_KEY === env.PAYFAST_PRODUCTION_SECURED_KEY) {
@@ -61,7 +61,7 @@ export function getPayFastCheckoutConfiguration(
 
   const developmentRuntime = ["dev", "development", "local", "test"].includes(String(env.MATCHHAI_ENV || "").trim().toLowerCase());
   if (!developmentRuntime || env.PAYFAST_ENV === "production"
-    || callbackOrigin !== "https://ardent-lynx-28.convex.site"
+    || callbackOrigin !== "https://hip-newt-300.convex.site"
     || env.PAYFAST_PRODUCTION_HOSTED_CHECKOUT_ENABLED === "1") {
     throw new Error("PayFast sandbox checkout is restricted to the authorized staging deployment.");
   }

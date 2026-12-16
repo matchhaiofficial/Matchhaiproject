@@ -547,8 +547,8 @@ export const applyPayFastSandboxReceipt = internalMutation({
   returns: v.object({ receiptId: v.id("paymentReceipts"), applicationState: v.literal("applied"),
     walletTransactionId: v.id("walletTransactions") }),
   handler: async (ctx, { receiptId }) => {
-    const isolatedStaging = process.env.CONVEX_CLOUD_URL === "https://ardent-lynx-28.convex.cloud"
-      && process.env.CONVEX_SITE_URL === "https://ardent-lynx-28.convex.site"
+    const isolatedStaging = process.env.CONVEX_CLOUD_URL === "https://hip-newt-300.convex.cloud"
+      && process.env.CONVEX_SITE_URL === "https://hip-newt-300.convex.site"
       && ["test", "local", "dev", "development"].includes(String(process.env.MATCHHAI_ENV || "").toLowerCase())
       && process.env.PAYFAST_ENV === "sandbox" && process.env.PAYFAST_SANDBOX_MERCHANT_ID === "102"
       && process.env.PAYFAST_HOSTED_CHECKOUT_ENABLED === "1" && process.env.PAYFAST_IPN_SANDBOX_ENABLED === "1"

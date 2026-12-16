@@ -1571,7 +1571,7 @@ const ACTIVE_BOOKING_CASE_STATUSES = ["submitted", "under_review", "awaiting_inf
 
 async function getActiveBookingSupportCaseForOwner(ctx: any, userId: any, matchroomId: any) {
   const matches = await Promise.all(ACTIVE_BOOKING_CASE_STATUSES.map((status) => ctx.db.query("supportTickets")
-    .withIndex("by_caseType_and_userId_and_relatedMatchroomId_and_bookingCaseStatus", (q: any) => q
+    .withIndex("by_caseType_userId_relatedMatchroomId_bookingCaseStatus", (q: any) => q
       .eq("caseType", "booking_support").eq("userId", userId).eq("relatedMatchroomId", matchroomId).eq("bookingCaseStatus", status))
     .take(2)));
   return matches.flat().sort((a: any, b: any) => Number(b.createdAt) - Number(a.createdAt))[0] || null;

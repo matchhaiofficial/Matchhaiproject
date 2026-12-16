@@ -1,12 +1,15 @@
 const QA_PACKAGE = "com.ovaisto.matchhai.qa";
+const FOUNDER_PRODUCTION_QA_PACKAGE = "com.ovaisto.matchhai.founderqa";
 
 module.exports = ({ config }) => {
-  if (process.env.MATCHHAI_APP_VARIANT !== "qa") return config;
+  const appVariant = process.env.MATCHHAI_APP_VARIANT;
+  if (appVariant !== "qa" && appVariant !== "qa-production") return config;
 
   const convexUrl = process.env.EXPO_PUBLIC_CONVEX_URL || "";
   const deployment = process.env.CONVEX_DEPLOYMENT || "";
   const convexSiteUrl = process.env.EXPO_PUBLIC_CONVEX_SITE_URL || "";
-  const isDevelopmentDeployment = /^dev:[A-Za-z0-9_-]+$/.test(deployment);
+  const isDevelopmentDeployment = appVariant === "qa" && /^dev:[A-Za-z0-9_-]+$/.test(deployment);
+  const isFounderProductionDeployment = appVariant === "qa-production" && deployment === "prod:graceful-ant-859";
   let cloudHost = "";
   let siteHost = "";
   try {
@@ -15,16 +18,18 @@ module.exports = ({ config }) => {
   } catch {
     throw new Error("The Matchhai QA app variant requires valid development Convex URLs.");
   }
-  if (
-    !isDevelopmentDeployment ||
-    !cloudHost.endsWith(".convex.cloud") ||
-    !siteHost.endsWith(".convex.site") ||
-    cloudHost.slice(0, -".convex.cloud".length) !== siteHost.slice(0, -".convex.site".length)
-  ) {
-    throw new Error("The Matchhai QA app variant requires a matching Convex development deployment.");
+  const isMatchingDevelopmentHost = cloudHost.endsWith(".convex.cloud")
+    && siteHost.endsWith(".convex.site")
+    && cloudHost.slice(0, -".convex.cloud".length) === siteHost.slice(0, -".convex.site".length);
+  const isMatchingFounderProductionHost = cloudHost === "graceful-ant-859.convex.cloud"
+    && siteHost === "graceful-ant-859.convex.site";
+  if (!(isDevelopmentDeployment && isMatchingDevelopmentHost)
+      && !(isFounderProductionDeployment && isMatchingFounderProductionHost)) {
+    throw new Error("The Matchhai QA app variant requires its explicitly assigned Convex deployment.");
   }
-  if (process.env.EXPO_PUBLIC_ENV !== "development") {
-    throw new Error("The Matchhai QA app variant requires EXPO_PUBLIC_ENV=development.");
+  const requiredPublicEnvironment = appVariant === "qa-production" ? "production" : "development";
+  if (process.env.EXPO_PUBLIC_ENV !== requiredPublicEnvironment) {
+    throw new Error(`The Matchhai ${appVariant} app variant requires EXPO_PUBLIC_ENV=${requiredPublicEnvironment}.`);
   }
   if (
     process.env.EXPO_PUBLIC_PAYFAST_DOMAIN_CHECKOUT_ENABLED === "1" ||
@@ -40,11 +45,11 @@ module.exports = ({ config }) => {
 
   return {
     ...config,
-    name: "Matchhai QA",
+    name: appVariant === "qa-production" ? "Matchhai Founder QA" : "Matchhai QA",
     scheme: "matchhai-qa",
     android: {
       ...config.android,
-      package: QA_PACKAGE,
+      package: appVariant === "qa-production" ? FOUNDER_PRODUCTION_QA_PACKAGE : QA_PACKAGE,
       googleServicesFile: undefined,
       edgeToEdgeEnabled: true,
       intentFilters: [
@@ -54,14 +59,14 @@ module.exports = ({ config }) => {
     },
     ios: {
       ...config.ios,
-      bundleIdentifier: QA_PACKAGE,
+      bundleIdentifier: appVariant === "qa-production" ? FOUNDER_PRODUCTION_QA_PACKAGE : QA_PACKAGE,
       googleServicesFile: undefined,
       associatedDomains: [...new Set([...(config.ios?.associatedDomains || []), `applinks:${siteHost}`])],
     },
     plugins,
     extra: {
       ...config.extra,
-      appVariant: "qa",
+      appVariant,
     },
   };
 };

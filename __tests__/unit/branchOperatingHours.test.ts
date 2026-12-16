@@ -15,6 +15,19 @@ describe("branch operating hours", () => {
     })).toMatchObject({ available: true, configured: false });
   });
 
+  it("reads complete legacy weekday-keyed hours in the branch timezone", () => {
+    const hours = Object.fromEntries(
+      ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
+        .map((day) => [day, { open: "12:00", close: "23:30" }]),
+    );
+    expect(checkBranchOperatingHours({
+      operatingHours: hours,
+      timezone: "Asia/Karachi",
+      scheduledStartAt: atKarachi("2026-12-20T15:00:00"),
+      durationMinutes: 60,
+    })).toMatchObject({ available: true, configured: true });
+  });
+
   it("requires the entire booking to fit in a same-day window", () => {
     const operatingHours = createDefaultBranchOperatingHours();
     expect(checkBranchOperatingHours({ operatingHours, scheduledStartAt: atKarachi("2026-09-07T21:30:00"), durationMinutes: 90 }).available).toBe(true);

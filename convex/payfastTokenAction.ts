@@ -131,7 +131,7 @@ function requiredCheckoutConfiguration(env: Record<string, string | undefined>) 
     return value;
   };
   const siteUrl = env.CONVEX_SITE_URL;
-  if (siteUrl !== "https://ardent-lynx-28.convex.site") {
+  if (siteUrl !== "https://hip-newt-300.convex.site") {
     throw new Error("PayFast UAT callback origin is unavailable for the authorized development deployment.");
   }
   const originsRaw = String(env.PAYFAST_UAT_APPROVED_ISSUER_ORIGINS || "");

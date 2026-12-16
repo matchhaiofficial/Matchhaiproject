@@ -112,8 +112,17 @@ export const seedManualQaData = mutation({
       const ownerId = userIds.get(admin.email.toLowerCase());
       const branchId = `manual-qa-branch-${i + 1}`;
       const zoneName = i === 0 ? "Karachi Arena North" : "Karachi Pixel Lounge South";
-      const hours = { open: "12:00", close: "23:30" };
-      const branches = [{ branchId, branchDisplayName: i === 0 ? "Gulshan Branch" : "DHA Branch", city: "Karachi", areaLabel: i === 0 ? "Gulshan-e-Iqbal" : "DHA Phase 5", addressLine1: i === 0 ? "University Road" : "Khayaban-e-Bahria", timezone: "Asia/Karachi", operatingHours: { monday: hours, tuesday: hours, wednesday: hours, thursday: hours, friday: hours, saturday: hours, sunday: hours } }];
+      const operatingHours = {
+        timezone: "Asia/Karachi",
+        weekly: Array.from({ length: 7 }, (_, dayOfWeek) => ({
+          dayOfWeek,
+          isClosed: false,
+          openTime: "12:00",
+          closeTime: "23:30",
+        })),
+        exceptions: [],
+      };
+      const branches = [{ branchId, branchDisplayName: i === 0 ? "Gulshan Branch" : "DHA Branch", city: "Karachi", areaLabel: i === 0 ? "Gulshan-e-Iqbal" : "DHA Phase 5", addressLine1: i === 0 ? "University Road" : "Khayaban-e-Bahria", timezone: "Asia/Karachi", operatingHours }];
       const inventory = i === 0
         ? { regularPc: 15, premiumPc: 12, ps5: 6 }
         : { regularPc: 20, premiumPc: 15, ps5: 8 };

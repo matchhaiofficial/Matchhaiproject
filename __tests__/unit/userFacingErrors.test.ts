@@ -33,15 +33,16 @@ describe("getUserFacingErrorMessage", () => {
     );
   });
 
-  it("maps known Easypaisa provider errors to friendly copy (no raw payload)", () => {
+  it("maps retired Easypaisa errors to the wallet/PayFast guidance", () => {
     const enabled = getUserFacingErrorMessage("PAYMENT METHOD NOT ENABLED");
-    expect(enabled).toMatch(/Easypaisa is unavailable/i);
+    expect(enabled).toMatch(/Easypaisa payments have been retired/i);
+    expect(enabled).toMatch(/MatchHai Wallet/i);
     const noAccount = getUserFacingErrorMessage("ACCOUNT DOES NOT EXIST");
-    expect(noAccount).toMatch(/account was not found/i);
+    expect(noAccount).toMatch(/Easypaisa payments have been retired/i);
     const systemError = getUserFacingErrorMessage(
       "[CONVEX A(easypaisa:startCheckout)] [Request ID: secret] Server Error Uncaught Error: SYSTEM ERROR at handler (../../convex/easypaisa.ts:1927:13)",
     );
-    expect(systemError).toMatch(/could not start this payment/i);
+    expect(systemError).toMatch(/Easypaisa payments have been retired/i);
     expect(systemError).not.toMatch(/CONVEX|Request ID|SYSTEM ERROR|easypaisa\.ts|handler/i);
   });
 

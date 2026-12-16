@@ -13,8 +13,8 @@ afterEach(() => {
 });
 
 async function fixture() {
-  for (const [key, value] of Object.entries({ MATCHHAI_ENV: "test", CONVEX_CLOUD_URL: "https://ardent-lynx-28.convex.cloud",
-    CONVEX_SITE_URL: "https://ardent-lynx-28.convex.site",
+  for (const [key, value] of Object.entries({ MATCHHAI_ENV: "test", CONVEX_CLOUD_URL: "https://hip-newt-300.convex.cloud",
+    CONVEX_SITE_URL: "https://hip-newt-300.convex.site",
     PAYFAST_HOSTED_CHECKOUT_ENABLED: "1", PAYFAST_ENV: "sandbox", PAYFAST_TOKEN_REQUEST_ENABLED: "1",
     PAYFAST_TASK09_PROVIDER_REQUESTS_ALLOWED: "1",
     PAYFAST_OPEN_010_PROVIDER_SUBMISSION_AUTHORIZED: "1",
@@ -59,7 +59,7 @@ describe("PayFast sandbox token action", () => {
     const result = await actor.action(api.payfastTokenAction.launchMySandboxHostedCheckout,
       { attemptId: prepared.attempt.attemptId });
     expect(result).toMatchObject({ attemptId: prepared.attempt.attemptId,
-      launchUrl: expect.stringMatching(/^https:\/\/ardent-lynx-28\.convex\.site\/payments\/payfast\/launch\?attemptId=.+#/),
+      launchUrl: expect.stringMatching(/^https:\/\/hip-newt-300\.convex\.site\/payments\/payfast\/launch\?attemptId=.+#/),
       expiresAt: expect.any(Number) });
     expect(JSON.stringify(result)).not.toContain("sandbox-uAT-token");
     const grant = new URL(result.launchUrl).hash.slice(1);

@@ -1,0 +1,65 @@
+# Dependencies
+node_modules/
+
+# Expo / React Native
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+.metro-health-check*
+credentials.json
+
+# Native generated folders
+/ios/
+/android/
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.pem
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+!.env.local.example
+!*.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+workers/.dev.vars
+workers/.dev.vars.*
+!workers/.dev.vars.example
+.wrangler/
+workers/.wrangler/
+
+# Local tooling and agent state
+.agents/
+.claude/
+.devlogs/
+.mcp.json
+.vscode/mcp.json
+.gitguard.mode
+skills-lock.json
+
+# Build, debug, and generated output
+*.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.tsbuildinfo
+tsc.out
+demo-data/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# demo seed input files
+matchhai_karachi_realistic_demo_players.xlsx
+
+# Local QA artifact archive is never part of EAS build input.
+/artifacts/

@@ -68,6 +68,7 @@ export function useStartDiditKyc() {
           const result = await startSession({
             verificationId: intent.verificationId,
             startToken: intent.startToken,
+            callbackScheme: process.env.EXPO_PUBLIC_APP_SCHEME || "matchhai",
           });
           await Linking.openURL(result.verificationUrl);
           captureAnalyticsEvent("kyc_session_started", {

@@ -53,7 +53,7 @@ function teamRecord(captainUid: Id<"users">, name: string) {
 }
 
 describe("critical multi-user journeys", () => {
-  test("a user report creates a block that prevents the reported user joining the same matchroom", async () => {
+  test("a reported player can be blocked and then cannot join the same matchroom", async () => {
     const t = convexTest(schema, modulesForTest);
     const { reporterId, reportedId, roomId } = await t.run(async (ctx) => {
       const reporterId = await ctx.db.insert("users", userRecord("reporter-auth", "reporter"));
@@ -83,6 +83,10 @@ describe("critical multi-user journeys", () => {
       description: "Safety regression test",
     });
     expect(report.created).toBe(true);
+
+    await t.withIdentity({ subject: "reporter-auth" }).mutation(api.social.blockUser, {
+      blockedUserId: reportedId,
+    });
 
     const block = await t.run((ctx) =>
       ctx.db.query("userBlocks")

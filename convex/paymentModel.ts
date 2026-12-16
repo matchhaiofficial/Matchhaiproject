@@ -60,8 +60,8 @@ export function isPayFastSandboxPreparationEnabled(env: Record<string, string | 
   // Convex does not expose CONVEX_DEPLOYMENT inside hosted runtime functions.
   // Bind the UAT path to the exact built-in cloud/site origins instead of
   // treating a configurable MATCHHAI_ENV label as deployment identity.
-  const isolatedHostedDevelopment = env.CONVEX_CLOUD_URL === "https://ardent-lynx-28.convex.cloud"
-    && env.CONVEX_SITE_URL === "https://ardent-lynx-28.convex.site";
+  const isolatedHostedDevelopment = env.CONVEX_CLOUD_URL === "https://hip-newt-300.convex.cloud"
+    && env.CONVEX_SITE_URL === "https://hip-newt-300.convex.site";
   const isolatedDeployment = isolatedHostedDevelopment || isIsolatedStatefulQaDeployment(env);
   return env.PAYFAST_HOSTED_CHECKOUT_ENABLED === "1"
     && env.PAYFAST_ENV === "sandbox"

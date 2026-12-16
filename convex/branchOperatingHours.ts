@@ -32,6 +32,7 @@ export function getBranchOperatingHoursAvailability(input: {
 
   return checkBranchOperatingHours({
     operatingHours: branch.operatingHours,
+    timezone: branch.timezone,
     scheduledStartAt: input.scheduledStartAt,
     durationMinutes: input.durationMinutes,
     branchLabel: branch.branchDisplayName || branch.name || "This branch",

@@ -11,6 +11,7 @@ import {
 import { api, components, internal } from "./_generated/api";
 import { authComponent } from "./auth";
 import { Id } from "./_generated/dataModel";
+import { resolveDiditCallbackUrl } from "./diditCallback";
 import { notifyKycStatusUpdated, notifySuperAdminsKycReviewNeeded } from "./kycNotifications";
 import { captureServerAnalytics } from "./posthog";
 
@@ -135,7 +136,7 @@ async function logAuthEmailMismatch(
   });
 }
 
-function getDiditConfig() {
+function getDiditConfig(requestedCallbackScheme?: string) {
   const apiKey = String(process.env.DIDIT_API_KEY || "").trim();
   const workflowId = String(process.env.DIDIT_KYC_WORKFLOW_ID || process.env.DIDIT_WORKFLOW_ID || "").trim();
   const baseUrl = String(process.env.DIDIT_BASE_URL || DEFAULT_DIDIT_BASE_URL).replace(/\/+$/, "");
@@ -148,12 +149,21 @@ function getDiditConfig() {
     ? `${appScheme}://`
     : configuredCallbackUrl;
 
+  const resolvedCallbackUrl = requestedCallbackScheme
+    ? resolveDiditCallbackUrl({
+      configuredCallbackUrl,
+      defaultAppScheme: appScheme,
+      allowedCallbackSchemes: process.env.DIDIT_ALLOWED_CALLBACK_SCHEMES,
+      requestedCallbackScheme,
+    })
+    : callbackUrl;
+
   if (!apiKey) throw new Error("Didit KYC is not configured.");
   if (!workflowId) throw new Error("Didit KYC workflow is not configured.");
   if (!webhookUrl) throw new Error("Didit webhook URL is not configured.");
   if (!callbackUrl) throw new Error("Didit callback URL is not configured.");
 
-  return { apiKey, workflowId, baseUrl, webhookUrl, callbackUrl };
+  return { apiKey, workflowId, baseUrl, webhookUrl, callbackUrl: resolvedCallbackUrl };
 }
 
 function splitFullName(value?: string | null) {
@@ -527,6 +537,7 @@ async function createOrReuseDiditProviderSession(
   ctx: ActionCtx,
   verificationId: Id<"identityVerifications">,
   profile: any,
+  requestedCallbackScheme?: string,
 ): Promise<{
   verificationUrl: string;
   verificationId: Id<"identityVerifications">;
@@ -568,7 +579,7 @@ async function createOrReuseDiditProviderSession(
   }
 
   try {
-    const config = getDiditConfig();
+    const config = getDiditConfig(requestedCallbackScheme);
     const response = await fetch(`${config.baseUrl}/v3/session/`, {
       method: "POST",
       headers: {
@@ -618,7 +629,7 @@ async function createOrReuseDiditProviderSession(
 }
 
 export const startDiditKycSession = action({
-  args: { role: kycRoleValidator },
+  args: { role: kycRoleValidator, callbackScheme: v.optional(v.string()) },
   handler: async (
     ctx,
     args,
@@ -646,7 +657,7 @@ export const startDiditKycSession = action({
     }
     const accountEmail = requireAccountEmail(profile);
 
-    const config = getDiditConfig();
+    const config = getDiditConfig(args.callbackScheme);
     const verificationId: Id<"identityVerifications"> = await ctx.runMutation(
       internal.kyc.createOrReuseKycVerification,
       {
@@ -665,7 +676,7 @@ export const startDiditKycSession = action({
       timestamp: Date.now(),
     });
 
-    return await createOrReuseDiditProviderSession(ctx, verificationId, profile);
+    return await createOrReuseDiditProviderSession(ctx, verificationId, profile, args.callbackScheme);
   },
 });
 
@@ -798,6 +809,7 @@ export const startDiditKycSessionFromIntent = action({
   args: {
     verificationId: v.id("identityVerifications"),
     startToken: v.string(),
+    callbackScheme: v.optional(v.string()),
   },
   handler: async (
     ctx,
@@ -825,7 +837,7 @@ export const startDiditKycSessionFromIntent = action({
       throw new Error("Verification session expired. Please try again.");
     }
 
-    return await createOrReuseDiditProviderSession(ctx, args.verificationId, profile);
+    return await createOrReuseDiditProviderSession(ctx, args.verificationId, profile, args.callbackScheme);
   },
 });
 

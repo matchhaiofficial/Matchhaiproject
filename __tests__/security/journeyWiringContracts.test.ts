@@ -123,9 +123,9 @@ describe("critical user journey wiring contracts", () => {
 
     const reports = read("convex/reports.ts");
     const social = read("convex/social.ts");
-    expect(reports).toContain("ensureUserBlock");
-    expect(reports).toContain("requireCurrentUser");
-    expect(social).toContain("requireSelf");
+    expect(reports).toContain("getAuthenticatedConvexUser(ctx, args.reporterUid)");
+    expect(social).toContain("ensureUserBlock(ctx, user._id, args.blockedUserId)");
+    expect(social).toContain("const { user } = await requireCurrentUser(ctx)");
     expectClientCalls("src/services/convex/reportService.ts", [
       "reports.createMatchroomComplaint",
       "reports.createUserReport",

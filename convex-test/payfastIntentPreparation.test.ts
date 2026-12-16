@@ -13,7 +13,9 @@ afterEach(() => {
 
 async function fixture() {
   for (const [key, value] of Object.entries({ MATCHHAI_ENV: "test", CONVEX_DEPLOYMENT: "dev:payfast-intents",
-    PAYFAST_HOSTED_CHECKOUT_ENABLED: "1", PAYFAST_ENV: "sandbox", MATCHHAI_PAYMENT_MOCK_ENABLED: "1",
+    CONVEX_CLOUD_URL: "https://hip-newt-300.convex.cloud", CONVEX_SITE_URL: "https://hip-newt-300.convex.site",
+    PAYFAST_HOSTED_CHECKOUT_ENABLED: "1", PAYFAST_ENV: "sandbox", PAYFAST_SANDBOX_MERCHANT_ID: "14833",
+    PAYFAST_SANDBOX_SECURED_KEY: "synthetic-test-only-key", MATCHHAI_PAYMENT_MOCK_ENABLED: "1",
     MATCHHAI_SYNTHETIC_PAYMENT_DATA: "1", MATCHHAI_SYNTHETIC_DATA_RESET_ENABLED: "0", SKIP_KYC_VERIFICATION: "0" })) vi.stubEnv(key, value);
   vi.stubGlobal("fetch", noNetwork);
   noNetwork.mockClear();
@@ -45,6 +47,8 @@ describe("PayFast sandbox intent and attempt preparation", () => {
     expect(await state()).toEqual(before);
     vi.stubEnv("PAYFAST_ENV", "sandbox");
     vi.stubEnv("CONVEX_DEPLOYMENT", "prod:payfast-intents");
+    vi.stubEnv("CONVEX_CLOUD_URL", "https://other-deployment.convex.cloud");
+    vi.stubEnv("CONVEX_SITE_URL", "https://other-deployment.convex.site");
     await expect(actor.mutation(internal.payments.createPayFastSandboxIntent, args)).rejects.toThrow(/unavailable/i);
     expect(await state()).toEqual(before);
   });

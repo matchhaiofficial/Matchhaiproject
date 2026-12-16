@@ -12,6 +12,7 @@ import { diditWebhook } from "./kyc";
 import { payFastSandboxIpnHandler } from "./payfastIpn";
 import { supportAgentTools } from "./support";
 import { payFastLaunchExchange, payFastLaunchPage } from "./payfastBrowser";
+import { resolveQaAndroidAssetLinks } from "./appLinks";
 
 const http = httpRouter();
 const CONVEX_SITE_ORIGIN = String(process.env.CONVEX_SITE_URL || "").replace(/\/$/, "");
@@ -46,11 +47,10 @@ const payFastAssociationFile = httpAction(async (_ctx, request) => {
   const url = new URL(request.url);
   if (!CONVEX_SITE_ORIGIN || url.origin !== CONVEX_SITE_ORIGIN) return new Response("Not found", { status: 404 });
   if (url.pathname.endsWith("assetlinks.json")) {
-    const fingerprint = String(process.env.MATCHHAI_QA_ANDROID_SHA256_CERT_FINGERPRINT || "").toUpperCase();
-    if (!/^(?:[A-F0-9]{2}:){31}[A-F0-9]{2}$/.test(fingerprint)) return new Response("Not configured", { status: 503 });
-    return Response.json([{ relation: ["delegate_permission/common.handle_all_urls"], target: {
-      namespace: "android_app", package_name: "com.ovaisto.matchhai.qa", sha256_cert_fingerprints: [fingerprint],
-    } }], { headers: { "Cache-Control": "no-store", "Content-Type": "application/json" } });
+    const packageName = String(process.env.MATCHHAI_QA_ANDROID_PACKAGE_NAME || "");
+    const assetLinks = resolveQaAndroidAssetLinks(packageName, String(process.env.MATCHHAI_QA_ANDROID_SHA256_CERT_FINGERPRINT || ""));
+    if (!assetLinks) return new Response("Not configured", { status: 503 });
+    return Response.json(assetLinks, { headers: { "Cache-Control": "no-store", "Content-Type": "application/json" } });
   }
   const teamId = String(process.env.MATCHHAI_QA_IOS_TEAM_ID || "");
   if (!/^[A-Z0-9]{10}$/.test(teamId)) return new Response("Not configured", { status: 503 });

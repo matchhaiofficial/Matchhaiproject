@@ -206,9 +206,10 @@ describe("urgent server-authority regressions", () => {
     expect(schema).toContain('.index("by_userId_and_status", ["userId", "status"])');
     expect(admin).toContain('stage: "preflight_basics"');
     expect(admin).not.toContain('String(latestStopped.stage || "").startsWith("preflight_")');
-    const broadcast = read("convex/matchroomBroadcast.ts");
-    expect(broadcast).toContain("a broadcast cancellation refund arrived");
-    expect(broadcast).toContain("interruptAccountDeletionForIncomingFunds");
+    const matchrooms = read("convex/matchrooms.ts");
+    expect(matchrooms).toContain("await releaseHeldBookingIntentsForMatchroom(ctx, args.matchroomId, cancellationReason)");
+    expect(matchrooms).toContain("await refundCapturedBookingIntentsForMatchroom(ctx, args.matchroomId, cancellationReason)");
+    expect(read("convex/wallet.ts")).toContain("interruptAccountDeletionForIncomingFunds(ctx, user, \"a refund arrived\")");
   });
 
   it("keeps demo creation internal while reusing matchroom validation", () => {
@@ -290,8 +291,9 @@ describe("urgent server-authority regressions", () => {
     expect(backend).toContain('team_hold_fell_back_to_wallet');
     expect(backend).toContain("checkoutContext.zoneWalkInCreateArgs");
     expect(backend).toContain("holdResult?.reason");
-    expect(screen).toContain('statusLike?.teamChallengeHoldStatus === "held"');
-    expect(screen).toContain("The funds remain available in your MatchHai wallet.");
+    expect(screen).toContain("paymentSummary?.teamA?.state");
+    expect(screen).toContain("paymentSummary?.teamB?.state");
+    expect(screen).toContain('<PayFastDomainCheckoutPanel purpose={{ kind: "team_challenge_hold"');
   });
 
   it("keeps verification bypasses development-only and redacts payout details", () => {
@@ -318,7 +320,8 @@ describe("urgent server-authority regressions", () => {
     expect(source).toContain('lifecycleStatus: "counter_offer_expired"');
     expect(source).toContain("new Set(resourceIds.map(String)).size !== resourceIds.length");
     expect(source).toContain("This booking request already has a pending counter-offer.");
-    expect(source).toContain("extendBroadcastDeadlineThroughOffer");
+    expect(source).toContain("internal.matchroomBroadcast.expireBroadcastCounterOffer");
+    expect(source).toContain("ctx.scheduler.runAt(");
     const broadcast = read("convex/matchroomBroadcast.ts");
     expect(broadcast).toContain('reason: "live_offer_extended_deadline"');
     expect(source).toContain("Resolve the pending venue offer before updating this booking request.");

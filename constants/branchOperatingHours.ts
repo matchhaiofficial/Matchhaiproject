@@ -40,6 +40,7 @@ export type BranchHoursAvailability = {
 
 const CLOCK_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const LEGACY_WEEKDAY_KEYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const;
 
 function isValidCalendarDate(date: string) {
   if (!DATE_PATTERN.test(date)) return false;
@@ -176,6 +177,7 @@ function getWindowForOperatingDate(schedule: BranchOperatingHours, date: string)
 
 export function checkBranchOperatingHours(input: {
   operatingHours: unknown;
+  timezone?: string | null;
   scheduledStartAt: number;
   durationMinutes: number;
   branchLabel?: string | null;
@@ -183,7 +185,32 @@ export function checkBranchOperatingHours(input: {
   if (!input.operatingHours) {
     return { available: true, configured: false, message: null, reason: null };
   }
-  const validationError = validateBranchOperatingHours(input.operatingHours);
+  const rawSchedule = input.operatingHours as Record<string, unknown>;
+  // Older fixture and venue records stored `{ monday: { open, close }, ... }`
+  // directly. Normalize only complete, well-formed legacy schedules; malformed
+  // schedules still fail closed below. Prefer the schedule timezone, then the
+  // branch timezone, and finally Karachi for legacy Pakistan venues.
+  let scheduleValue: unknown = input.operatingHours;
+  if (!Array.isArray(rawSchedule?.weekly)) {
+    const legacyRows = LEGACY_WEEKDAY_KEYS.map((key) => rawSchedule?.[key]);
+    if (legacyRows.every((row) => row && typeof row === "object")) {
+      scheduleValue = {
+        timezone: rawSchedule.timezone || input.timezone || DEFAULT_BRANCH_TIMEZONE,
+        weekly: legacyRows.map((row, dayOfWeek) => {
+          const value = row as Record<string, unknown>;
+          return {
+            dayOfWeek,
+            isClosed: value.isClosed === true || value.closed === true,
+            openTime: value.openTime ?? value.open,
+            closeTime: value.closeTime ?? value.close,
+          };
+        }),
+        exceptions: Array.isArray(rawSchedule.exceptions) ? rawSchedule.exceptions : [],
+      };
+    }
+  }
+
+  const validationError = validateBranchOperatingHours(scheduleValue);
   if (validationError) {
     return {
       available: false,
@@ -193,7 +220,7 @@ export function checkBranchOperatingHours(input: {
     };
   }
 
-  const schedule = input.operatingHours as BranchOperatingHours;
+  const schedule = scheduleValue as BranchOperatingHours;
   const startAt = Number(input.scheduledStartAt);
   const durationMinutes = Math.max(1, Math.floor(Number(input.durationMinutes || 0)));
   if (!Number.isFinite(startAt) || startAt <= 0) {

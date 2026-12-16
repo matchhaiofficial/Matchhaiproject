@@ -2593,7 +2593,7 @@ export default defineSchema({
       v.literal("task09_qa_super_admin"),
       v.literal("task09_qa_super_admin_02"),
     ),
-    deploymentId: v.literal("dev:ardent-lynx-28"),
+    deploymentId: v.literal("dev:hip-newt-300"),
     claimedAt: v.number(),
   }).index("by_bootstrapId", ["bootstrapId"]),
 

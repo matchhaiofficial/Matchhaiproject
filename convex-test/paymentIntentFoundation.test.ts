@@ -747,7 +747,18 @@ describe("provider-independent synthetic intent foundation", () => {
     await expect(t.query(api.payments.listMyHistory, queryArgs)).rejects.toThrow(/auth/i);
     expect((await t.withIdentity({ subject: "intent_other" }).query(api.payments.listMyHistory, queryArgs)).page).toEqual([]);
     vi.stubEnv("MATCHHAI_PAYMENT_MOCK_ENABLED", "0");
-    expect((await actor.query(api.payments.listMyHistory, queryArgs)).page).toEqual([view]);
+    expect((await actor.query(api.payments.listMyHistory, queryArgs)).page).toEqual([
+      expect.objectContaining({
+        intentId: view.intentId,
+        amountMinor: view.quote.amountMinor,
+        currency: "PKR",
+        createdAt: view.createdAt,
+        status: "created",
+        verification: "not_verified",
+        application: "not_started",
+        reference: null,
+      }),
+    ]);
   });
 
   test("another owner's cursor never exposes their quotes", async () => {

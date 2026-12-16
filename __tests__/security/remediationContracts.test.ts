@@ -8,8 +8,9 @@ describe("remediation contracts", () => {
   it("authenticates block ownership and applies blocks from player reports", () => {
     const social = read("convex/social.ts");
     const reports = read("convex/reports.ts");
-    expect(social).toContain("await requireSelf(ctx, args.userId)");
-    expect(reports).toContain("await ensureUserBlock(ctx, args.reporterUid, args.reportedUserId)");
+    expect(social).toContain("const { user } = await requireCurrentUser(ctx)");
+    expect(social).toContain("ensureUserBlock(ctx, user._id, args.blockedUserId)");
+    expect(reports).toContain("getAuthenticatedConvexUser(ctx, args.reporterUid)");
   });
 
   it("keeps backend KYC access verified-only", () => {

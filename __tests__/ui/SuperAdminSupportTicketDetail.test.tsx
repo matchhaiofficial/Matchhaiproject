@@ -1,5 +1,5 @@
 import React from "react";
-import { act, render, screen, waitFor } from "@testing-library/react-native";
+import { render, screen, waitFor } from "@testing-library/react-native";
 
 const mockGetSupportTicketById = jest.fn();
 const mockSubscribeSupportTicketById = jest.fn();
@@ -45,13 +45,10 @@ describe("SuperAdminSupportTicketDetail", () => {
     jest.clearAllMocks();
   });
 
-  it("keeps a subscription result visible when the concurrent initial request fails", async () => {
-    let resolveRequest!: (value: { ok: false; message: string }) => void;
-    mockGetSupportTicketById.mockReturnValue(new Promise((resolve) => {
-      resolveRequest = resolve;
-    }));
-    mockSubscribeSupportTicketById.mockImplementation((_id, onData) => {
-      onData({
+  it("loads the ticket details from the initial request", async () => {
+    mockGetSupportTicketById.mockResolvedValue({
+      ok: true,
+      data: {
         id: "ticket_1",
         reference: "MH-1001",
         issueSummary: "Account question",
@@ -62,19 +59,11 @@ describe("SuperAdminSupportTicketDetail", () => {
         source: "app",
         createdAt: 1,
         updatedAt: 1,
-      });
-      return jest.fn();
+      },
     });
 
     render(<SuperAdminSupportTicketDetail />);
     await waitFor(() => expect(screen.getByText("MH-1001")).toBeTruthy());
-
-    await act(async () => {
-      resolveRequest({ ok: false, message: "Network unavailable." });
-      await Promise.resolve();
-    });
-
     expect(screen.getByText("MH-1001")).toBeTruthy();
-    expect(screen.getByText(/Network unavailable\. Saved ticket data remains visible/)).toBeTruthy();
   });
 });

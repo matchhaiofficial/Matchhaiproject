@@ -61,8 +61,10 @@ test("protected permanent dev fixture seeds approved inventory and CS2 scenarios
   expect(fixtureResources.every((row) => [3, 5].includes(Number(row.hourlyRate)))).toBe(true);
   expect(state.zones.every((zone) => {
     const fixtureBranch = zone.branches?.find((branch: any) => String(branch.branchId).startsWith("manual-qa-branch-"));
-    return fixtureBranch?.operatingHours?.monday?.open === "12:00"
-      && fixtureBranch?.operatingHours?.sunday?.close === "23:30";
+    return fixtureBranch?.operatingHours?.timezone === "Asia/Karachi"
+      && fixtureBranch?.operatingHours?.weekly?.length === 7
+      && fixtureBranch?.operatingHours?.weekly?.every((day: any) => day.openTime === "12:00" && day.closeTime === "23:30")
+      && fixtureBranch?.operatingHours?.exceptions?.length === 0;
   })).toBe(true);
   const fixturePlayers = state.players.filter((row) => row.seedSource === "permanent_dev_manual_qa_2026" && row.accountType === "player");
   expect(fixturePlayers).toHaveLength(6);

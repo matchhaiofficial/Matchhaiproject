@@ -174,7 +174,9 @@ describe("Easypaisa stale retry behavior", () => {
     expect(state.walletTransactions.filter((row) => row.type === "deposit")).toHaveLength(1);
     expect(state.walletTransactions.find((row) => row.type === "deposit")?.reference).toBe("easypaisa:MHW-OLD-ATTEMPT");
     expect(state.matchrooms).toHaveLength(1);
-    expect(state.user?.walletBalance || 0).toBe(0);
+    expect(state.walletTransactions.filter((row) => row.type === "refund")).toHaveLength(1);
+    expect(state.walletTransactions.some((row) => (row.reference || "").startsWith("matchroom_create_refund:"))).toBe(true);
+    expect(state.user?.walletBalance || 0).toBe(15);
 
     const secondPaymentId = await seedPayment(t, userId, {
       orderRefNum: "MHW-NEW-ATTEMPT",
@@ -211,9 +213,10 @@ describe("Easypaisa stale retry behavior", () => {
     expect(afterSecond.second?.status).toBe("paid");
     expect(afterSecond.walletTransactions.filter((row) => row.type === "deposit")).toHaveLength(2);
     expect(afterSecond.matchrooms).toHaveLength(1);
-    // Both provider orders were genuinely paid. The second payment is retained
-    // in the wallet because the room debit is already idempotently settled.
-    expect(afterSecond.user?.walletBalance || 0).toBe(15);
+    // The first domain payment was refunded when the room could not be booked;
+    // the second paid order is retained as wallet credit because the room debit
+    // is already idempotently settled.
+    expect(afterSecond.user?.walletBalance || 0).toBe(30);
 
     const repeated = await t.mutation(internal.easypaisa.applyProviderUpdate, {
       orderRefNum: "MHW-NEW-ATTEMPT",
@@ -237,6 +240,6 @@ describe("Easypaisa stale retry behavior", () => {
     }));
     expect(afterRepeat.walletTransactions.filter((row) => row.type === "deposit")).toHaveLength(2);
     expect(afterRepeat.matchrooms).toHaveLength(1);
-    expect(afterRepeat.user?.walletBalance || 0).toBe(15);
+    expect(afterRepeat.user?.walletBalance || 0).toBe(30);
   });
 });

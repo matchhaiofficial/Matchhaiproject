@@ -5,8 +5,8 @@ import {
 
 const staging = {
   MATCHHAI_ENV: "development",
-  CONVEX_DEPLOYMENT: "dev:ardent-lynx-28",
-  CONVEX_SITE_URL: "https://ardent-lynx-28.convex.site",
+  CONVEX_DEPLOYMENT: "dev:hip-newt-300",
+  CONVEX_SITE_URL: "https://hip-newt-300.convex.site",
   PAYFAST_ENV: "sandbox",
   PAYFAST_SANDBOX_MERCHANT_ID: "102",
 };
@@ -31,7 +31,7 @@ describe("server-controlled PayFast Hosted Checkout destinations", () => {
   test("staging resolves only to UAT and its first-party callback origin", () => {
     expect(getPayFastCheckoutConfiguration(staging)).toEqual({
       environment: "sandbox",
-      callbackOrigin: "https://ardent-lynx-28.convex.site",
+      callbackOrigin: "https://hip-newt-300.convex.site",
       postTransactionUrl: PAYFAST_SANDBOX_POST_TRANSACTION_URL,
     });
   });
@@ -46,8 +46,8 @@ describe("server-controlled PayFast Hosted Checkout destinations", () => {
 
   test.each([
     { ...production, PAYFAST_OPEN_011_PRODUCTION_AUTHORIZED: "0" },
-    { ...production, CONVEX_DEPLOYMENT: "dev:ardent-lynx-28" },
-    { ...production, CONVEX_SITE_URL: "https://ardent-lynx-28.convex.site" },
+    { ...production, CONVEX_DEPLOYMENT: "dev:hip-newt-300" },
+    { ...production, CONVEX_SITE_URL: "https://hip-newt-300.convex.site" },
     { ...production, PAYFAST_PRODUCTION_SECURED_KEY: "sandbox-only-secret" },
     { ...production, PAYFAST_PRODUCTION_POST_TRANSACTION_URL: "https://evil.example/checkout" },
     { ...production, PAYFAST_PRODUCTION_POST_TRANSACTION_URL: "https://ipg1.apps.net.pk/checkout?redirect=https://evil.example" },
