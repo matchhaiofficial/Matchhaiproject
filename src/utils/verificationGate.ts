@@ -15,6 +15,7 @@ export const KYC_VERIFICATION_PENDING_MESSAGE =
   "Your verification is under review. MatchHai gameplay features unlock after approval; profile settings and help remain available.";
 
 type QaVerificationProfile = {
+  accountType?: string;
   isDemo?: boolean;
   seedSource?: string;
   qaVerificationExemption?: string;
@@ -28,6 +29,7 @@ export function isSyntheticQaVerificationExempt(
     && process.env.EXPO_PUBLIC_CONVEX_SITE_URL === "https://hip-newt-300.convex.site",
 ): boolean {
   return qaRuntime
+    && (profile?.accountType === "player" || profile?.accountType === "zone")
     && profile?.isDemo === true
     && profile.seedSource === "permanent_dev_manual_qa_2026"
     && profile.qaVerificationExemption === "manual_qa_hip_newt_300";

@@ -72,6 +72,9 @@ export const seedManualQaData = mutation({
         isOnline: false, isDemo: true, seedSource,
         accountStatus: "active" as const,
         isVerified: false, onboardingCompleted: true, onboardingStep: 4,
+        ...(account.kind === "player" || account.kind === "zone_admin"
+          ? { qaVerificationExemption: "manual_qa_hip_newt_300" as const }
+          : {}),
         kycVerificationStatus: "not_started" as const, phoneOtpVerified: false,
         city: "Karachi", createdAt: existing?.createdAt || now, updatedAt: now,
       };
@@ -84,6 +87,9 @@ export const seedManualQaData = mutation({
         await ctx.db.patch(userId, {
           isDemo: true,
           seedSource,
+          ...(account.kind === "player" || account.kind === "zone_admin"
+            ? { qaVerificationExemption: "manual_qa_hip_newt_300" as const }
+            : {}),
           updatedAt: now,
         });
       }

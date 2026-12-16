@@ -17,6 +17,28 @@
         "EXPO_PUBLIC_TOUCH_DEBUG": "0"
       }
     },
+    "qa": {
+      "distribution": "internal",
+      "environment": "preview",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "MATCHHAI_APP_VARIANT": "qa",
+        "CONVEX_DEPLOYMENT": "dev:hip-newt-300",
+        "EXPO_PUBLIC_CONVEX_URL": "https://hip-newt-300.convex.cloud",
+        "EXPO_PUBLIC_CONVEX_SITE_URL": "https://hip-newt-300.convex.site",
+        "EXPO_PUBLIC_CONVEX_ALLOWED_URLS": "https://hip-newt-300.convex.cloud",
+        "EXPO_PUBLIC_CONVEX_DEPLOYMENT_CLASS": "qa",
+        "EXPO_PUBLIC_APP_SCHEME": "matchhai-qa",
+        "EXPO_PUBLIC_ENV": "development",
+        "EXPO_PUBLIC_SKIP_PHONE_OTP": "0",
+        "EXPO_PUBLIC_SKIP_KYC_VERIFICATION": "0",
+        "EXPO_PUBLIC_PAYFAST_DOMAIN_CHECKOUT_ENABLED": "0",
+        "EXPO_PUBLIC_PAYFAST_SANDBOX_UI_ENABLED": "0",
+        "EXPO_PUBLIC_TOUCH_DEBUG": "0"
+      }
+    },
     "production": {
       "autoIncrement": true,
       "environment": "production",

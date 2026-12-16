@@ -18,7 +18,7 @@ import { assertLegacyCheckoutPurpose, hasInvalidLegacyCheckoutPurpose } from "./
 import type { Doc } from "./_generated/dataModel";
 import type { ActionCtx, MutationCtx } from "./_generated/server";
 import { EasypaisaTransactionType } from "./easypaisaRest";
-import { KYC_VERIFICATION_REQUIRED_MESSAGE, assertKycAccessAllowed } from "./kycGate";
+import { KYC_VERIFICATION_REQUIRED_MESSAGE, assertKycFullyVerified } from "./kycGate";
 import { listSuperAdminNotificationRecipients } from "./superAdminAccess";
 import { EASYPAY_CHECKOUT_TTL_MS, getMatchroomLockAt } from "./timing";
 import {
@@ -1105,7 +1105,7 @@ export const getStartCheckoutContext = internalQuery({
       if (!args.bookingIntentId) {
         throw new Error("Booking intent is required.");
       }
-      assertKycAccessAllowed(user, KYC_VERIFICATION_REQUIRED_MESSAGE);
+      assertKycFullyVerified(user, KYC_VERIFICATION_REQUIRED_MESSAGE);
 
       const intent = await ctx.db.get(args.bookingIntentId);
       if (!intent) {

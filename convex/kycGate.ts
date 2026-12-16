@@ -3,6 +3,7 @@ import { ActionCtx, MutationCtx } from "./_generated/server";
 import { Doc } from "./_generated/dataModel";
 import { authComponent } from "./auth";
 import { isAccountSuspensionActive } from "./accountStatusPolicy";
+import { isManualQaKycExempt, isStrictKycAllowed, type ManualQaKycProfile } from "./qaVerificationPolicy";
 
 export const KYC_VERIFICATION_REQUIRED_MESSAGE =
   "Please complete CNIC & face verification to unlock MatchHai features.";
@@ -24,16 +25,12 @@ export function isPhoneOtpBypassEnabled(): boolean {
     && String(process.env.SKIP_PHONE_OTP || "").trim() === "1";
 }
 
-export function isKycAccessAllowed(status?: string | null): boolean {
-  return status === "verified";
+export function isKycAccessAllowed(status?: string | null, profile?: ManualQaKycProfile | null): boolean {
+  return status === "verified" || isManualQaKycExempt(profile);
 }
 
 export function assertKycAccessAllowed(
-  profile?: {
-    kycVerificationStatus?: string | null;
-    accountStatus?: string | null;
-    suspendedUntil?: number | null;
-  } | null,
+  profile?: ManualQaKycProfile | null,
   message = KYC_VERIFICATION_REQUIRED_MESSAGE,
 ) {
   if (!profile) {
@@ -47,22 +44,18 @@ export function assertKycAccessAllowed(
   // Safe dev/demo bypass; never bypass suspension checks.
   if (isKycVerificationBypassEnabled()) return;
 
-  if (!isKycAccessAllowed(profile.kycVerificationStatus)) {
+  if (!isKycAccessAllowed(profile.kycVerificationStatus, profile)) {
     throw new Error(message);
   }
 }
 
 export function assertKycFullyVerified(
-  profile?: {
-    kycVerificationStatus?: string | null;
-    accountStatus?: string | null;
-    suspendedUntil?: number | null;
-  } | null,
+  profile?: ManualQaKycProfile | null,
   message = KYC_VERIFICATION_REQUIRED_MESSAGE,
 ) {
   assertKycAccessAllowed(profile, message);
   if (isKycVerificationBypassEnabled()) return;
-  if (profile?.kycVerificationStatus !== "verified") {
+  if (!isStrictKycAllowed(profile?.kycVerificationStatus)) {
     throw new Error(message);
   }
 }

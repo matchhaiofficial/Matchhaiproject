@@ -277,4 +277,14 @@ Protect the two existing local QA databases and original accounts. Do not reset/
 - Provider: API v2.3 public reference is now documented; Direct API/merchant entitlements, Raast contracts, Matchhai business model approval, final commercial terms, provider UAT/Test Order ID remain unresolved. Two complaint submissions on December 5 are founder-reported; reference numbers were not provided.
 - Release: no provider implementation, external transactions, production change, deployment, push, migration, or Easypaisa retirement is authorized here.
 
+## 16 December 2026 — final security checkpoint and partner QA delivery
+
+Candidate: `feature/task10-final-delivery`; security correction commit is recorded in [the QA handover](../qa/TASK-10_FINAL_SECURITY_AND_PARTNER_QA.md). The correction removes the unused public primary-admin password-recovery mutation. Better Auth email recovery remains configured. Internal bootstrap handlers remain deployment-pinned and disabled on `hip-newt-300`.
+
+Development-only QA verification now applies only to marked synthetic Player and Zone Admin fixture profiles on the exact `hip-newt-300` deployment. Strict KYC remains required for payment, withdrawal, and external provider paths. Global phone OTP and KYC skips remain off. Didit callbacks were corrected to the current dev webhook and QA app scheme. The isolated provider-independent synthetic payment mock is enabled on development with the `success` scenario; no test payment was started. PayFast production and provider initiation gates remain disabled.
+
+Read-only verification confirmed two QA zones, 76 fixture-owned resources plus 20 preserved rows, 35/27/14 category counts, PKR 3–5 hourly pricing, six CS2 profiles, two teams, three Matchrooms, one fixture booking and one Team Challenge. Existing wallet transaction records and balances were not modified.
+
+The existing QA APK is preserved with SHA-256 `FD3AE51EB55203D1576C6E7DF6BADF8689530FB713DE7703932A4614A948FE86` (137,852,594 bytes). Its embedded bundle still contains an obsolete `happy-otter-123` Convex endpoint, so it is not accepted as final partner distribution. A dedicated QA EAS profile pins `hip-newt-300`. Fresh build and device verification are blocked because the current EAS user lacks project access and this workspace has no local Android SDK/QA keystore/device. See [QA release status](../../artifacts/partner-qa/Matchhai-QA-Release-Notes.md), [known issues](../../artifacts/partner-qa/Matchhai-QA-Known-Issues.md), and [partner guide](../../artifacts/partner-qa/Matchhai-QA-Partner-Testing-Guide.md).
+
 ## Historical phase handovers (superseded for current execution)
