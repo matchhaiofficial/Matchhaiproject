@@ -47,7 +47,7 @@ const payFastAssociationFile = httpAction(async (_ctx, request) => {
   const url = new URL(request.url);
   if (!CONVEX_SITE_ORIGIN || url.origin !== CONVEX_SITE_ORIGIN) return new Response("Not found", { status: 404 });
   if (url.pathname.endsWith("assetlinks.json")) {
-    const packageName = String(process.env.MATCHHAI_QA_ANDROID_PACKAGE_NAME || "");
+    const packageName = String(process.env.MATCHHAI_QA_ANDROID_PACKAGE_NAME || "com.ovaisto.matchhai.qa");
     const assetLinks = resolveQaAndroidAssetLinks(packageName, String(process.env.MATCHHAI_QA_ANDROID_SHA256_CERT_FINGERPRINT || ""));
     if (!assetLinks) return new Response("Not configured", { status: 503 });
     return Response.json(assetLinks, { headers: { "Cache-Control": "no-store", "Content-Type": "application/json" } });
