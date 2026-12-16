@@ -19,6 +19,7 @@
     },
     "qa": {
       "distribution": "internal",
+      "channel": "qa",
       "environment": "preview",
       "android": {
         "buildType": "apk"
