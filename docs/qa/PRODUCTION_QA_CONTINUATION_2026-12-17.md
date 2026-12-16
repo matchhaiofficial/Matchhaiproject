@@ -84,10 +84,8 @@ One authorized request was sent through the Development deployment using the Fou
 
 ## Remaining steps
 
-1. Finish and inspect the one signed `founder-production-qa` APK; do not submit it or publish an OTA update.
-2. Match the APK signing fingerprint to production `assetlinks.json`. If EAS generated a new QA signing key, update the App Links fingerprint and redeploy only that reviewed handler correction.
-3. The Founder must replenish VeevoTech SMS balance and confirm sender authorization with VeevoTech before another OTP. No retry is included in this work.
-4. After a verified Founder production account and venue exist, explicitly allowlist both and release only the required bounded PayFast gates before Founder-controlled genuine transaction testing.
+1. The Founder must replenish VeevoTech SMS balance and confirm sender authorization with VeevoTech before another OTP. No retry is included in this work.
+2. After a verified Founder production account and venue exist, explicitly allowlist both and release only the required bounded PayFast gates before Founder-controlled genuine transaction testing.
 
 ## Post-deployment verification update
 
@@ -96,5 +94,8 @@ One authorized request was sent through the Development deployment using the Fou
 - Better Auth `GET /api/auth/get-session` returns HTTP 200. Didit webhook `POST /kyc/didit/webhook` with an unsigned empty JSON body returns HTTP 401, confirming invalid signatures are rejected.
 - Production schema exposes 57 application tables and the function spec lists 755 functions. The `users`, `walletTransactions`, and `paymentReceipts` tables have no documents. No synthetic or customer data was seeded.
 - All eight PayFast production initiation gates were checked by name and remain `0`, including OPEN-010, OPEN-011, production, pilot, token, hosted checkout, IPN, and withdrawals.
-- A standalone internal APK build was submitted under the isolated `founder-production-qa` profile for package `com.ovaisto.matchhai.founderqa`; EAS build ID `65570bf0-44af-45a3-be28-d741238a27d2`. Build completion, APK inspection, and final signing-fingerprint match remain pending.
+- The standalone internal APK completed under `founder-production-qa`; EAS build ID `65570bf0-44af-45a3-be28-d741238a27d2`, package `com.ovaisto.matchhai.founderqa`, version `1.0.1` / version code `1`. Local artifact: `deliverables/Matchhai-Founder-QA-Production-2026-12-17.apk` (137,861,654 bytes; SHA-256 `9E8765A0B49CB8D41C4C816F0B08F3563A59EDEA11DFAD39B5D92D7C9C3C9DD5`).
+- APK badging and the embedded JS bundle were inspected: the application name and package match the isolated QA profile; the bundle contains the exact `graceful-ant-859.convex.cloud` and `.convex.site` URLs; the manifest includes the production site App Link host.
+- EAS reports the signing certificate SHA-256 as `81:68:9C:EB:8D:59:6E:AD:52:53:C3:75:7C:CE:AB:5B:E3:A8:5E:9D:8E:CD:56:49:10:20:CD:07:8B:DC:AD:4F`. The live production Asset Links document returns HTTP 200 for `com.ovaisto.matchhai.founderqa` with the same fingerprint. The public store application identifiers and public EAS production profile were not changed.
+- The release candidate was committed on `feature/task10-final-delivery` at `c4b80069cc41d4ff208558d88e7e2f09cb1c4ae8`; EAS build metadata records base commit `addead0a6f3629e5984b9040922bdf8262889a1f`, with the candidate worktree snapshot uploaded for the build.
 - VeevoTech returned `LOW_BALANCE` on the single authorized OTP attempt. A production Founder account and venue allowlist are therefore still unavailable, and the production PayFast initiation gates remain closed. No payment was initiated.
