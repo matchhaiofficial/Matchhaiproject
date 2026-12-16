@@ -44,7 +44,7 @@ The following values were verified on graceful-ant-859:
 | EASYPAISA_ENABLED | 0 | Provider enabled only by exact 1; Easypaisa is retired. |
 | EASYPAISA_HOSTED_FALLBACK_ENABLED | 0 | Hosted fallback requires exact 1 and Easypaisa enabled. |
 
-Production MATCHHAI_ENV and APP_ENV are production. PayFast production, pilot, token, hosted-checkout, IPN, OPEN-010, and OPEN-011 gates remain 0. Synthetic payment scenario, seed key/target, QA verification deployment/fingerprint, and obsolete TASK-09 provider-request flags were removed from production. No PayFast transaction was initiated.
+Production MATCHHAI_ENV and APP_ENV are production. PayFast production, pilot, token, hosted-checkout, IPN, OPEN-010, and OPEN-011 gates remain 0. Synthetic payment scenario, seed key/target, obsolete TASK-09 provider-request flags, and stale QA app fingerprint/package entries were removed from production; the correct isolated Founder QA App Links package/fingerprint is now configured. No PayFast transaction was initiated.
 
 The production Better Auth secret was replaced with 48 bytes from the operating system cryptographic RNG (384 bits before Base64URL encoding). It is present, newline-free, and distinct from development. Its value is not recorded here. An earlier filtered audit accidentally included the previous value in terminal output; that value was immediately replaced, and only the replacement is active.
 
@@ -85,7 +85,8 @@ One authorized request was sent through the Development deployment using the Fou
 ## Remaining steps
 
 1. The Founder must replenish VeevoTech SMS balance and confirm sender authorization with VeevoTech before another OTP. No retry is included in this work.
-2. After a verified Founder production account and venue exist, explicitly allowlist both and release only the required bounded PayFast gates before Founder-controlled genuine transaction testing.
+2. Before enabling production PayFast initiation, configure the additional required Hosted Checkout values `PAYFAST_PRODUCTION_MERCHANT_NAME`, `PAYFAST_PRODUCTION_PROCESS_CODE`, `PAYFAST_PRODUCTION_SIGNATURE`, `PAYFAST_PRODUCTION_VERSION`, and `PAYFAST_PRODUCTION_TXNDESC`. The four provisioned merchant credential/endpoint values remain present and were not replaced.
+3. After a verified Founder production account and venue exist, explicitly set `PAYFAST_PRODUCTION_ACCOUNT_ALLOWLIST` and `PAYFAST_PRODUCTION_VENUE_ALLOWLIST` to those exact records, then release only the required bounded PayFast gates before Founder-controlled genuine transaction testing.
 
 ## Post-deployment verification update
 
@@ -94,6 +95,7 @@ One authorized request was sent through the Development deployment using the Fou
 - Better Auth `GET /api/auth/get-session` returns HTTP 200. Didit webhook `POST /kyc/didit/webhook` with an unsigned empty JSON body returns HTTP 401, confirming invalid signatures are rejected.
 - Production schema exposes 57 application tables and the function spec lists 755 functions. The `users`, `walletTransactions`, and `paymentReceipts` tables have no documents. No synthetic or customer data was seeded.
 - All eight PayFast production initiation gates were checked by name and remain `0`, including OPEN-010, OPEN-011, production, pilot, token, hosted checkout, IPN, and withdrawals.
+- The four provisioned production merchant credential/endpoint variables remain present and unchanged. The implementation also requires the five Hosted Checkout fields listed above; they are currently absent. Both payer and venue allowlists are absent, and the production user table is empty. These gaps prevent a complete Founder payment path, so the production gates were intentionally kept closed.
 - The standalone internal APK completed under `founder-production-qa`; EAS build ID `65570bf0-44af-45a3-be28-d741238a27d2`, package `com.ovaisto.matchhai.founderqa`, version `1.0.1` / version code `1`. Local artifact: `deliverables/Matchhai-Founder-QA-Production-2026-12-17.apk` (137,861,654 bytes; SHA-256 `9E8765A0B49CB8D41C4C816F0B08F3563A59EDEA11DFAD39B5D92D7C9C3C9DD5`).
 - APK badging and the embedded JS bundle were inspected: the application name and package match the isolated QA profile; the bundle contains the exact `graceful-ant-859.convex.cloud` and `.convex.site` URLs; the manifest includes the production site App Link host.
 - EAS reports the signing certificate SHA-256 as `81:68:9C:EB:8D:59:6E:AD:52:53:C3:75:7C:CE:AB:5B:E3:A8:5E:9D:8E:CD:56:49:10:20:CD:07:8B:DC:AD:4F`. The live production Asset Links document returns HTTP 200 for `com.ovaisto.matchhai.founderqa` with the same fingerprint. The public store application identifiers and public EAS production profile were not changed.
