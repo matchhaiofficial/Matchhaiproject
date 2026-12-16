@@ -50,7 +50,7 @@ describe("Pakistani mobile network routing", () => {
       { value: "Telenor-PK", label: "Telenor" },
       { value: "Ufone-PK", label: "Ufone" },
     ]);
-    expect(PAKISTANI_MOBILE_NETWORK_OPTIONS.some((option) => option.value === "")).toBe(false);
+    expect(PAKISTANI_MOBILE_NETWORK_OPTIONS.map((option) => option.value)).not.toContain("");
     expect(isPakistaniMobileNetwork("Mobilink-PK")).toBe(true);
     expect(isPakistaniMobileNetwork("carrier.example")).toBe(false);
   });
