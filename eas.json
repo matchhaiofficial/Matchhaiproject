@@ -20,6 +20,7 @@
     "qa": {
       "distribution": "internal",
       "channel": "qa",
+      "developmentClient": false,
       "environment": "preview",
       "android": {
         "buildType": "apk"
