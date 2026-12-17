@@ -318,3 +318,11 @@ The Production and development payment gates remain closed. FCM delivery remains
 - Source branch remains `feature/task10-final-delivery`; the build is tied to `d67a5cd9e2e422805947b6ab506875f9ed24423e`. QA APK and screenshot evidence are local delivery artifacts and are not committed to the repository.
 
 No payment acceptance state was changed by these build, automated, or device checks.
+
+### Support AI Worker deployment update — 2026-12-18
+
+This update supersedes the preceding statement that Wrangler authentication and Worker deployment remain unverified. Cloudflare OAuth completed for the Matchhai account. A Wrangler dry run compiled 29.90 KiB (8.64 KiB gzip), and Worker `matchhai-support-ai` deployed successfully as version `833db401-75b5-4e9b-b361-31c6f0911add` at `https://matchhai-support-ai.matchhaiofficial.workers.dev`. Its configured callback remains `https://graceful-ant-859.convex.site/support/agentTools`.
+
+Wrangler listed the Worker secret names `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_WORKERS_AI_API_TOKEN`, `DEEPSEEK_API_KEY`, and `SUPPORT_AI_SHARED_SECRET`; no secret values were read or printed. A no-credential POST to the deployed endpoint returned `401 Unauthorized` without invoking a model or Convex action. No valid identity token or support request was used, so matching/effective secret values, DeepSeek credentials, callback authorization, and a complete authenticated request remain unverified.
+
+The EAS Production endpoint variable is still absent from the already built APK environment. Support AI therefore remains unavailable in that APK. The endpoint was intentionally not added and no replacement APK was built because an authenticated QA request and safe live-provider validation have not been completed. No production support data or AI request was sent.

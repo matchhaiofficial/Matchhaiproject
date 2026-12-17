@@ -610,3 +610,7 @@ The screenshot archive is artifacts/Matchhai-Founder-QA-Screenshots-2026-12-17-d
 | Regression/dependencies | Typecheck, 114 Jest suites / 723 pass / 43 TODO, 65 Vitest files / 823 pass. | Audit has 0 critical, 3 high, 45 moderate; no forced major upgrades. |
 
 No canonical payment criteria or acceptance states changed.
+
+### Support AI deployment correction - 2026-12-18
+
+Wrangler OAuth completed; Worker `matchhai-support-ai` deployed as `833db401-75b5-4e9b-b361-31c6f0911add` at `https://matchhai-support-ai.matchhaiofficial.workers.dev`. Secret names are present, values were not displayed. An unauthenticated POST returned 401 without model or Convex work. The final APK still has no Support AI endpoint. No valid token, secret-match check, authenticated request, or rebuild was performed; end-to-end feature acceptance remains pending.
