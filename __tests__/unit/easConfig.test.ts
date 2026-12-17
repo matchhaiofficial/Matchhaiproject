@@ -17,6 +17,7 @@ type EasConfig = {
     distribution?: string;
     developmentClient?: boolean;
     channel?: unknown;
+    autoIncrement?: boolean;
     env?: Record<string, string>;
     android?: { buildType?: string };
   }>;
@@ -49,6 +50,7 @@ describe("EAS project and release configuration", () => {
     expect(eas.build?.["founder-production-qa"]?.android?.buildType).toBe("apk");
     expect(eas.build?.["founder-production-qa"]?.env?.MATCHHAI_APP_VARIANT).toBe("qa-production");
     expect(eas.build?.["founder-production-qa"]?.developmentClient).toBe(false);
+    expect(eas.build?.["founder-production-qa"]?.autoIncrement).toBe(true);
     expect(eas.build?.["founder-production-qa"]?.env?.EXPO_PUBLIC_ENV).toBe("production");
     expect(eas.build?.["founder-production-qa"]?.env?.EXPO_PUBLIC_CONVEX_URL).toBe("https://graceful-ant-859.convex.cloud");
     expect(eas.build?.["founder-production-qa"]?.env?.EXPO_PUBLIC_APP_SCHEME).toBe("matchhai-qa");
@@ -56,7 +58,7 @@ describe("EAS project and release configuration", () => {
     expect(eas.submit?.production).toEqual({});
   });
 
-  it("keeps Founder QA on its own package and increments only its Android version code", () => {
+  it("keeps Founder QA on its own package and uses EAS remote version incrementing", () => {
     const qaEnv = eas.build?.["founder-production-qa"]?.env || {};
     const keys = [...new Set([...Object.keys(qaEnv), "CONVEX_DEPLOYMENT", "EXPO_PUBLIC_CONVEX_URL", "EXPO_PUBLIC_CONVEX_SITE_URL", "EXPO_PUBLIC_CONVEX_DEPLOYMENT_CLASS"])];
     const previous = new Map(keys.map((key) => [key, process.env[key]]));
@@ -69,7 +71,7 @@ describe("EAS project and release configuration", () => {
       const resolveConfig = require(path.join(process.cwd(), "app.config.js")) as (input: { config: AppConfig["expo"] }) => AppConfig["expo"];
       const resolved = resolveConfig({ config: app.expo });
       expect(resolved.android?.package).toBe("com.ovaisto.matchhai.founderqa");
-      expect(resolved.android?.versionCode).toBe(2);
+      expect(resolved.android?.versionCode).toBeUndefined();
       expect(resolved.android?.googleServicesFile).toBeUndefined();
       expect(resolved.ios?.bundleIdentifier).toBe("com.ovaisto.matchhai.founderqa");
     } finally {

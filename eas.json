@@ -45,6 +45,7 @@
       "distribution": "internal",
       "channel": "founder-production-qa",
       "developmentClient": false,
+      "autoIncrement": true,
       "environment": "production",
       "android": {
         "buildType": "apk"
