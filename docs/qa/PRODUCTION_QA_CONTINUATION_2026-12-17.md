@@ -280,3 +280,41 @@ No canonical payment acceptance status was changed by these source and automated
 - Founder/provider inputs still needed: authorized FCM secret provisioning; existing Sentry project's DSN and EAS SENTRY_AUTH_TOKEN with org:ci scope if source-map uploads are desired; approved Support AI endpoint and its required bindings; a real verified Zone Admin with approved venue details for production zone acceptance; and separate written acceptance before any real payment flow.
 
 No Convex source deployment occurred in this continuation. Public app identifiers and signing credentials remain unchanged. The prior APK and existing artifacts were preserved; screenshots and the new APK remain local artifacts excluded from the EAS upload and Git commit.
+### Final Founder QA build and integration correction — 2026-12-18
+
+This update supersedes earlier statements in this report and the tracker that describe the code-1 APK as the final artifact, say the Production FCM variable or Sentry build variables are absent, or say the A32 is awaiting pairing. It records the final build and limited device evidence; it does not change canonical payment acceptance statuses.
+
+#### Build and device evidence
+
+- Candidate branch `feature/task10-final-delivery` source commit: `d67a5cd9e2e422805947b6ab506875f9ed24423e` (pushed to `origin`). EAS build: `810975d0-8d07-4c3e-8bf2-435f900ac45d`, profile `founder-production-qa`, Production environment, version `1.0.1`, versionCode `2`.
+- Direct APK: https://expo.dev/artifacts/eas/CSM-RCCOy7NBFngTnAcRU4TNFZgvx8HTDZV4Lvmnguo.apk
+- Local copy: `deliverables/founder-production-qa-1.0.1-code2.apk`; 142,371,610 bytes; SHA-256 `34BF40FB7DDC6443FF87AE28A4E57B71FBAB0EC715306EA0C71BD8800D1A120D`.
+- Android package/version and embedded bundle verified: `com.ovaisto.matchhai.founderqa`, `1.0.1` / code `2`, `assets/index.android.bundle` present. `zipalign -c 4` passed. Host-side `apksigner` could not run because this host has no Java runtime; Android Package Manager accepted the APK as an in-place update to the already installed Founder QA package, so signer compatibility with that package was accepted by Android.
+- Installed with `adb install -r` to Samsung Galaxy A32 `SM-A325F`, Android 13/API 33, over ADB Wireless. No uninstall or app-data reset occurred. Cold launch succeeded; Player and Zone Admin login screens rendered; the role selector switched both ways; process remained alive. Recent device logcat contained no `FATAL EXCEPTION` or unhandled React Native error matches.
+- Evidence archive: `artifacts/Matchhai-Founder-QA-Screenshots-2026-12-18-810975d0.zip`, 382,726 bytes; SHA-256 `FCDC42325787BEB538C9353187D2147DADE5EE07EBF0A654DD3CBF5B638E0929`. It contains Player and Zone Admin login captures and notes.
+- Runtime scope was startup and role selection only. No credentials were submitted; no signup, OTP, KYC, booking, notification, payment, refund, withdrawal, or other Production mutation was attempted. This does not establish complete role journeys or founder acceptance.
+
+#### Current integration and verification status
+
+| Area | Verified | Remaining |
+|---|---|---|
+| PayFast | Production process code `00` was read back on `graceful-ant-859`. | Checkout, charges, refunds, withdrawals, and settlement remain gated; no transaction was run. |
+| Firebase/FCM | `FCM_SERVICE_ACCOUNT_JSON` is present on Production; JSON structure was parsed without printing the value, and its project ID matches `matchhai-official`. | OAuth/token issuance and FCM send permission were not validated. Delivery remains off; no push was sent. The temporary QA Firebase app was not recreated. |
+| Expo Notifications | Existing registration fallback code remains present. | No QA-package push token or delivery was verified; delivery remains off. |
+| Sentry | Production EAS environment loaded the configured DSN and `SENTRY_AUTH_TOKEN`; the Founder QA profile has native auto-upload enabled and the EAS build finished. | This evidence does not confirm source maps appeared in the Sentry project or that a test event was received; no test exception was sent. |
+| PostHog | Project 569505 previously showed one uniquely labeled QA smoke event with non-personal metadata. | No duplicate event was generated in this build. |
+| Support AI | Worker source and privacy/redaction changes remain in the repository; Convex callback base targets Production. | Wrangler OAuth timed out before completing reauthentication. Worker deployment, secrets/bindings, and endpoint remain unverified; no endpoint was added to EAS, and no AI request was sent. |
+| VeevoTech | Founder previously confirmed a successful recharge OTP flow. | No repeat recharge or financial operation was performed. |
+| Didit, Steam, FACEIT, PSN, Resend, BetterAuth | Existing integration source/configuration and regression coverage remain present. | No new provider live handshake was run during APK QA; end-user acceptance remains pending where applicable. |
+
+The Production and development payment gates remain closed. FCM delivery remains disabled. No Convex source deployment, public app update, store submission, or OTA release occurred in this final APK/device pass.
+
+#### Automated regression and security status
+
+- TypeScript typecheck passed.
+- Full Jest: 114 suites passed; 723 passed; 43 TODO (766 total).
+- Full Vitest: 65 files and 823 tests passed.
+- Production dependency audit: 0 critical, 3 high, 45 moderate findings. No forced dependency upgrades were applied because the available remediation path required incompatible major-version changes.
+- Source branch remains `feature/task10-final-delivery`; the build is tied to `d67a5cd9e2e422805947b6ab506875f9ed24423e`. QA APK and screenshot evidence are local delivery artifacts and are not committed to the repository.
+
+No payment acceptance state was changed by these build, automated, or device checks.

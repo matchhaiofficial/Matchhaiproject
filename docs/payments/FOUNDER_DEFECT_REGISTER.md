@@ -597,3 +597,16 @@ These entries separate source and automated evidence from production runtime and
 | Regression/dependencies | Typecheck pass; full Convex/Vitest 65 files/823 tests; full Jest 114 suites/722 tests plus 43 TODO. Audit: 3 high, 45 moderate, 0 critical. | Dependency remediation requires reviewed changes; no automatic upgrade. |
 
 The screenshot archive is artifacts/Matchhai-Founder-QA-Screenshots-2026-12-17-dbb6bc9b.zip (SHA-256 E754B6F6D9E995880BDCA1D8BE85F5E1ABA5550571B5FF3DD40F8197124716D8). These results do not alter canonical payment case statuses.
+## 2026-12-18 latest evidence correction
+
+| Item | Latest evidence | Remaining state |
+|---|---|---|
+| Founder QA APK | EAS `810975d0-8d07-4c3e-8bf2-435f900ac45d`, commit `d67a5cd`; package `com.ovaisto.matchhai.founderqa`, version 1.0.1/code 2; 142,371,610 bytes; SHA-256 `34BF40FB7DDC6443FF87AE28A4E57B71FBAB0EC715306EA0C71BD8800D1A120D`. Zipalign passed; Android accepted in-place update to existing QA package. | Host-side apksigner could not run without Java. Internal QA only; no store/OTA release. |
+| Device startup | Galaxy A32 / Android 13 cold launch, Player and Zone Admin selector screens, process alive, no fatal/unhandled errors in sampled logcat. | No authenticated or mutating user journeys; Founder acceptance remains pending. |
+| FCM | Production service-account variable is present and its project ID matches `matchhai-official`. | OAuth/send permission unverified; push delivery remains disabled. |
+| Sentry | EAS production DSN/auth variables were loaded; build completed with native auto-upload enabled. | Source-map presence and event delivery in Sentry are not confirmed. |
+| Support AI | Source and privacy changes remain. | Wrangler OAuth timed out; Worker, bindings/secrets, and endpoint remain unverified. |
+| PayFast | Production process code `00` read back. | All transaction and financial gates remain closed. |
+| Regression/dependencies | Typecheck, 114 Jest suites / 723 pass / 43 TODO, 65 Vitest files / 823 pass. | Audit has 0 critical, 3 high, 45 moderate; no forced major upgrades. |
+
+No canonical payment criteria or acceptance states changed.
