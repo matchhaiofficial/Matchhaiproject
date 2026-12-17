@@ -1,4 +1,4 @@
-# Independent Remediation and Integration Preparation â€” 2026-12-17
+# Independent Remediation and Integration Preparation Ã¢â‚¬â€ 2026-12-17
 
 ## Scope and safeguards
 
@@ -16,8 +16,8 @@ The remaining high findings are limited to the Expo 54 toolchain graph:
 
 | Package | Current path / applicability | Reason left open |
 |---|---|---|
-| `@expo/cli` | Expo command-line and build tooling; not bundled into the installed Android app. | npmâ€™s suggested remediation changes the Expo SDK major, outside this focused patch. |
-| `image-size` | Metroâ€™s `^1.0.2` dependency; used when bundling local assets during development/build, not in app runtime. | The patched version crosses the declared dependency major. Forcing it without Metro image asset compatibility checks would be unsafe. |
+| `@expo/cli` | Expo command-line and build tooling; not bundled into the installed Android app. | npmÃ¢â‚¬â„¢s suggested remediation changes the Expo SDK major, outside this focused patch. |
+| `image-size` | MetroÃ¢â‚¬â„¢s `^1.0.2` dependency; used when bundling local assets during development/build, not in app runtime. | The patched version crosses the declared dependency major. Forcing it without Metro image asset compatibility checks would be unsafe. |
 | `tar` | Expo CLI archive extraction during development/build, not app runtime. | Expo 54 declares `tar ^7.5.2`; targeted same-major update to 7.5.24 did not clear all advisories. The remaining fixes require tar 8; forcing that major without validating Expo archive flows would be unsafe. |
 
 Of the **45 moderate** findings, many are in Expo/React Native/Jest tooling. Some are in active app dependencies, including Expo Router, React Native, Reanimated/Worklets, PostHog, Lucide, and the QR/SVG stack. npm proposes major framework/package changes for several of these; no safe in-range fix was found for the remaining direct runtime packages. They therefore remain applicable to the app or its build pipeline and require a separately scoped SDK/native regression build. This audit is not a claim that the tooling is free of risk: the remaining archive/image parsing issues apply when those build tools process untrusted inputs. No change was made to the deployed backend or APK as part of the lockfile update.
@@ -26,7 +26,7 @@ Of the **45 moderate** findings, many are in Expo/React Native/Jest tooling. Som
 
 ## Independently fixed integration issue
 
-`convex/externalApis.ts` previously retried a rejected request with the API key in the URL query string. Antideoâ€™s documentation directs clients to send the key in a request header and documents 401 for an invalid key, but does not identify the exact header name. The code keeps its existing header compatibility candidates and no longer places the key in a URL or repeats a phone lookup after 401. The configured production Antideo key was not displayed or changed. No runtime validation call was made because it requires a real personâ€™s phone number and may consume provider quota; the exact header convention remains runtime-unverified.
+`convex/externalApis.ts` previously retried a rejected request with the API key in the URL query string. AntideoÃ¢â‚¬â„¢s documentation directs clients to send the key in a request header and documents 401 for an invalid key, but does not identify the exact header name. The code keeps its existing header compatibility candidates and no longer places the key in a URL or repeats a phone lookup after 401. The configured production Antideo key was not displayed or changed. No runtime validation call was made because it requires a real personÃ¢â‚¬â„¢s phone number and may consume provider quota; the exact header convention remains runtime-unverified.
 
 Support AI now uses a fail-closed client opt-in: `EXPO_PUBLIC_SUPPORT_AI_ENABLED=1` is required even when an endpoint is configured. Example environment files set it to `0`. This does not enable AI in the existing APK; using the feature requires a subsequent build containing the approved endpoint and enable flag.
 
@@ -37,7 +37,7 @@ Set secret values only in the indicated production control plane. The variables 
 | Integration | Missing input / current status | Configuration procedure and runtime notes |
 |---|---|---|
 | Firebase push | No production FCM service-account credential is configured; `MATCHHAI_ENABLE_PUSH_DELIVERY=0`. Supply either `FCM_SERVICE_ACCOUNT_JSON`, or all of `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL`, `FCM_PRIVATE_KEY`. | Add these as production Convex secrets using `npx convex env set --prod <NAME>` (repeat for each variable). Keep delivery at `0` until a Firebase-enabled native app registers a real device and a Founder-approved push smoke check is ready. The current Founder QA variant strips Firebase native plugins, so push requires a future native build before runtime delivery can be verified. |
-| PostHog | No valid project token exists in the production Convex environment or current Founder APK. | Obtain the projectâ€™s public ingestion token. Set `EXPO_PUBLIC_POSTHOG_PROJECT_TOKEN` and, if non-US, `EXPO_PUBLIC_POSTHOG_HOST` in EASâ€™s `production` environment (`eas env:set --environment production --name <NAME> --value <VALUE>`). Set `POSTHOG_PROJECT_TOKEN` and `POSTHOG_HOST` as production Convex environment values for server capture. Client analytics requires a new APK; no event has been emitted. Existing privacy controls keep session replay and touch autocapture off. |
+| PostHog | No valid project token exists in the production Convex environment or current Founder APK. | Obtain the projectÃ¢â‚¬â„¢s public ingestion token. Set `EXPO_PUBLIC_POSTHOG_PROJECT_TOKEN` and, if non-US, `EXPO_PUBLIC_POSTHOG_HOST` in EASÃ¢â‚¬â„¢s `production` environment (`eas env:set --environment production --name <NAME> --value <VALUE>`). Set `POSTHOG_PROJECT_TOKEN` and `POSTHOG_HOST` as production Convex environment values for server capture. Client analytics requires a new APK; no event has been emitted. Existing privacy controls keep session replay and touch autocapture off. |
 | Sentry | No DSN in the existing Founder APK; `@sentry/react-native` and its Expo config plugin are not installed. | Create an approved production Sentry project and DSN. Set `EXPO_PUBLIC_SENTRY_DSN` and `EXPO_PUBLIC_ENV=production` in EAS production variables. Native capture also requires adding the compatible SDK/config plugin and making an EAS native build, so the current APK cannot verify it. |
 | Antideo | `ANTIDEO_API_KEY` is already configured in production; runtime check remains pending. | No credential request is needed. A runtime phone check should use a consenting test number and the existing Convex action after the Founder approves the quota-consuming call. |
 | Support AI | Production worker endpoint, `SUPPORT_AI_SHARED_SECRET`, `SUPPORT_EMBEDDING_ACCOUNT_ID`, and `SUPPORT_EMBEDDING_API_TOKEN` are not evidenced as configured. | Deploy the approved worker, set `EXPO_PUBLIC_SUPPORT_AI_ENDPOINT` and `EXPO_PUBLIC_SUPPORT_AI_ENABLED=1` in the EAS production environment, and set `SUPPORT_AI_SHARED_SECRET`, `SUPPORT_EMBEDDING_ACCOUNT_ID`, and `SUPPORT_EMBEDDING_API_TOKEN` as production Convex secrets. `SUPPORT_EMBEDDING_MODEL` is optional and defaults to `@cf/baai/bge-small-en-v1.5`. Confirm privacy/retention terms before enabling. An app rebuild is required to embed the endpoint/flag. |
@@ -64,7 +64,7 @@ The handover report records successful read-only production checks for Steam, FA
 
 The exact outstanding Founder input for production gaming zones remains: (1) a genuine account verified for phone and identity and approved as Zone Admin, and (2) confirmation of the preapproved venue/branch details. Upon that confirmation the existing audited idempotent provisioner can run once. No database reset or synthetic wallet, payment, verification, or session data is permitted.
 
-The current PayFast configuration was preserved and genuine payment initiation remains disabled pending readiness checks and Aliâ€™s response. No Founder or partner bug report was included in this turn. The existing APK remains the requested client for manual signup and identity verification, and no rebuild was initiated.
+The current PayFast configuration was preserved and genuine payment initiation remains disabled pending readiness checks and AliÃ¢â‚¬â„¢s response. No Founder or partner bug report was included in this turn. The existing APK remains the requested client for manual signup and identity verification, and no rebuild was initiated.
 
 ## Execution continuation - 2026-12-17
 
@@ -74,7 +74,7 @@ This continuation supersedes earlier statements above where they describe integr
 
 Removed the Antideo phone lookup action and its URL/header fallback logic from `convex/externalApis.ts`. Player and Zone registration now normalize supported Pakistani mobile formats locally and reject invalid or out-of-country numbers before any external request. The existing phone OTP ownership gate and duplicate-registration checks remain in place. Added focused formatting and Convex boundary regression coverage. Removed Antideo from the application and Convex environment examples. Legacy schema/history references remain for compatibility and audit history.
 
-This is a source retirement only: the currently deployed Development and Production environments still contain an `ANTIDEO_API_KEY` variable. The updated backend has not been deployed, so Antideo is not yet retired from the live deployments. Remove those variables only after the reviewed backend change is deployed and confirmed on both targets.
+At the time this report section was first written, the deployed environments still contained `ANTIDEO_API_KEY`. A follow-up update below records the reviewed deployments and removal of this variable from both live environments.
 
 ### Production integration configuration observed
 
@@ -100,13 +100,20 @@ The audit used variable names and gate values only; secret values were not print
 
 ### APK and deployment status
 
-The existing Founder QA APK is `deliverables/Matchhai-Founder-QA-Production-2026-12-17.apk`, EAS build `65570bf0-44af-45a3-be28-d741238a27d2`, package `com.ovaisto.matchhai.founderqa`, version `1.0.1` / build 1, SHA-256 `9E8765A0B49CB8D41C4C816F0B08F3563A59EDEA11DFAD39B5D92D7C9C3C9DD5`. It targets the existing production Convex deployment and is a prior build: it does not include the PostHog token added during this continuation. No new EAS build or physical-device run was performed. The reviewed source and documentation changes were committed as described in the handoff. At the time this report was written, they had not yet been deployed to Development or Production. A failed Convex codegen attempt contacted the configured Development selector (`hip-newt-300`) and failed during upload because the temp directory and checkout were on different filesystems; it did not target Production. No completed deployment is claimed.
+The existing Founder QA APK is `deliverables/Matchhai-Founder-QA-Production-2026-12-17.apk`, EAS build `65570bf0-44af-45a3-be28-d741238a27d2`, package `com.ovaisto.matchhai.founderqa`, version `1.0.1` / build 1, SHA-256 `9E8765A0B49CB8D41C4C816F0B08F3563A59EDEA11DFAD39B5D92D7C9C3C9DD5`. It targets the existing production Convex deployment and is a prior build: it does not include the PostHog token added during this continuation. No new EAS build or physical-device run was performed. The reviewed source and documentation changes were committed as described below. An initial codegen attempt failed because the temp directory and checkout were on different filesystems. Subsequent deployments used a project-local `CONVEX_TMPDIR`; successful Development and Production deployments are recorded below.
 
 ### Remaining acceptance blockers
 
 1. Supply or restore the existing Firebase service account into Production, verify it without exposing its contents, validate the QA-package native configuration/permissions, then run a Founder-approved delivery check on a compatible authorized device before considering `MATCHHAI_ENABLE_PUSH_DELIVERY=1`.
 2. Diagnose why PostHog-accepted synthetic events are not queryable; confirm actual ingestion in project 569505 before claiming analytics verification.
 3. Complete the existing Sentry project setup, obtain its production DSN, install/configure the compatible native SDK and Expo plugin, build the internal QA APK, and verify a sanitized test event.
-4. Review and commit the source/configuration/docs changes, deploy the reviewed Convex change to Development and Production with explicit targets, verify registration behavior, then remove `ANTIDEO_API_KEY` from both deployments.
+4. Verify production registration behavior through founder/device acceptance; the Antideo source and credential removals are complete.
 5. Build and inspect a new internal Founder QA APK only after the integration configuration intended for that artifact is finalized. Preserve the existing APK and public app identifiers/signing credentials.
 6. Continue founder/device-dependent registration and identity-verification acceptance and keep all PayFast production gates closed until their documented prerequisites and provider questions are resolved.
+### Post-deployment update
+
+- Commit `7e69eaf` (`fix: remove Antideo phone validation dependency`) was deployed to Development `hip-newt-300` with `npx convex dev --once --env-file .env.local --typecheck enable`; Convex reported “functions ready.”
+- The same commit was deployed to Production `graceful-ant-859`. Its dry run resolved to `ovais-mukati:matchhai-1fde0:production` and completed schema validation; the subsequent deploy reported “Deployed Convex functions.”
+- After both deployments succeeded, `ANTIDEO_API_KEY` was removed from each exact deployment. Names-only environment listings for both deployments confirmed the variable is absent.
+- Payment gates and `MATCHHAI_ENABLE_PUSH_DELIVERY=0` were unchanged. No records, messages, notifications, or provider transactions were created.
+- A production CLI registration smoke call was attempted but rejected at local argument parsing before reaching Convex; no registration smoke result is claimed. The new server-side boundary tests remain the registration evidence. No EAS build/device run was performed.
