@@ -17,7 +17,7 @@ async function fixture() {
     PAYFAST_PRODUCTION_IPN_ENABLED: "1", PAYFAST_PRODUCTION_WITHDRAWALS_ENABLED: "0",
   })) vi.stubEnv(key, value);
   const t = convexTest(schema, modules);
-  const { payerId, venueId, otherVenueId, demoPayerId, walletHistoryPayerId } = await t.run(async (ctx) => {
+  const { payerId, venueId, otherVenueId, demoPayerId, walletHistoryPayerId, suspendedPayerId } = await t.run(async (ctx) => {
     const owner = await ctx.db.insert("users", { authId: "pilot-owner", email: "owner@example.test", fullName: "Venue Owner",
       username: "venueowner", usernameLower: "venueowner", accountType: "zone", isOnline: false, createdAt: 1, updatedAt: 1 });
     const player = (suffix: string, extras: Record<string, unknown> = {}) => ({ authId: `pilot-${suffix}`,
@@ -27,41 +27,40 @@ async function fixture() {
     const payerId = await ctx.db.insert("users", player("payer"));
     const demoPayerId = await ctx.db.insert("users", player("demo", { isDemo: true }));
     const walletHistoryPayerId = await ctx.db.insert("users", player("history"));
+    const suspendedPayerId = await ctx.db.insert("users", player("suspended", { accountStatus: "suspended" }));
     await ctx.db.insert("walletTransactions", { userId: walletHistoryPayerId, type: "deposit", amount: 0,
       status: "completed", reference: "historical-synthetic", createdAt: 2 });
     const venue = (name: string) => ({ ownerUid: owner, name, status: "active" as const,
       games: ["cs2"], branches: [], createdAt: 1, updatedAt: 1 });
     const venueId = await ctx.db.insert("zones", venue("Approved Pilot Venue"));
     const otherVenueId = await ctx.db.insert("zones", venue("Unlisted Pilot Venue"));
-    return { payerId, venueId, otherVenueId, demoPayerId, walletHistoryPayerId };
+    return { payerId, venueId, otherVenueId, demoPayerId, walletHistoryPayerId, suspendedPayerId };
   });
-  vi.stubEnv("PAYFAST_PRODUCTION_ACCOUNT_ALLOWLIST", String(payerId));
-  vi.stubEnv("PAYFAST_PRODUCTION_VENUE_ALLOWLIST", String(venueId));
   const reserve = (args: { requestKey: string; providerAttemptId: string; payerUserId?: typeof payerId;
     venueId?: typeof venueId; amountMinor: number }) => t.mutation(internal.payfastPilot.reserveProductionPilotAttempt, {
       payerUserId: args.payerUserId ?? payerId, venueId: args.venueId ?? venueId, ...args,
     });
-  return { t, payerId, venueId, otherVenueId, demoPayerId, walletHistoryPayerId, reserve };
+  return { t, payerId, venueId, otherVenueId, demoPayerId, walletHistoryPayerId, suspendedPayerId, reserve };
 }
 
 describe("PayFast controlled-pilot safeguards", () => {
-  test("reserves at most five attempts and PKR 500 gross across concurrent requests", async () => {
+  test("records more than five attempts and PKR 500 gross while retaining the operational kill switch", async () => {
     const { reserve, t } = await fixture();
     await t.mutation(internal.payfastPilot.setProductionPilotInitiationEnabled, { enabled: true });
     const results = await Promise.allSettled(Array.from({ length: 6 }, (_, index) => reserve({
       requestKey: `pilot-request-${String(index).padStart(2, "0")}`,
       providerAttemptId: `basket-${index}`, amountMinor: 10_000,
     })));
-    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(5);
-    expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(6);
+    expect(results.filter((result) => result.status === "rejected")).toHaveLength(0);
     const budget = await t.run((ctx) => ctx.db.query("payfastPilotBudgets").collect());
     const attempts = await t.run((ctx) => ctx.db.query("payfastPilotAttempts").collect());
     expect(budget).toHaveLength(1);
-    expect(budget[0]).toMatchObject({ attemptsReserved: 5, grossReservedMinor: 50_000, initiationEnabled: true });
-    expect(attempts).toHaveLength(5);
+    expect(budget[0]).toMatchObject({ attemptsReserved: 6, grossReservedMinor: 60_000, initiationEnabled: true });
+    expect(attempts).toHaveLength(6);
   });
 
-  test("uses immutable idempotency and enforces the PKR 100 per-attempt ceiling", async () => {
+  test("uses immutable idempotency without an extra per-attempt pilot ceiling", async () => {
     const { reserve, t } = await fixture();
     await t.mutation(internal.payfastPilot.setProductionPilotInitiationEnabled, { enabled: true });
     const args = { requestKey: "pilot-request-idempotent", providerAttemptId: "basket-idempotent", amountMinor: 2_500 };
@@ -70,26 +69,29 @@ describe("PayFast controlled-pilot safeguards", () => {
     expect(first.attemptId).toBe(retry.attemptId);
     expect(retry.reused).toBe(true);
     await expect(reserve({ ...args, amountMinor: 2_600 })).rejects.toThrow(/reused with different/);
-    await expect(reserve({ ...args, requestKey: "pilot-request-too-large", providerAttemptId: "basket-too-large",
-      amountMinor: 10_001 })).rejects.toThrow(/approved limit/);
+    const larger = await reserve({ ...args, requestKey: "pilot-request-no-extra-cap", providerAttemptId: "basket-no-extra-cap",
+      amountMinor: 10_001 });
+    expect(larger.reused).toBe(false);
     const budget = await t.run((ctx) => ctx.db.query("payfastPilotBudgets").collect());
-    expect(budget[0]).toMatchObject({ attemptsReserved: 1, grossReservedMinor: 2_500 });
+    expect(budget[0]).toMatchObject({ attemptsReserved: 2, grossReservedMinor: 12_501 });
   });
 
-  test("rejects non-allowlisted, demo and wallet-history payers without reserving budget", async () => {
-    const { reserve, demoPayerId, walletHistoryPayerId, otherVenueId, t } = await fixture();
-    vi.stubEnv("PAYFAST_PRODUCTION_ACCOUNT_ALLOWLIST", [demoPayerId, walletHistoryPayerId].join(","));
+  test("keeps account and active venue checks without payer history or venue allowlists", async () => {
+    const { reserve, demoPayerId, walletHistoryPayerId, suspendedPayerId, otherVenueId, t } = await fixture();
     await t.mutation(internal.payfastPilot.setProductionPilotInitiationEnabled, { enabled: true });
     await expect(reserve({ requestKey: "pilot-demo-account-01", providerAttemptId: "demo-basket",
-      payerUserId: demoPayerId, amountMinor: 100 })).rejects.toThrow(/dedicated zero-balance payer/);
-    await expect(reserve({ requestKey: "pilot-wallet-history-01", providerAttemptId: "history-basket",
-      payerUserId: walletHistoryPayerId, amountMinor: 100 })).rejects.toThrow(/wallet history/);
-    await expect(reserve({ requestKey: "pilot-unlisted-venue-01", providerAttemptId: "other-basket",
-      venueId: otherVenueId,
-      amountMinor: 100 })).rejects.toThrow(/not explicitly approved/);
+      payerUserId: demoPayerId, amountMinor: 100 })).rejects.toThrow(/active, non-demo player/);
+    await expect(reserve({ requestKey: "pilot-suspended-account-01", providerAttemptId: "suspended-basket",
+      payerUserId: suspendedPayerId, amountMinor: 100 })).rejects.toThrow(/active, non-demo player/);
+    const historicalAccount = await reserve({ requestKey: "pilot-wallet-history-01", providerAttemptId: "history-basket",
+      payerUserId: walletHistoryPayerId, amountMinor: 100 });
+    expect(historicalAccount.reused).toBe(false);
+    const unlistedVenue = await reserve({ requestKey: "pilot-unlisted-venue-01", providerAttemptId: "other-basket",
+      venueId: otherVenueId, amountMinor: 100 });
+    expect(unlistedVenue.reused).toBe(false);
     const budget = await t.run((ctx) => ctx.db.query("payfastPilotBudgets").collect());
     expect(budget).toHaveLength(1);
-    expect(budget[0]).toMatchObject({ attemptsReserved: 0, grossReservedMinor: 0 });
+    expect(budget[0]).toMatchObject({ attemptsReserved: 2, grossReservedMinor: 200 });
   });
 
   test("off-by-default and kill switch stop initiation while callbacks remain recoverable", async () => {

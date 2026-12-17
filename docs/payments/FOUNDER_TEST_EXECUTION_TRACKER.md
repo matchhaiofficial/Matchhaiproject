@@ -864,3 +864,9 @@ The detailed handover is `docs/payments/FINANCIAL_INTEGRITY_CLOSEOUT_2026-12-05.
 - No physical device, provider, persistent QA database, external service, deployment, or push was used.
 
 See [../qa/Matchhai Manual Application Testing Checklist.md](../qa/Matchhai%20Manual%20Application%20Testing%20Checklist.md) for the founder handover and the financial integrity closeout for defect-by-defect evidence. Physical role flows, native Wallet acceptance, founder sign-off, legal/commercial review, and DEF-01 remain open.
+
+## Production OTP and Hosted Checkout follow-up — 2026-12-17
+
+Founder recharged VeevoTech and authorized one genuine OTP send. The provider accepted the request, Founder supplied the received code, and production phone verification succeeded. No second delivery, signup session, or KYC exemption was used. Founder reports no Android device is available, so UI registration and Didit acceptance remain pending.
+
+Founder explicitly authorized provisional PayFast checkout values (`Matchhai`, `00`, generated Base64URL signature, `MATCHHAI-1.0.1`, and `Matchhai Gaming and Esports Payment`). All five are present and source-format valid; Ali's confirmation remains pending. Payment gates remain off. Full TypeScript, Jest (112 suites / 705 pass / 43 existing TODO), and Convex (64 files / 820 pass) results are recorded in the QA continuation handover. Production-zone provisioning remains pending a real verified Zone owner. The APK was not rebuilt and no physical-device testing was possible.

@@ -1066,7 +1066,6 @@ export const prepareMyPayFastProductionBookingAttempt = mutation({
       throw new Error("Booking venue or matchroom is no longer eligible for payment.");
     }
     const amountMinor = checkedMinorUnits(Number(booking.pricing?.totalCost || 0));
-    if (amountMinor > 10_000) throw new Error("PayFast pilot transaction exceeds its approved limit.");
     const purpose = { kind: "booking_intent" as const, bookingIntentId: booking._id };
     const quote = { version: 1 as const, source: "booking_intent" as const, bookingIntentId: booking._id,
       matchroomId: booking.matchroomId, currency: "PKR" as const, amountMinor };
@@ -1136,7 +1135,6 @@ export const prepareMyPayFastProductionTopUpAttempt = mutation({
       || !/^[A-Za-z0-9._:-]{1,128}$/.test(args.attemptRequestKey)
       || !/^[A-Za-z0-9_-]{16,128}$/.test(args.pilotRequestKey)) throw new Error("Invalid production pilot payment request.");
     const amountMinor = checkedMinorUnits(args.amount);
-    if (amountMinor > 10_000) throw new Error("PayFast pilot transaction exceeds its approved limit.");
     const venue = await ctx.db.get(args.venueId);
     if (!venue || venue.status !== "active") throw new Error("Approved pilot venue is unavailable.");
     const purpose = { kind: "wallet_topup" as const };
@@ -1220,7 +1218,7 @@ export const prepareMyPayFastProductionTeamChallengeAttempt = mutation({
     if (!venue || venue.status !== "active") throw new Error("Approved pilot venue is unavailable.");
     const teamSize = Math.max(1, Math.floor(Number(challenge.maxPlayers || 0) / 2) || 1);
     const amountMinor = checkedMinorUnits(Math.ceil(Number(challenge.pricePerPlayer || 0) * teamSize));
-    if (amountMinor <= 0 || amountMinor > 10_000) throw new Error("Team Challenge amount is outside the approved PayFast pilot limit.");
+    if (amountMinor <= 0) throw new Error("Team Challenge payment amount is invalid.");
     const purpose = { kind: "team_challenge_hold" as const, challengeId: challenge._id, side: args.side };
     const quote = { version: 1 as const, source: "team_challenge" as const, challengeId: challenge._id,
       side: args.side, currency: "PKR" as const, amountMinor };

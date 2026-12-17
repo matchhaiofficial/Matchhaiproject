@@ -4,9 +4,6 @@ import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 
 export const PAYFAST_PILOT_KEY = "founder_controlled_2026_v1" as const;
-export const PAYFAST_PILOT_MAX_ATTEMPTS = 5;
-export const PAYFAST_PILOT_MAX_TRANSACTION_MINOR = 10_000;
-export const PAYFAST_PILOT_MAX_GROSS_MINOR = 50_000;
 
 const PRODUCTION_CLOUD_URL = "https://graceful-ant-859.convex.cloud";
 const PRODUCTION_SITE_URL = "https://graceful-ant-859.convex.site";
@@ -32,14 +29,9 @@ export function isPayFastPilotInitiationEnabled(env: PayFastPilotEnvironment): b
     && env.PAYFAST_PRODUCTION_WITHDRAWALS_ENABLED === "0";
 }
 
-function parseAllowlist(value: string | undefined): Set<string> {
-  return new Set((value || "").split(",").map((entry) => entry.trim()).filter(Boolean));
-}
-
-function validatePilotQuote(amountMinor: number): void {
-  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0
-    || amountMinor > PAYFAST_PILOT_MAX_TRANSACTION_MINOR) {
-    throw new Error("PayFast pilot transaction exceeds its approved limit.");
+function validatePaymentQuote(amountMinor: number): void {
+  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+    throw new Error("PayFast payment amount is invalid.");
   }
 }
 
@@ -49,33 +41,29 @@ function allowInitiation(env: PayFastPilotEnvironment): void {
   }
 }
 
-/** Reserve a budget slot in the same mutation that creates its production payment attempt. */
+/** Record one production payment attempt with immutable request/provider identities. */
 export async function reserveProductionPilotPayment(ctx: MutationCtx, args: {
   requestKey: string; providerAttemptId: string; payerUserId: Doc<"users">["_id"]; venueId: Doc<"zones">["_id"];
   amountMinor: number; intentId: Doc<"paymentIntents">["_id"]; paymentAttemptId: Doc<"paymentTransactions">["_id"];
 }) {
   allowInitiation(process.env);
-  validatePilotQuote(args.amountMinor);
+  validatePaymentQuote(args.amountMinor);
   if (!/^[A-Za-z0-9_-]{16,128}$/.test(args.requestKey) || !/^[A-Za-z0-9_-]{1,128}$/.test(args.providerAttemptId)) {
     throw new Error("PayFast pilot attempt identity is invalid.");
   }
-  const payerAllowlist = parseAllowlist(process.env.PAYFAST_PRODUCTION_ACCOUNT_ALLOWLIST);
-  const venueAllowlist = parseAllowlist(process.env.PAYFAST_PRODUCTION_VENUE_ALLOWLIST);
-  if (!payerAllowlist.has(String(args.payerUserId)) || !venueAllowlist.has(String(args.venueId))) {
-    throw new Error("PayFast pilot payer or venue is not explicitly approved.");
-  }
-  const [payer, venue, walletHistory, attempts, intents] = await Promise.all([
+  const [payer, venue, paymentAttempt, paymentIntent] = await Promise.all([
     ctx.db.get(args.payerUserId), ctx.db.get(args.venueId),
-    ctx.db.query("walletTransactions").withIndex("by_userId", (q) => q.eq("userId", args.payerUserId)).take(1),
-    ctx.db.query("paymentTransactions").withIndex("by_userId", (q) => q.eq("userId", args.payerUserId)).take(3),
-    ctx.db.query("paymentIntents").withIndex("by_userId", (q) => q.eq("userId", args.payerUserId)).take(3),
+    ctx.db.get(args.paymentAttemptId), ctx.db.get(args.intentId),
   ]);
-  if (!payer || payer.accountType !== "player" || payer.isDemo === true || Number(payer.walletBalance || 0) !== 0
-    || Number(payer.walletHeldBalance || 0) !== 0 || !venue || walletHistory.length
-    || attempts.some((row) => row._id !== args.paymentAttemptId) || intents.some((row) => row._id !== args.intentId)
-    || attempts.filter((row) => row._id === args.paymentAttemptId).length !== 1
-    || intents.filter((row) => row._id === args.intentId).length !== 1) {
-    throw new Error("PayFast pilot requires a clean, zero-balance dedicated payer, approved venue and single linked payment.");
+  if (!payer || payer.accountType !== "player" || payer.isDemo === true || payer.accountStatus === "suspended"
+    || !venue || venue.status !== "active" || !paymentAttempt || !paymentIntent
+    || paymentAttempt.userId !== payer._id || paymentAttempt.paymentIntentId !== paymentIntent._id
+    || paymentAttempt.provider !== "payfast" || paymentAttempt.environment !== "production"
+    || paymentAttempt.status !== "created" || paymentAttempt.amountMinor !== args.amountMinor
+    || paymentIntent.userId !== payer._id || paymentIntent.environment !== "production"
+    || paymentIntent.state !== "created" || paymentIntent.quote.amountMinor !== args.amountMinor
+    || paymentIntent.quote.currency !== "PKR") {
+    throw new Error("PayFast requires an active non-demo player, active venue, and immutable production payment quote.");
   }
   const existingRows = await ctx.db.query("payfastPilotAttempts")
     .withIndex("by_pilotKey_and_requestKey", (q) => q.eq("pilotKey", PAYFAST_PILOT_KEY).eq("requestKey", args.requestKey)).take(2);
@@ -86,16 +74,13 @@ export async function reserveProductionPilotPayment(ctx: MutationCtx, args: {
       || row.amountMinor !== args.amountMinor || row.intentId !== args.intentId || row.paymentAttemptId !== args.paymentAttemptId) {
       throw new Error("PayFast pilot request key was reused with different payment details.");
     }
-    const budget = await getBudget(ctx);
-    return { attemptId: row._id, reused: true, attemptsReserved: budget.attemptsReserved, grossReservedMinor: budget.grossReservedMinor };
+    const auditState = await getBudget(ctx);
+    return { attemptId: row._id, reused: true, attemptsReserved: auditState.attemptsReserved, grossReservedMinor: auditState.grossReservedMinor };
   }
   const duplicateProvider = await ctx.db.query("payfastPilotAttempts").withIndex("by_providerAttemptId", (q) => q.eq("providerAttemptId", args.providerAttemptId)).take(1);
   if (duplicateProvider.length) throw new Error("PayFast pilot provider attempt identity is already reserved.");
   const budget = await getBudget(ctx);
-  if (!budget.initiationEnabled || budget.attemptsReserved >= PAYFAST_PILOT_MAX_ATTEMPTS
-    || budget.grossReservedMinor + args.amountMinor > PAYFAST_PILOT_MAX_GROSS_MINOR) {
-    throw new Error("PayFast pilot attempt or cumulative budget limit has been reached.");
-  }
+  if (!budget.initiationEnabled) throw new Error("PayFast pilot initiation kill switch is off.");
   const now = Date.now();
   const attemptId = await ctx.db.insert("payfastPilotAttempts", { pilotKey: PAYFAST_PILOT_KEY, requestKey: args.requestKey,
     providerAttemptId: args.providerAttemptId, intentId: args.intentId, paymentAttemptId: args.paymentAttemptId,
@@ -118,35 +103,17 @@ export const reserveProductionPilotAttempt = internalMutation({
     attemptsReserved: v.number(), grossReservedMinor: v.number() }),
   handler: async (ctx, args) => {
     allowInitiation(process.env);
-    validatePilotQuote(args.amountMinor);
+    validatePaymentQuote(args.amountMinor);
     if (!/^[A-Za-z0-9_-]{16,128}$/.test(args.requestKey)
       || !/^[A-Za-z0-9_-]{1,128}$/.test(args.providerAttemptId)) {
       throw new Error("PayFast pilot attempt identity is invalid.");
     }
 
-    const payerAllowlist = parseAllowlist(process.env.PAYFAST_PRODUCTION_ACCOUNT_ALLOWLIST);
-    const venueAllowlist = parseAllowlist(process.env.PAYFAST_PRODUCTION_VENUE_ALLOWLIST);
-    if (!payerAllowlist.has(String(args.payerUserId)) || !venueAllowlist.has(String(args.venueId))) {
-      throw new Error("PayFast pilot payer or venue is not explicitly approved.");
-    }
     const payer = await ctx.db.get(args.payerUserId);
     const venue = await ctx.db.get(args.venueId);
-    if (!payer || payer.accountType !== "player" || payer.isDemo === true
-      || Number(payer.walletBalance || 0) !== 0 || Number(payer.walletHeldBalance || 0) !== 0
-      || !venue) {
-      throw new Error("PayFast pilot requires a dedicated zero-balance payer and an approved venue.");
-    }
-    const priorWalletHistory = await ctx.db.query("walletTransactions")
-      .withIndex("by_userId", (q) => q.eq("userId", payer._id)).take(1);
-    if (priorWalletHistory.length) {
-      throw new Error("PayFast pilot payer has existing wallet history and requires a clean dedicated account.");
-    }
-    const [priorPaymentAttempts, priorPaymentIntents] = await Promise.all([
-      ctx.db.query("paymentTransactions").withIndex("by_userId", (q) => q.eq("userId", payer._id)).take(1),
-      ctx.db.query("paymentIntents").withIndex("by_userId", (q) => q.eq("userId", payer._id)).take(1),
-    ]);
-    if (priorPaymentAttempts.length || priorPaymentIntents.length) {
-      throw new Error("PayFast pilot payer has prior payment history and requires a clean dedicated account.");
+    if (!payer || payer.accountType !== "player" || payer.isDemo === true || payer.accountStatus === "suspended"
+      || !venue || venue.status !== "active") {
+      throw new Error("PayFast requires an active, non-demo player and an active venue.");
     }
 
     const prior = await ctx.db.query("payfastPilotAttempts")
@@ -172,10 +139,6 @@ export const reserveProductionPilotAttempt = internalMutation({
 
     const budget = await getBudget(ctx);
     if (!budget.initiationEnabled) throw new Error("PayFast pilot initiation kill switch is off.");
-    if (budget.attemptsReserved >= PAYFAST_PILOT_MAX_ATTEMPTS
-      || budget.grossReservedMinor + args.amountMinor > PAYFAST_PILOT_MAX_GROSS_MINOR) {
-      throw new Error("PayFast pilot attempt or cumulative budget limit has been reached.");
-    }
     const now = Date.now();
     const attemptId = await ctx.db.insert("payfastPilotAttempts", {
       pilotKey: PAYFAST_PILOT_KEY, requestKey: args.requestKey, providerAttemptId: args.providerAttemptId,

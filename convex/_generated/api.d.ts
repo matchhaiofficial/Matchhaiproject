@@ -78,6 +78,7 @@ import type * as permanentDevSeed from "../permanentDevSeed.js";
 import type * as phoneOtp from "../phoneOtp.js";
 import type * as posthog from "../posthog.js";
 import type * as presence from "../presence.js";
+import type * as productionAcceptanceZones from "../productionAcceptanceZones.js";
 import type * as protectedDataReset from "../protectedDataReset.js";
 import type * as psnTokenCache from "../psnTokenCache.js";
 import type * as pushDeliveryPolicy from "../pushDeliveryPolicy.js";
@@ -199,6 +200,7 @@ declare const fullApi: ApiFromModules<{
   phoneOtp: typeof phoneOtp;
   posthog: typeof posthog;
   presence: typeof presence;
+  productionAcceptanceZones: typeof productionAcceptanceZones;
   protectedDataReset: typeof protectedDataReset;
   psnTokenCache: typeof psnTokenCache;
   pushDeliveryPolicy: typeof pushDeliveryPolicy;

@@ -563,3 +563,9 @@ DEC-052 closes source gaps in authoritative commission/cancellation-fee records,
 | DEF-05 — revenue events and refund rounding | Implemented with focused coverage | Existing event accounting and cumulative integer-paisa allocation remain covered by the focused suites. Historical records are not rewritten. |
 
 The complete dated evidence and limitations are in [`FINANCIAL_INTEGRITY_CLOSEOUT_2026-12-05.md`](FINANCIAL_INTEGRITY_CLOSEOUT_2026-12-05.md). The canonical 212 payment requirement inventory remains unchanged.
+
+## 2026-12-17 production QA continuation
+
+The registration OTP delivery defect is backend-verified as recovered after the Founder-confirmed VeevoTech recharge: one accepted production SMS and one successful OTP verification. Signup UI, account creation and Didit still need a connected device and genuine Founder profile.
+
+The PayFast configuration omission is resolved at the environment level using Founder-authorized provisional Hosted Checkout values. Provider convention confirmation and production financial-readiness evidence remain open; all genuine initiation gates are still disabled. Production acceptance-zone provisioning is implemented and test-covered but awaits a real verified Zone owner. Device acceptance remains open because no Android device is available. See the handover for exact values, source references, and remaining actions.

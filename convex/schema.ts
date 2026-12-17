@@ -702,9 +702,8 @@ export default defineSchema({
     .index("by_status_and_settlementDate", ["status", "settlementDate"])
     .index("by_settlementDate", ["settlementDate"]),
 
-  // Durable, conservative budget ledger for the explicitly bounded production
-  // pilot. One singleton counter document serializes reservations; reservations
-  // are never released automatically, including after uncertain outcomes.
+  // Durable production payment-attempt audit totals plus an operational
+  // initiation kill switch. Totals are informational and do not cap payments.
   payfastPilotBudgets: defineTable({
     pilotKey: v.literal("founder_controlled_2026_v1"),
     attemptsReserved: v.number(),

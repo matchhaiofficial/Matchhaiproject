@@ -22,3 +22,15 @@
 ## Evidence handling
 
 The screenshots supplied in the Founder’s request remain the source evidence for the reported registration and Matchroom operating-hours defects. Automated regressions were recorded above. No new physical-device screenshot was captured during this run.
+
+## 2026-12-17 production QA continuation
+
+- After Founder recharge confirmation, one VeevoTech production OTP was sent on the Mobilink route; Founder supplied the received code and production verification succeeded for the masked phone. No second SMS, signup session, or full registration UI pass is claimed.
+- Founder-authorized provisional PayFast production fields are configured and source-format validated: merchant name `Matchhai`, process code `00`, generated random secret signature (length/charset checked without display), version `MATCHHAI-1.0.1`, transaction description `Matchhai Gaming and Esports Payment`. Ali/provider convention confirmation remains outstanding.
+- Exact non-secret application URL, app-scheme, trusted-origin and Didit callback/webhook values are recorded in `qa/PRODUCTION_QA_CONTINUATION_2026-12-17.md`; secrets remain omitted. All eight production payment gates remain off.
+- Full TypeScript passed; full Jest passed (112 suites, 705 passed, 43 existing TODO); full Convex passed (64 files, 820 passed). npm production dependency audit is pending.
+- No Android device was available. No device journey or screenshot acceptance is claimed. No new APK was built. Existing Founder QA APK remains the candidate artifact.
+- Production acceptance zones were not provisioned because no real verified Zone owner exists. The deployment-safe audited idempotent provisioner remains ready and no production reset/synthetic financial data was used.
+- Steam/FACEIT read-only lookups passed previously; Didit and Resend endpoint GETs returned 200 previously. PSN profile lookup, Antideo phone request, push delivery, PostHog event and Sentry runtime remain unverified; see handover for exact scope.
+
+- Production dependency audit exited 0 at the requested critical threshold; detailed audit still reports 10 high and 49 moderate findings (59 total). Several fixes require major Expo/React Native or other dependency changes; no unverified package rewrite was applied. Security remediation and native validation remain open.
