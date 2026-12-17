@@ -49,6 +49,7 @@ describe("EAS project and release configuration", () => {
     expect(eas.build?.["founder-production-qa"]?.env?.EXPO_PUBLIC_ENV).toBe("production");
     expect(eas.build?.["founder-production-qa"]?.env?.EXPO_PUBLIC_CONVEX_URL).toBe("https://graceful-ant-859.convex.cloud");
     expect(eas.build?.["founder-production-qa"]?.env?.EXPO_PUBLIC_APP_SCHEME).toBe("matchhai-qa");
+    expect(eas.build?.["founder-production-qa"]?.env?.SENTRY_DISABLE_AUTO_UPLOAD).toBe("true");
     expect(eas.submit?.production).toEqual({});
   });
 

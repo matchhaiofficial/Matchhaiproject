@@ -168,3 +168,9 @@ why it is intentionally not installed here. When you are ready:
 After enabling, build a dev client and call `triggerTestMonitoringEvent()` from
 a staging build — confirm the event appears under the **staging** environment in
 Sentry, then repeat for production with the prod DSN.
+
+## Native Sentry integration update - 2026-12-17
+
+The Expo config plugin and @sentry/react-native SDK are installed and included in native builds. Runtime reporting stays disabled until EXPO_PUBLIC_SENTRY_DSN is configured; the DSN and SENTRY_AUTH_TOKEN are absent from the reviewed production environment.
+
+The founder-production-qa EAS profile sets SENTRY_DISABLE_AUTO_UPLOAD=true. This keeps the native SDK buildable without trying to upload sourcemaps or native symbols while the authentication token is unavailable. The current QA APK therefore will not have uploaded source maps or symbolication. To enable uploads later, provision SENTRY_AUTH_TOKEN through EAS secrets with the Sentry org:ci scope, and then remove the profile's SENTRY_DISABLE_AUTO_UPLOAD setting. Never commit the token.
