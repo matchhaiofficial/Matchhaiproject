@@ -5,7 +5,7 @@ type AppConfig = {
   expo: {
     owner?: string;
     ios?: { bundleIdentifier?: string };
-    android?: { package?: string };
+    android?: { package?: string; versionCode?: number; googleServicesFile?: string };
     extra?: { eas?: { projectId?: string } };
     updates?: unknown;
   };
@@ -15,6 +15,7 @@ type EasConfig = {
   build?: Record<string, {
     environment?: string;
     distribution?: string;
+    developmentClient?: boolean;
     channel?: unknown;
     env?: Record<string, string>;
     android?: { buildType?: string };
@@ -46,11 +47,37 @@ describe("EAS project and release configuration", () => {
     expect(eas.build?.["founder-production-qa"]?.environment).toBe("production");
     expect(eas.build?.["founder-production-qa"]?.distribution).toBe("internal");
     expect(eas.build?.["founder-production-qa"]?.android?.buildType).toBe("apk");
+    expect(eas.build?.["founder-production-qa"]?.env?.MATCHHAI_APP_VARIANT).toBe("qa-production");
+    expect(eas.build?.["founder-production-qa"]?.developmentClient).toBe(false);
     expect(eas.build?.["founder-production-qa"]?.env?.EXPO_PUBLIC_ENV).toBe("production");
     expect(eas.build?.["founder-production-qa"]?.env?.EXPO_PUBLIC_CONVEX_URL).toBe("https://graceful-ant-859.convex.cloud");
     expect(eas.build?.["founder-production-qa"]?.env?.EXPO_PUBLIC_APP_SCHEME).toBe("matchhai-qa");
-    expect(eas.build?.["founder-production-qa"]?.env?.SENTRY_DISABLE_AUTO_UPLOAD).toBe("true");
+    expect(eas.build?.["founder-production-qa"]?.env).not.toHaveProperty("SENTRY_DISABLE_AUTO_UPLOAD");
     expect(eas.submit?.production).toEqual({});
+  });
+
+  it("keeps Founder QA on its own package and increments only its Android version code", () => {
+    const qaEnv = eas.build?.["founder-production-qa"]?.env || {};
+    const keys = [...new Set([...Object.keys(qaEnv), "CONVEX_DEPLOYMENT", "EXPO_PUBLIC_CONVEX_URL", "EXPO_PUBLIC_CONVEX_SITE_URL", "EXPO_PUBLIC_CONVEX_DEPLOYMENT_CLASS"])];
+    const previous = new Map(keys.map((key) => [key, process.env[key]]));
+    try {
+      Object.assign(process.env, qaEnv);
+      process.env.CONVEX_DEPLOYMENT = "prod:graceful-ant-859";
+      process.env.EXPO_PUBLIC_CONVEX_URL = "https://graceful-ant-859.convex.cloud";
+      process.env.EXPO_PUBLIC_CONVEX_SITE_URL = "https://graceful-ant-859.convex.site";
+      process.env.EXPO_PUBLIC_CONVEX_DEPLOYMENT_CLASS = "production";
+      const resolveConfig = require(path.join(process.cwd(), "app.config.js")) as (input: { config: AppConfig["expo"] }) => AppConfig["expo"];
+      const resolved = resolveConfig({ config: app.expo });
+      expect(resolved.android?.package).toBe("com.ovaisto.matchhai.founderqa");
+      expect(resolved.android?.versionCode).toBe(2);
+      expect(resolved.android?.googleServicesFile).toBeUndefined();
+      expect(resolved.ios?.bundleIdentifier).toBe("com.ovaisto.matchhai.founderqa");
+    } finally {
+      for (const [key, value] of previous) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
   });
 
   it("does not commit stale or placeholder Convex values to EAS", () => {

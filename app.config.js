@@ -50,6 +50,7 @@ module.exports = ({ config }) => {
     android: {
       ...config.android,
       package: appVariant === "qa-production" ? FOUNDER_PRODUCTION_QA_PACKAGE : QA_PACKAGE,
+      ...(appVariant === "qa-production" ? { versionCode: 2 } : {}),
       googleServicesFile: undefined,
       edgeToEdgeEnabled: true,
       intentFilters: [
