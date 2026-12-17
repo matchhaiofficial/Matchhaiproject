@@ -569,3 +569,17 @@ The complete dated evidence and limitations are in [`FINANCIAL_INTEGRITY_CLOSEOU
 The registration OTP delivery defect is backend-verified as recovered after the Founder-confirmed VeevoTech recharge: one accepted production SMS and one successful OTP verification. Signup UI, account creation and Didit still need a connected device and genuine Founder profile.
 
 The PayFast configuration omission is resolved at the environment level using Founder-authorized provisional Hosted Checkout values. Provider convention confirmation and production financial-readiness evidence remain open; all genuine initiation gates are still disabled. Production acceptance-zone provisioning is implemented and test-covered but awaits a real verified Zone owner. Device acceptance remains open because no Android device is available. See the handover for exact values, source references, and remaining actions.
+
+## Production integrations and regression evidence - 2026-12-17
+
+| Defect / integration | Current implementation and evidence | Remaining acceptance |
+|---|---|---|
+| FCM production credential | Exact project identity matchhai-official was validated locally without exposing key material. Both named Convex deployments lack the service-account environment value; delivery flag remains 0. Validation-only FCM call with a synthetic invalid token returned INVALID_ARGUMENT. | Provision the existing credential to graceful-ant-859 using the approved secret-entry path, then validate against a genuine authorized QA device before considering delivery. Automatic review blocked the attempted provisioning; no bypass or notification send occurred. |
+| PostHog ingestion | One uniquely labeled QA event was observed in project 569505 with QA metadata and no personal data. | No outstanding ingestion defect for this event. Existing deployed APKs may predate the current EAS token. |
+| Sentry native monitoring | SDK/plugin and fail-closed PII-scrubbing adapter are implemented and focused-tested. | Production DSN and SENTRY_AUTH_TOKEN are absent; runtime event delivery and source-map upload remain unverified. |
+| Support AI availability/privacy | Worker callback host now targets graceful-ant-859; redaction correction is tested. | No approved deployed Worker endpoint/domain or required model/shared-secret bindings. Client remains disabled (0). |
+| Full regression | Typecheck passed; full Convex/Vitest passed 65 files/823 tests; full Jest passed 114 suites/722 tests (43 TODO). | Physical device acceptance remains pending ADB Wireless pairing and install of the current build. |
+| Dependency advisories | Production dependency audit reports 3 high, 45 moderate, 0 critical. | Remediation requires reviewed dependency changes; no auto-upgrade was applied. |
+| PayFast process code | Founder-approved 00 is provisioned and read-back verified on graceful-ant-859. | All production initiation/checkout/refund/withdrawal/settlement gates remain closed; real payment acceptance has not been run. |
+
+These entries separate source and automated evidence from production runtime and Founder acceptance. They do not alter canonical payment acceptance cases.

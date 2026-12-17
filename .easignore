@@ -61,5 +61,6 @@ Thumbs.db
 # demo seed input files
 matchhai_karachi_realistic_demo_players.xlsx
 
-# Local QA artifact archive is never part of EAS build input.
+# Never send local QA screenshots, previous builds, or delivery archives.
 /artifacts/
+/deliverables/

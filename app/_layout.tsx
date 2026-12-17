@@ -73,6 +73,10 @@ import { useToast } from "../src/hooks/useToast";
 import { COLORS } from "../src/theme";
 import { toastConfig } from "../src/ui/toastConfig";
 
+// Install global error capture before the first React render. Runtime uploads
+// remain disabled unless the Sentry DSN is explicitly configured.
+initMonitoring();
+
 // Keep the native splash visible only while the initial font set is loading.
 // A failed font asset must not leave the app permanently on a blank splash.
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);

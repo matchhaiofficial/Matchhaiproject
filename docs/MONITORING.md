@@ -1,5 +1,20 @@
 # Monitoring & Error Instrumentation
 
+## Native Sentry integration status
+
+The application includes `@sentry/react-native` and registers the
+`@sentry/react-native/expo` plugin for organization `matchhaiofficial`, project
+`matchhai`. The adapter removes request payloads, redacts sensitive context and
+breadcrumb keys, scrubs common PII patterns in error text, and hashes user IDs.
+`sendDefaultPii` is disabled. A new native EAS build is required for the plugin
+configuration to take effect.
+
+Production reporting remains fail-closed until the verified production DSN is
+available as `EXPO_PUBLIC_SENTRY_DSN`. Source-map upload separately requires
+`SENTRY_AUTH_TOKEN` as a protected EAS secret; neither value was present in the
+reviewed environment inventory. Do not substitute a sample DSN or put the
+upload token in a public environment variable.
+
 MatchHai uses a **provider-agnostic monitoring abstraction** (`src/lib/monitoring`).
 It is **Sentry-ready** but has **no hard dependency** on the native Sentry SDK.
 When no DSN is configured (the default in dev/test), every call **no-ops safely**

@@ -870,3 +870,20 @@ See [../qa/Matchhai Manual Application Testing Checklist.md](../qa/Matchhai%20Ma
 Founder recharged VeevoTech and authorized one genuine OTP send. The provider accepted the request, Founder supplied the received code, and production phone verification succeeded. No second delivery, signup session, or KYC exemption was used. Founder reports no Android device is available, so UI registration and Didit acceptance remain pending.
 
 Founder explicitly authorized provisional PayFast checkout values (`Matchhai`, `00`, generated Base64URL signature, `MATCHHAI-1.0.1`, and `Matchhai Gaming and Esports Payment`). All five are present and source-format valid; Ali's confirmation remains pending. Payment gates remain off. Full TypeScript, Jest (112 suites / 705 pass / 43 existing TODO), and Convex (64 files / 820 pass) results are recorded in the QA continuation handover. Production-zone provisioning remains pending a real verified Zone owner. The APK was not rebuilt and no physical-device testing was possible.
+
+### Production integration and regression update - 2026-12-17
+
+Current candidate remains feature/task10-final-delivery, based on pushed commit 8c94853d60a8d1b2cb95736f09ce32ba2a6d54d3; Shakir baseline ed173e603ed6a9cca9a7a9b934411821bc78f589 is an ancestor. Record final commit/build/device results in the final delivery section when EAS and wireless QA complete.
+
+- Full Convex/Vitest regression: 65 files and 823 tests passed, no failures or exclusions (--maxWorkers=1, default test timeout 30 seconds). The earlier 20-second timeout was one 21.5-second cold-suite spike; all three payment-status cases passed in isolation, so the bounded timeout is now 30 seconds.
+- Full Jest regression: 114 suites passed; 722 passed and 43 TODO (765 total), --runInBand.
+- TypeScript typecheck and git diff --check passed.
+- Added Sentry native SDK/Expo plugin integration and privacy filtering with early, idempotent runtime initialization. Focused privacy suites passed 2 suites/7 tests. Production Sentry DSN and SENTRY_AUTH_TOKEN were absent, so production telemetry and source-map upload are unverified and the adapter remains fail-closed.
+- Fixed Support AI worker callback host to graceful-ant-859 and corrected Pakistan phone redaction. Focused privacy coverage passed; no worker endpoint/approved domain or required worker secrets are configured, and client enablement remains 0.
+- PostHog project 569505 received exactly one synthetic QA event under qa-codex-ingestion-20261217-01; QA-only properties and timestamp were queryable after ingestion delay. No sensitive data was sent.
+- PAYFAST_PRODUCTION_PROCESS_CODE=00 was verified on graceful-ant-859, matching Founder-approved process code. Production payment, checkout, refund, withdrawal, and settlement gates remain closed. No payment request was sent.
+- Production and development Convex deployments do not have the FCM service-account setting; push delivery remains disabled. A validation-only request with a synthetic invalid token returned INVALID_ARGUMENT and did not prove send entitlement. Automatic review blocked provisioning. No notification was sent.
+- Production dependency audit (npm audit --omit=dev): 3 high, 45 moderate, 0 critical. High findings are transitive; available remediation requires separate dependency work, including major Expo changes. No automatic upgrade was applied.
+- A new internal Founder QA APK is building against graceful-ant-859 and existing managed QA signing credentials. An Android 13 Samsung Galaxy A32 is visible locally; wireless pairing awaits the device's temporary code. Installation and screenshot acceptance are not yet recorded.
+
+Canonical payment criteria and founder acceptance statuses remain unchanged by automated regression results.

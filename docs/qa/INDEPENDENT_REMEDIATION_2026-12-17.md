@@ -117,3 +117,19 @@ The existing Founder QA APK is `deliverables/Matchhai-Founder-QA-Production-2026
 - After both deployments succeeded, `ANTIDEO_API_KEY` was removed from each exact deployment. Names-only environment listings for both deployments confirmed the variable is absent.
 - Payment gates and `MATCHHAI_ENABLE_PUSH_DELIVERY=0` were unchanged. No records, messages, notifications, or provider transactions were created.
 - A production CLI registration smoke call was attempted but rejected at local argument parsing before reaching Convex; no registration smoke result is claimed. The new server-side boundary tests remain the registration evidence. No EAS build/device run was performed.
+
+### Current production integration and full regression update - 2026-12-17
+
+This addendum supersedes earlier entries in this report where integration setup or full test results are described as pending. It does not claim end-user device acceptance while ADB Wireless pairing and installation are in progress.
+
+- Candidate branch is feature/task10-final-delivery at baseline 8c94853d60a8d1b2cb95736f09ce32ba2a6d54d3; the Shakir baseline commit is an ancestor.
+- Exact Convex targets reviewed: Production graceful-ant-859, Development hip-newt-300. FCM service-account environment setting is absent on both; production delivery remains disabled. The local original service-account file matches Firebase project matchhai-official; credentials were never printed or committed. A validation-only FCM call with a synthetic invalid token was not evidence of send permission. Provisioning attempt was blocked by automatic review.
+- PostHog project 569505 accepted and exposed exactly one unique QA event after ingestion delay. The event contained QA identifiers/timing only, no personal data.
+- Sentry native SDK, Expo plugin, early runtime initialization, and privacy redaction were added and focused-tested. Production DSN and upload token are absent, so production reporting and source maps remain unverified.
+- Support AI callback host points to graceful-ant-859; worker privacy regression was fixed and tested. No approved Cloudflare endpoint/domain or required worker secrets are configured; client enablement remains 0.
+- Founder-approved PayFast process code 00 is read-back verified on Production. Payment initiation and all related production financial gates remain closed; no provider transaction occurred.
+- Full Convex/Vitest regression passed 65 files/823 tests without exclusions. Full Jest passed 114 suites/722 tests with 43 TODO. Typecheck and git diff --check passed.
+- Production dependency audit reports 3 high, 45 moderate, and 0 critical findings. No automatic dependency upgrades were made.
+- EAS is building a fresh internal Founder QA APK with existing QA signing credentials and exact production QA profile. An Android 13 Samsung Galaxy A32 is visible locally; ADB Wireless pairing awaits the temporary code. Installation, launch, package/signature/hash checks, and screenshot archive will be appended after build/device verification.
+
+No canonical payment acceptance status was changed by these source and automated checks.

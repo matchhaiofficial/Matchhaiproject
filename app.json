@@ -58,6 +58,13 @@
       "expo-notifications",
       "expo-asset",
       [
+        "@sentry/react-native/expo",
+        {
+          "organization": "matchhaiofficial",
+          "project": "matchhai"
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "ios": {

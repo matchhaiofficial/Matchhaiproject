@@ -89,11 +89,11 @@ function getAllowedOrigin(request: Request, env: Env) {
   return origin === allowed ? origin : null;
 }
 
-function redactSupportText(input: string) {
+export function redactSupportText(input: string) {
   return String(input || "")
     .replace(/\b(?:otp|pin|password|token|secret)\s*[:=]?\s*[A-Z0-9@#$%^&*._-]{3,}\b/gi, "[redacted-secret]")
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[redacted-email]")
-    .replace(/(?:\+?92|0)?3[0-9][\s-]?[0-9]{3}[\s-]?[0-9]{4}\b/g, "[redacted-phone]")
+    .replace(/(?:\+?92[\s-]?|0)?3[0-9]{2}[\s-]?[0-9]{3}[\s-]?[0-9]{4}/g, "[redacted-phone]")
     .replace(/\b(?:\d[ -]?){13,19}\b/g, "[redacted-card]")
     .replace(/\b(?:easypaisa|jazzcash|wallet)\s*[:=]?\s*(?:\+?92|0)?3[0-9][\s-]?[0-9]{3}[\s-]?[0-9]{4}\b/gi, "[redacted-wallet]")
     .replace(/\b\d{5}[-\s]?\d{7}[-\s]?\d\b/g, "[redacted-cnic]")

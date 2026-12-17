@@ -1,22 +1,21 @@
 /**
- * Provider-agnostic Sentry adapter (STUB).
+ * Provider-agnostic Sentry adapter.
  *
- * This module exposes the same shape the monitoring core expects, but it does
- * NOT hard-depend on `@sentry/react-native`. The native SDK requires a config
- * plugin + native rebuild (EAS), which is intentionally out of scope here.
+ * This module exposes the shape the monitoring core expects without eagerly
+ * loading `@sentry/react-native`. Native builds include the SDK and Expo plugin;
+ * runtime reporting remains disabled until a DSN is configured.
  *
  * Behaviour:
- *  - `createSentryAdapter()` lazily attempts `require('@sentry/react-native')`
- *    inside try/catch. If the package is not installed (the current state) it
- *    returns `null` and the monitoring core falls back to the local Logger.
- *  - If/when the package IS installed and a DSN is provided, this adapter
- *    initialises Sentry and forwards calls. See docs/MONITORING.md for the
- *    install + native-rebuild steps.
+ *  - The SDK and Expo config plugin are part of native builds. Reporting stays
+ *    disabled without a DSN.
+ *  - The native module is loaded lazily so tests and non-native runtimes safely
+ *    use Logger.
  *
  * Nothing in here imports Sentry at module load time, so the bundle stays
  * clean and the app never crashes when the SDK is absent.
  */
 
+import { hashId, redact } from "./redact";
 import type { MonitorContext, MonitorLevel, MonitorUser } from "./types";
 
 export interface MonitoringAdapter {
@@ -38,6 +37,24 @@ type SentryConfig = {
   /** 0..1 sample rate for traces; conservative default. */
   tracesSampleRate?: number;
 };
+
+function scrubSentryText(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  return value
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[redacted-email]")
+    .replace(/(?:\+?92[\s-]?|0)?3[0-9]{2}[\s-]?[0-9]{3}[\s-]?[0-9]{4}/g, "[redacted-phone]")
+    .replace(/\b\d{5}[-\s]?\d{7}[-\s]?\d\b/g, "[redacted-cnic]")
+    .replace(/\b(?:\d[ -]?){13,19}\b/g, "[redacted-card]")
+    .replace(/\b(otp|pin|password|token|secret|authorization)\s*[:=]\s*(?:bearer\s+)?[^\s,;]+/gi, "$1=[redacted]")
+    .replace(/\bbearer\s+[A-Za-z0-9._~+\/-]+=*/gi, "Bearer [redacted]")
+    .slice(0, 256);
+}
+
+function scrubSentryValue(value: unknown, depth = 0): unknown {
+  if (depth > 8 || value == null || typeof value !== "object") return scrubSentryText(value);
+  if (Array.isArray(value)) return value.slice(0, 25).map((item) => scrubSentryValue(item, depth + 1));
+  return Object.fromEntries(Object.entries(value).slice(0, 40).map(([key, item]) => [key, scrubSentryValue(item, depth + 1)]));
+}
 
 /**
  * Attempt to construct a Sentry-backed adapter. Returns `null` when the SDK is
@@ -65,6 +82,21 @@ export function createSentryAdapter(config: SentryConfig): MonitoringAdapter | n
       // We do our own redaction before anything reaches Sentry; disable
       // automatic PII collection as defence in depth.
       sendDefaultPii: false,
+      beforeSend(event: any) {
+        if (event.message) event.message = scrubSentryText(event.message);
+        for (const exception of event.exception?.values ?? []) {
+          if (exception.value) exception.value = scrubSentryText(exception.value);
+        }
+        // Request URLs and payloads can contain private identifiers or tokens.
+        delete event.request;
+        for (const key of ["extra", "contexts", "tags", "breadcrumbs"]) {
+          if (event[key]) event[key] = scrubSentryValue(redact(event[key]));
+        }
+        return event;
+      },
+      beforeBreadcrumb(breadcrumb: unknown) {
+        return scrubSentryValue(redact(breadcrumb)) as any;
+      },
     });
   } catch {
     return null;
@@ -119,7 +151,7 @@ export function createSentryAdapter(config: SentryConfig): MonitoringAdapter | n
     },
     setUser(user) {
       try {
-        Sentry.setUser(user ? { id: user.id } : null);
+        Sentry.setUser(user ? { id: hashId(user.id) } : null);
       } catch {
         /* noop */
       }
