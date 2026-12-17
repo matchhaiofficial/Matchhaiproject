@@ -44,3 +44,6 @@ The Founder-provided registration and Matchroom screenshots are retained as the 
 | Regression | TypeScript passed; Jest 112 suites / 705 pass / 43 existing TODO; Convex 64 files / 820 pass. | `npm audit --omit=dev --audit-level=critical` pending. |
 
 | Dependency security | `npm audit --omit=dev --audit-level=critical` returned no critical findings, but reports 10 high and 49 moderate advisories (59 total). | No bulk update applied: fixes include major native/runtime/toolchain upgrades and no-fix entries. Resolve and validate before broad release readiness; payment gates remain off. |
+
+- Committed production continuation revision `8d3017bb2a1f4ba00c7683606c535bb3064a05f2`; explicit deployment to `graceful-ant-859` passed Convex typecheck/schema validation and finalized. All eight payment gates were re-read as disabled.
+- Existing Founder production QA APK retained: EAS build `65570bf0-44af-45a3-be28-d741238a27d2`, package `com.ovaisto.matchhai.founderqa`, version 1.0.1 (code 1); local SHA-256 matches the published build artifact. Device acceptance is unavailable.

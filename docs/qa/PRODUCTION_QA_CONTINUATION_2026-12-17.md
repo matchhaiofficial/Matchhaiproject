@@ -220,3 +220,9 @@ Steam and FACEIT read-only lookups previously passed. PSN has configured credent
 Public Play Store and App Store applications remain untouched.
 
 Security audit addendum (2026-12-17): `npm audit --omit=dev --audit-level=critical` exited 0 because there are no critical findings, but the complete report contains 59 findings: 10 high and 49 moderate. Several proposed remediations require major Expo/React Native/Jest/PostHog changes or have no compatible fix in the current dependency graph. No automatic dependency rewrite was applied. Treat dependency remediation and native regression/build validation as an outstanding release security item; this does not alter the currently closed payment gates.
+
+### Commit and production deployment provenance
+
+- Committed the approved source/tests/docs as `8d3017bb2a1f4ba00c7683606c535bb3064a05f2` on `feature/task10-final-delivery`.
+- Deployed that committed Convex source to the explicitly selected `prod:graceful-ant-859` target, with deployment audit message `8d3017b production QA source provenance`. Convex typecheck and schema validation passed; deployment finalized successfully. No indexes were deleted. Production initiation gates were re-read afterward and all eight remain `0`.
+- The delivery APK remains build `65570bf0-44af-45a3-be28-d741238a27d2`, profile `founder-production-qa`, package `com.ovaisto.matchhai.founderqa`, version `1.0.1` / code `1`. Direct download: https://expo.dev/artifacts/eas/eZIdIwo5qPOcZjDRC7qxe64y5zn3DKu-pWW-vXV_XZ0.apk. Local copy SHA-256: `9E8765A0B49CB8D41C4C816F0B08F3563A59EDEA11DFAD39B5D92D7C9C3C9DD5` (137,861,654 bytes). No new EAS build was started because no native or frontend fix was required. No Android device was available for runtime verification.
