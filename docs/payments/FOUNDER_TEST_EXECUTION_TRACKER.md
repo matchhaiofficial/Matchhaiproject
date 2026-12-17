@@ -887,3 +887,12 @@ Current candidate remains feature/task10-final-delivery, based on pushed commit 
 - A new internal Founder QA APK is building against graceful-ant-859 and existing managed QA signing credentials. An Android 13 Samsung Galaxy A32 is visible locally; wireless pairing awaits the device's temporary code. Installation and screenshot acceptance are not yet recorded.
 
 Canonical payment criteria and founder acceptance statuses remain unchanged by automated regression results.
+### Final Founder QA artifact and wireless screen acceptance - 2026-12-17
+
+The internal Founder QA APK from EAS build dbb6bc9b-03a3-4824-9371-4d7392fd6738 was built from pushed commit c71a55d9b7015e5620c7e37de09d8f44b45c262c and installed over ADB Wireless on the Samsung Galaxy A32 (SM-A325F, Android 13/API 33). Player and Zone Admin login screens rendered, role switching worked, the process remained alive, and app-filtered logcat showed zero fatal exceptions and zero unhandled React Native errors. No authentication, OTP/KYC, backend mutation, payment, refund, or notification action was performed. This is limited screen/startup acceptance; canonical role journeys and Founder acceptance remain pending.
+
+APK package/version: com.ovaisto.matchhai.founderqa, 1.0.1/code 1. Build size 142,371,538 bytes; SHA-256 3F7CFAD25C59BA0809A5470E0C38C3B788A8DED54FC0A31EE45FB33B32850B50. APK v2 signature and zipalign passed; signer certificate SHA-256 matches the existing QA APK. The JavaScript bundle and Production graceful-ant-859 host are embedded; no development host or localhost service endpoint was found. The profile uses developmentClient=false and launched without Metro.
+
+Screenshot archive: artifacts/Matchhai-Founder-QA-Screenshots-2026-12-17-dbb6bc9b.zip, containing Player login, Zone Admin login, and the capture notes. Archive SHA-256 E754B6F6D9E995880BDCA1D8BE85F5E1ABA5550571B5FF3DD40F8197124716D8.
+
+Automated results: typecheck passed; full Convex/Vitest 65 files/823 tests passed without exclusions; full Jest 114 suites/722 passed with 43 TODO. Dependency audit: 3 high, 45 moderate, 0 critical. All canonical payment criteria remain unchanged.

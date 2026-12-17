@@ -133,3 +133,41 @@ This addendum supersedes earlier entries in this report where integration setup 
 - EAS is building a fresh internal Founder QA APK with existing QA signing credentials and exact production QA profile. An Android 13 Samsung Galaxy A32 is visible locally; ADB Wireless pairing awaits the temporary code. Installation, launch, package/signature/hash checks, and screenshot archive will be appended after build/device verification.
 
 No canonical payment acceptance status was changed by these source and automated checks.
+### Final production integration, APK, and wireless device QA - 2026-12-17
+
+#### Candidate provenance and regression
+
+- Branch: feature/task10-final-delivery
+- Final source commit: c71a55d9b7015e5620c7e37de09d8f44b45c262c (pushed to origin; remote ref matches).
+- Shakir baseline ed173e603ed6a9cca9a7a9b934411821bc78f589 is an ancestor. No merge to main occurred.
+- TypeScript typecheck passed. Full Convex/Vitest regression passed 65 files / 823 tests, with no exclusions. Full Jest regression passed 114 suites / 722 tests; 43 existing TODO.
+- Production dependency audit: 3 high, 45 moderate, 0 critical. No automatic dependency upgrades were applied.
+- The first EAS attempt, 60e81520-7972-4091-b55c-b1590b981050, failed after Android compilation because the Sentry source-map upload task required the unavailable SENTRY_AUTH_TOKEN. The Founder QA EAS profile now sets SENTRY_DISABLE_AUTO_UPLOAD=true. This skips source-map/native-symbol uploads without disabling the native SDK build; the corrected build succeeded. Reporting remains disabled because no production Sentry DSN is configured.
+
+#### Founder QA APK
+
+- Successful EAS build: dbb6bc9b-03a3-4824-9371-4d7392fd6738; profile founder-production-qa; source commit c71a55d9b7015e5620c7e37de09d8f44b45c262c.
+- Direct EAS download: https://expo.dev/artifacts/eas/sQnOh_c2eHswt-g0SX-OKKZPDn7X-RQ_Pf3pQ3xUqmQ.apk
+- Local artifact: deliverables/Matchhai-Founder-QA-Production-2026-12-17-build-dbb6bc9b.apk
+- Package com.ovaisto.matchhai.founderqa; version 1.0.1 / code 1; label Matchhai Founder QA; target API 36.
+- Size: 142,371,538 bytes. SHA-256: 3F7CFAD25C59BA0809A5470E0C38C3B788A8DED54FC0A31EE45FB33B32850B50.
+- APK v2 signature verification passed with one signer. Certificate SHA-256 is 81689ceb8d596ead5253c3757cceab5be3a85e9d8ecd56491020cd078bdcad4f, matching the prior Founder QA APK and existing isolated signing key. ZIP alignment passed.
+- The APK contains the bundled JavaScript asset and the graceful-ant-859 production Convex host; the hip-newt-300 development host and localhost service endpoints were absent. EAS profile has developmentClient=false. The app launched on-device without Metro.
+
+#### Wireless device QA
+
+- Device: Samsung Galaxy A32 (SM-A325F), Android 13 / API 33, 1080x2400, connected by ADB Wireless.
+- Installed as an in-place update to com.ovaisto.matchhai.founderqa, preserving app data. The public package com.ovaisto.matchhai was not installed or changed.
+- Cold launch succeeded. Player login and Zone Admin login screens rendered; the role selector was switched and returned to Player. The app process remained alive, with zero FATAL EXCEPTION and zero unhandled React Native error matches.
+- No account login, registration, OTP, KYC, notification, payment, refund, or other backend mutation was attempted.
+- Screenshot archive: artifacts/Matchhai-Founder-QA-Screenshots-2026-12-17-dbb6bc9b.zip (254,878 bytes; SHA-256 E754B6F6D9E995880BDCA1D8BE85F5E1ABA5550571B5FF3DD40F8197124716D8). It contains startup.png, zone-admin-login.png, and README.txt.
+
+#### Production controls and remaining Founder inputs
+
+- PayFast production process code 00 is verified on graceful-ant-859. Initiation, checkout, refunds, withdrawals, and settlement gates remain closed. No charge or refund occurred.
+- FCM service-account configuration is absent on graceful-ant-859 and hip-newt-300; push delivery stays disabled. Automatic review blocked provisioning of the existing matchhai-official key. No notification was sent. Complete secret provisioning through an authorized path, then validate with a real QA device before enabling delivery.
+- PostHog project 569505 observed exactly one uniquely labeled QA event without personal data.
+- Support AI worker code and redaction are present, but no deployed endpoint/approved domain or required Worker secrets are configured. Client enablement remains 0.
+- Founder/provider inputs still needed: authorized FCM secret provisioning; existing Sentry project's DSN and EAS SENTRY_AUTH_TOKEN with org:ci scope if source-map uploads are desired; approved Support AI endpoint and its required bindings; a real verified Zone Admin with approved venue details for production zone acceptance; and separate written acceptance before any real payment flow.
+
+No Convex source deployment occurred in this continuation. Public app identifiers and signing credentials remain unchanged. The prior APK and existing artifacts were preserved; screenshots and the new APK remain local artifacts excluded from the EAS upload and Git commit.

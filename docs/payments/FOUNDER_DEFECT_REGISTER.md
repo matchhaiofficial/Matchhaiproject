@@ -583,3 +583,17 @@ The PayFast configuration omission is resolved at the environment level using Fo
 | PayFast process code | Founder-approved 00 is provisioned and read-back verified on graceful-ant-859. | All production initiation/checkout/refund/withdrawal/settlement gates remain closed; real payment acceptance has not been run. |
 
 These entries separate source and automated evidence from production runtime and Founder acceptance. They do not alter canonical payment acceptance cases.
+## Final build and device evidence - 2026-12-17
+
+| Defect / acceptance item | Current evidence | Remaining state |
+|---|---|---|
+| Founder QA native build | Initial build failed because Sentry source-map upload lacked SENTRY_AUTH_TOKEN. Profile now disables auto-upload when unavailable; build dbb6bc9b-03a3-4824-9371-4d7392fd6738 succeeded from c71a55d. | Source maps/symbols are not uploaded; Sentry runtime DSN is absent. |
+| APK identity and integrity | Founder QA package/version verified, 142,371,538 bytes, SHA-256 3F7CFAD25C59BA0809A5470E0C38C3B788A8DED54FC0A31EE45FB33B32850B50. APK v2 signature and zipalign passed; signer certificate matches the existing QA build. Production Convex host and JS bundle are embedded. | Artifact is internal QA only; no store submission or OTA release. |
+| Device startup/screens | Updated the existing Founder QA package on Samsung SM-A325F / Android 13 over ADB Wireless. Player and Zone Admin login screens rendered; process remained active; no fatal or unhandled app errors observed. Screenshots archived. | No account/identity/payment/booking journey was executed; broader canonical device and Founder acceptance remains pending. |
+| FCM | Existing Firebase key maps to matchhai-official; exact deployments lack service-account setting; push flag remains 0. | Authorized secret provisioning and a real QA-device validation are required. |
+| PostHog | Unique QA event observed once in project 569505 with non-personal QA metadata. | No outstanding ingestion defect for the observed event. |
+| Support AI | Callback URL and privacy fix are present/tested. | No deployed endpoint/domain or required Worker secrets; client flag remains 0. |
+| PayFast | Founder-approved process code 00 verified in Production. | All transaction and financial gates remain closed; no live charge/refund acceptance. |
+| Regression/dependencies | Typecheck pass; full Convex/Vitest 65 files/823 tests; full Jest 114 suites/722 tests plus 43 TODO. Audit: 3 high, 45 moderate, 0 critical. | Dependency remediation requires reviewed changes; no automatic upgrade. |
+
+The screenshot archive is artifacts/Matchhai-Founder-QA-Screenshots-2026-12-17-dbb6bc9b.zip (SHA-256 E754B6F6D9E995880BDCA1D8BE85F5E1ABA5550571B5FF3DD40F8197124716D8). These results do not alter canonical payment case statuses.
