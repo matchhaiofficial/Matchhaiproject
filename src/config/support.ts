@@ -4,5 +4,6 @@ export const SUPPORT_RESPONSE_SLA = "Support usually responds within 24-48 hours
 
 export const SUPPORT_AI_ENDPOINT = process.env.EXPO_PUBLIC_SUPPORT_AI_ENDPOINT || "";
 
-export const SUPPORT_AI_ENABLED = process.env.EXPO_PUBLIC_SUPPORT_AI_ENABLED !== "0";
+// Keep third-party support processing opt-in for each build environment.
+export const SUPPORT_AI_ENABLED = process.env.EXPO_PUBLIC_SUPPORT_AI_ENABLED === "1";
 

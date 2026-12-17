@@ -89,6 +89,7 @@ import type * as qaStatefulIdentity from "../qaStatefulIdentity.js";
 import type * as qaStatefulSeed from "../qaStatefulSeed.js";
 import type * as qaVerificationPolicy from "../qaVerificationPolicy.js";
 import type * as ratingEngine from "../ratingEngine.js";
+import type * as registrationPhone from "../registrationPhone.js";
 import type * as reports from "../reports.js";
 import type * as resourceCapacity from "../resourceCapacity.js";
 import type * as revenueAccounting from "../revenueAccounting.js";
@@ -211,6 +212,7 @@ declare const fullApi: ApiFromModules<{
   qaStatefulSeed: typeof qaStatefulSeed;
   qaVerificationPolicy: typeof qaVerificationPolicy;
   ratingEngine: typeof ratingEngine;
+  registrationPhone: typeof registrationPhone;
   reports: typeof reports;
   resourceCapacity: typeof resourceCapacity;
   revenueAccounting: typeof revenueAccounting;

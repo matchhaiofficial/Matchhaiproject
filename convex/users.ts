@@ -8,6 +8,7 @@ import { getCurrentUser, publicUser, requireCurrentUser, requireSelf, requireSel
 import { markUserPresent } from "./presence";
 import { isPhoneOtpBypassEnabled } from "./kycGate";
 import { isEitherUserBlocked } from "./userBlockPolicy";
+import { normalizePakistaniMobilePhone } from "./registrationPhone";
 
 // ============================================
 // RATING / PROFILE SECURITY HELPERS
@@ -440,9 +441,7 @@ export const validateRegistrationIdentity = action({
     username: string | null;
     usernameLower: string | null;
     phoneValidated: true;
-    phoneValidationProvider: string;
     phoneValidationCheckedAt: number;
-    phoneType: string | null;
     phoneOtpVerified?: boolean;
     phoneOtpVerifiedAt?: number;
     phoneNumberMasked?: string;
@@ -452,12 +451,14 @@ export const validateRegistrationIdentity = action({
       throw new ConvexError({ code, message });
     };
     const email = normalizeEmail(args.email);
-    const phone = normalizePhone(args.phone);
+    const rawPhone = String(args.phone || "").trim();
+    if (!rawPhone) rejectRegistration("PHONE_REQUIRED", "Phone number is required.");
+    const phone = normalizePakistaniMobilePhone(rawPhone);
     const username = args.username ? String(args.username).trim() : "";
     const usernameLower = username ? normalizeUsername(username) : "";
 
     if (!email) rejectRegistration("EMAIL_REQUIRED", "Email is required.");
-    if (!phone) rejectRegistration("PHONE_REQUIRED", "Phone number is required.");
+    if (!phone) rejectRegistration("INVALID_PHONE", "Enter a valid Pakistani mobile number.");
     if (args.accountType === "player" && !username) {
       rejectRegistration("USERNAME_REQUIRED", "Username is required.");
     }
@@ -506,32 +507,13 @@ export const validateRegistrationIdentity = action({
       }
     }
 
-    let validation: any;
-    try {
-      validation = await ctx.runAction(api.externalApis.validatePhoneNumber, {
-        phone,
-        countryCode: "PK",
-      });
-    } catch {
-      rejectRegistration(
-        "PHONE_VALIDATION_UNAVAILABLE",
-        "Phone validation is temporarily unavailable. Please try again shortly.",
-      );
-    }
-
-    if (!validation.valid) {
-      rejectRegistration("INVALID_PHONE", "Please enter a valid phone number.");
-    }
-
     return {
       email,
-      phone: validation.formats?.E164 || phone,
+      phone,
       username: username || null,
       usernameLower: usernameLower || null,
       phoneValidated: true,
-      phoneValidationProvider: "antideo",
       phoneValidationCheckedAt: Date.now(),
-      phoneType: validation.type || null,
       ...(phoneOtpVerified
         ? {
             phoneOtpVerified,

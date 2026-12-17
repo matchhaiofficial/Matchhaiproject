@@ -6,6 +6,7 @@ import {
   isPakistaniMobileNetwork,
   PAKISTANI_MOBILE_NETWORK_OPTIONS,
 } from "../../src/utils/phoneUtils";
+import { normalizePakistaniMobilePhone } from "../../convex/registrationPhone";
 
 describe("normalizePakistaniPhone", () => {
   it("normalizes the common input formats to E164 + digits", () => {
@@ -54,4 +55,23 @@ describe("Pakistani mobile network routing", () => {
     expect(isPakistaniMobileNetwork("Mobilink-PK")).toBe(true);
     expect(isPakistaniMobileNetwork("carrier.example")).toBe(false);
   });
+});
+
+describe("server registration phone normalization", () => {
+  it.each([
+    ["03001234567", "+923001234567"],
+    ["+92 300 1234567", "+923001234567"],
+    ["0092-300-1234567", "+923001234567"],
+    ["92 300 1234567", "+923001234567"],
+    ["3001234567", "+923001234567"],
+  ])("normalizes %s to %s", (input, expected) => {
+    expect(normalizePakistaniMobilePhone(input)).toBe(expected);
+  });
+
+  it.each(["abc", "+1 202 555 0100", "0212345678", "030012345678", "0300123456"])(
+    "rejects non-Pakistani or malformed mobile number %s",
+    (input) => {
+      expect(normalizePakistaniMobilePhone(input)).toBe("");
+    },
+  );
 });
