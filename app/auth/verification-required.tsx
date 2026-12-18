@@ -84,19 +84,17 @@ export default function VerificationRequiredScreen() {
     setRefreshing(true);
     try {
       const shouldRefreshProvider =
-        currentKyc?._id &&
-        currentKyc.providerSessionId &&
-        currentKyc.status !== "verified" &&
-        currentKyc.status !== "rejected" &&
-        currentKyc.status !== "expired";
+        (currentKyc?._id && currentKyc.providerSessionId &&
+          currentKyc.status !== "verified" && currentKyc.status !== "rejected" && currentKyc.status !== "expired") ||
+        (!currentKyc && ["pending", "in_progress", "in_review"].includes(String(user?.kycVerificationStatus || "")));
       if (shouldRefreshProvider) {
-        await refreshDiditStatus({ verificationId: currentKyc._id });
+        await refreshDiditStatus(currentKyc?._id ? { verificationId: currentKyc._id } : {});
       }
       await refreshUser();
     } finally {
       setRefreshing(false);
     }
-  }, [currentKyc?._id, currentKyc?.providerSessionId, refreshDiditStatus, refreshUser]);
+  }, [currentKyc?._id, currentKyc?.providerSessionId, refreshDiditStatus, refreshUser, user?.kycVerificationStatus]);
 
   useFocusEffect(
     useCallback(() => {

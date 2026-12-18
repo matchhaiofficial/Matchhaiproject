@@ -461,6 +461,10 @@ export default function Login() {
         } else if (res.code === "auth/wrong-password") {
           setEmailServerError("");
           setPasswordServerError("Incorrect password. Please try again.");
+        } else if (res.code === "auth/profile-recovery-required") {
+          setEmailServerError("");
+          setPasswordServerError("");
+          setRecoveryHelper(res.message || "Continue registration with your existing account and verify your phone to finish setup.");
         } else {
           setPasswordServerError("");
           setEmailServerError(res.message || "Sign in failed.");
@@ -510,9 +514,8 @@ export default function Login() {
             return;
           }
 
-          setRecoveryHelper(
-            "We authenticated your account, but your MatchHai profile is missing. Please retry once or contact support.",
-          );
+          setRecoveryHelper(recovered.message ||
+            "Your MatchHai profile is missing. Continue registration with the same account and verify your phone to restore it.");
         } else {
           setRecoveryHelper("We signed you in, but could not verify your MatchHai profile yet. Please try again.");
         }

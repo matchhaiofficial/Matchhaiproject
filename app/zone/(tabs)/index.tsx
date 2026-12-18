@@ -152,16 +152,14 @@ export default function ZoneDashboardHome() {
     useFocusEffect(
         useCallback(() => {
             const shouldRefreshProvider =
-                currentKyc?._id &&
-                currentKyc.providerSessionId &&
-                currentKyc.status !== "verified" &&
-                currentKyc.status !== "rejected" &&
-                currentKyc.status !== "expired";
+                (currentKyc?._id && currentKyc.providerSessionId &&
+                    currentKyc.status !== "verified" && currentKyc.status !== "rejected" && currentKyc.status !== "expired") ||
+                (!currentKyc && ["pending", "in_progress", "in_review"].includes(String(user?.kycVerificationStatus || "")));
             if (!shouldRefreshProvider) return;
 
             void (async () => {
                 try {
-                    await refreshDiditStatus({ verificationId: currentKyc._id });
+                    await refreshDiditStatus(currentKyc?._id ? { verificationId: currentKyc._id } : {});
                     await refreshUser();
                 } catch {}
             })();
@@ -171,6 +169,7 @@ export default function ZoneDashboardHome() {
             currentKyc?.status,
             refreshDiditStatus,
             refreshUser,
+            user?.kycVerificationStatus,
         ]),
     );
 

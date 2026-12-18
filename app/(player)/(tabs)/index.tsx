@@ -495,8 +495,8 @@ export default function PlayerDashboard() {
   const handleRefreshVerification = useCallback(async () => {
     setRefreshingKyc(true);
     try {
-      if (currentKyc?._id) {
-        await refreshDiditStatus({ verificationId: currentKyc._id });
+      if (currentKyc?._id || user?.kycVerificationStatus === "pending" || user?.kycVerificationStatus === "in_progress" || user?.kycVerificationStatus === "in_review") {
+        await refreshDiditStatus(currentKyc?._id ? { verificationId: currentKyc._id } : {});
       }
       await refreshSession();
       await refreshUser();
@@ -507,21 +507,19 @@ export default function PlayerDashboard() {
     } finally {
       setRefreshingKyc(false);
     }
-  }, [currentKyc?._id, refreshDiditStatus, refreshSession, refreshUser]);
+  }, [currentKyc?._id, refreshDiditStatus, refreshSession, refreshUser, user?.kycVerificationStatus]);
 
   useFocusEffect(
     useCallback(() => {
       const shouldRefreshProvider =
-        currentKyc?._id &&
-        currentKyc.providerSessionId &&
-        currentKyc.status !== "verified" &&
-        currentKyc.status !== "rejected" &&
-        currentKyc.status !== "expired";
+        (currentKyc?._id && currentKyc.providerSessionId &&
+          currentKyc.status !== "verified" && currentKyc.status !== "rejected" && currentKyc.status !== "expired") ||
+        (!currentKyc && ["pending", "in_progress", "in_review"].includes(String(user?.kycVerificationStatus || "")));
       if (!shouldRefreshProvider) return;
 
       void (async () => {
         try {
-          await refreshDiditStatus({ verificationId: currentKyc._id });
+          await refreshDiditStatus(currentKyc?._id ? { verificationId: currentKyc._id } : {});
           await refreshUser();
         } catch (error: any) {
           Logger.debug("Dashboard", "Could not automatically refresh KYC", error?.message || error);
@@ -531,6 +529,7 @@ export default function PlayerDashboard() {
       currentKyc?._id,
       currentKyc?.providerSessionId,
       currentKyc?.status,
+      user?.kycVerificationStatus,
       refreshDiditStatus,
       refreshUser,
     ]),

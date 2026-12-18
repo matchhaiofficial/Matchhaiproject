@@ -4,6 +4,7 @@ import {
   action,
   internalMutation,
   internalQuery,
+  internalAction,
   mutation,
   query,
   type ActionCtx,
@@ -198,10 +199,10 @@ function buildDiditSessionBody(
   };
 }
 
-function getWebhookSecret() {
-  const secret = String(process.env.DIDIT_WEBHOOK_SECRET || "").trim();
-  if (!secret) throw new Error("Didit webhook secret is not configured.");
-  return secret;
+function getWebhookSecrets() {
+  return [process.env.DIDIT_WEBHOOK_SECRET, process.env.DIDIT_WEBHOOK_SECRET_GRACEFUL]
+    .map((value) => String(value || "").trim())
+    .filter((value, index, values) => Boolean(value) && values.indexOf(value) === index);
 }
 
 function normalizeDiditStatus(value: unknown): KycStatus {
@@ -429,18 +430,24 @@ function canonicalizeJson(value: unknown): unknown {
         return acc;
       }, {});
   }
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return Number(value.toString());
+  if (typeof value === "number" && Number.isFinite(value) && Number.isInteger(value)) {
+    return Math.trunc(value);
   }
   return value;
 }
 
 async function verifyDiditSignature(request: Request, rawBody: string, payload: any) {
-  const secret = getWebhookSecret();
-  const v2 = parseSignatureHeader(request.headers.get("x-signature-v2"));
-  const simple = parseSignatureHeader(request.headers.get("x-signature-simple"));
-  const legacy = parseSignatureHeader(request.headers.get("x-signature"));
-  const timestamp = extractString(v2.t, simple.t, legacy.t, request.headers.get("x-timestamp"), payload?.timestamp);
+  const secrets = getWebhookSecrets();
+  const timestampHeader = request.headers.get("x-timestamp");
+  const timestampSeconds = Number(timestampHeader);
+  if (
+    secrets.length === 0 ||
+    !timestampHeader ||
+    !Number.isSafeInteger(timestampSeconds) ||
+    Math.abs(Math.floor(Date.now() / 1000) - timestampSeconds) > 300
+  ) {
+    return false;
+  }
 
   let canonicalJson = rawBody;
   try {
@@ -449,43 +456,20 @@ async function verifyDiditSignature(request: Request, rawBody: string, payload: 
     canonicalJson = rawBody;
   }
 
-  const signedBodyMessages = [
-    rawBody,
-    canonicalJson,
-    timestamp ? `${timestamp}.${rawBody}` : undefined,
-    timestamp ? `${timestamp}.${canonicalJson}` : undefined,
-    timestamp ? `${timestamp}:${rawBody}` : undefined,
-    timestamp ? `${timestamp}:${canonicalJson}` : undefined,
-    timestamp ? `${timestamp}${rawBody}` : undefined,
-    timestamp ? `${timestamp}${canonicalJson}` : undefined,
-  ].filter((value): value is string => Boolean(value));
-
-  const bodySignatures = [v2.v2, v2.value, legacy.v1, legacy.v2, legacy.value].filter((value): value is string =>
-    Boolean(value),
-  );
-  for (const signature of bodySignatures) {
-    for (const message of signedBodyMessages) {
+  const signatures = [
+    { header: "x-signature-v2", message: canonicalJson },
+    { header: "x-signature-v2-previous", message: canonicalJson },
+    { header: "x-signature", message: rawBody },
+    { header: "x-signature-previous", message: rawBody },
+  ];
+  for (const { header, message } of signatures) {
+    const signature = String(request.headers.get(header) || "").trim();
+    if (!/^[a-f0-9]{64}$/i.test(signature)) continue;
+    for (const secret of secrets) {
       const expected = await hmacSha256Hex(secret, message);
       if (timingSafeEqualHex(expected, signature)) return true;
     }
   }
-
-  const sessionId = extractSessionId(payload) || "";
-  const status = extractStatus(payload) || "";
-  const webhookType = extractString(payload?.webhook_type, payload?.webhookType, payload?.event) || "";
-  const simpleMessages = [
-    timestamp ? `${timestamp}:${sessionId}:${status}:${webhookType}` : undefined,
-    timestamp ? `${timestamp}.${sessionId}.${status}.${webhookType}` : undefined,
-    `${sessionId}:${status}:${webhookType}`,
-  ].filter((value): value is string => Boolean(value));
-  const simpleSignatures = [simple.simple, simple.value].filter((value): value is string => Boolean(value));
-  for (const signature of simpleSignatures) {
-    for (const message of simpleMessages) {
-      const expected = await hmacSha256Hex(secret, message);
-      if (timingSafeEqualHex(expected, signature)) return true;
-    }
-  }
-
   return false;
 }
 
@@ -842,7 +826,7 @@ export const startDiditKycSessionFromIntent = action({
 });
 
 export const refreshDiditVerificationStatus = action({
-  args: { verificationId: v.id("identityVerifications") },
+  args: { verificationId: v.optional(v.id("identityVerifications")) },
   handler: async (
     ctx,
     args,
@@ -858,9 +842,13 @@ export const refreshDiditVerificationStatus = action({
       const profile: any = await ctx.runQuery(api.users.getByAuthId, {
         authId: authUser.userId,
       });
-      const verification: any = await ctx.runQuery(internal.kyc.getVerificationForRefresh, {
-        verificationId: args.verificationId,
-      });
+      const verification: any = args.verificationId
+        ? await ctx.runQuery(internal.kyc.getVerificationForRefresh, {
+          verificationId: args.verificationId,
+        })
+        : await ctx.runQuery(internal.kyc.getLatestRefreshableVerificationForUser, {
+          userId: profile?._id,
+        });
       if (!profile?._id || !verification || String(verification.userId) !== String(profile._id)) {
         return { refreshed: false };
       }
@@ -894,11 +882,24 @@ export const refreshDiditVerificationStatus = action({
       }
 
       const payload = await response.json();
+      const returnedSessionId = extractSessionId(payload);
+      const returnedVendorData = extractVendorData(payload);
+      if (
+        !returnedSessionId ||
+        returnedSessionId !== verification.providerSessionId ||
+        (returnedVendorData && returnedVendorData !== String(verification._id))
+      ) {
+        return {
+          status: verification.status,
+          updatedAt: verification.updatedAt,
+          refreshed: false,
+        };
+      }
       const status = normalizeDiditStatus(extractStatus(payload) || extractDecision(payload) || verification.status);
       const now = Date.now();
       await ctx.runMutation(internal.kyc.applyDiditStatusUpdate, {
-        verificationId: args.verificationId,
-        providerSessionId: extractSessionId(payload),
+        verificationId: verification._id,
+        providerSessionId: returnedSessionId,
         workflowId: extractWorkflowId(payload),
         status,
         decision: extractDecision(payload),
@@ -947,15 +948,36 @@ export const diditWebhook = httpAction(async (ctx, request) => {
 
   const vendorData = extractVendorData(payload);
   const providerSessionId = extractSessionId(payload);
+  if (!providerSessionId) return new Response("Missing session id", { status: 400 });
   const verification: any = await ctx.runQuery(internal.kyc.findVerificationFromDiditPayload, {
     vendorData,
     providerSessionId,
   });
   if (!verification?._id) {
-    return new Response("OK", { status: 200 });
+    const eventKey = extractString(payload?.event_id, payload?.eventId) || await sha256Hex(rawBody);
+    const eventCreatedAt = typeof payload?.created_at === "number"
+      ? payload.created_at * 1000
+      : typeof payload?.created_at === "string" && Number.isFinite(Date.parse(payload.created_at))
+        ? Date.parse(payload.created_at)
+        : undefined;
+    await ctx.runMutation(internal.kyc.recordUnmatchedDiditWebhook, {
+      eventKey,
+      providerSessionId,
+      providerEventAt: eventCreatedAt,
+      now: Date.now(),
+    });
+    // The authenticated receipt is durable; a background reconciliation will
+    // consult Didit's server of record and only apply it after an exact local
+    // vendor_data/session association is found.
+    return new Response("Accepted for reconciliation", { status: 202 });
   }
 
   const status = normalizeDiditStatus(extractStatus(payload) || extractDecision(payload));
+  const eventCreatedAt = typeof payload?.created_at === "number"
+    ? payload.created_at * 1000
+    : typeof payload?.created_at === "string" && Number.isFinite(Date.parse(payload.created_at))
+      ? Date.parse(payload.created_at)
+      : undefined;
   await ctx.runMutation(internal.kyc.applyDiditStatusUpdate, {
     verificationId: verification._id,
     providerSessionId,
@@ -964,6 +986,7 @@ export const diditWebhook = httpAction(async (ctx, request) => {
     decision: extractDecision(payload),
     rejectionReason: extractSafeReason(payload),
     checkStatuses: extractSafeCheckStatuses(payload),
+    providerEventAt: eventCreatedAt,
     now: Date.now(),
   });
 
@@ -1139,20 +1162,175 @@ export const findVerificationFromDiditPayload = internalQuery({
     providerSessionId: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    let byVendor: any = null;
+    let bySession: any = null;
     if (args.vendorData) {
-      const byVendor = await ctx.db
+      const matches = await ctx.db
         .query("identityVerifications")
         .withIndex("by_vendorData", (q) => q.eq("vendorData", args.vendorData!))
-        .unique();
-      if (byVendor) return byVendor;
+        .take(2);
+      if (matches.length > 1) return null;
+      byVendor = matches[0] || null;
     }
     if (args.providerSessionId) {
-      return await ctx.db
+      bySession = await ctx.db
         .query("identityVerifications")
         .withIndex("by_providerSessionId", (q) => q.eq("providerSessionId", args.providerSessionId!))
         .unique();
     }
-    return null;
+    if (byVendor && bySession && String(byVendor._id) !== String(bySession._id)) return null;
+    const matched = byVendor || bySession;
+    if (!matched || matched.provider !== "didit") return null;
+    if (matched.providerSessionId && args.providerSessionId && matched.providerSessionId !== args.providerSessionId) {
+      return null;
+    }
+    return matched;
+  },
+});
+
+export const recordUnmatchedDiditWebhook = internalMutation({
+  args: {
+    eventKey: v.string(),
+    providerSessionId: v.string(),
+    providerEventAt: v.optional(v.number()),
+    now: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const existing = await ctx.db
+      .query("diditWebhookReceipts")
+      .withIndex("by_eventKey", (q) => q.eq("eventKey", args.eventKey))
+      .unique();
+    if (existing) return { receiptId: existing._id, duplicate: true };
+    const receiptId = await ctx.db.insert("diditWebhookReceipts", {
+      eventKey: args.eventKey,
+      providerSessionId: args.providerSessionId,
+      receivedAt: args.now,
+      providerEventAt: args.providerEventAt,
+      state: "pending",
+      attemptCount: 0,
+      nextAttemptAt: args.now,
+    });
+    await ctx.scheduler.runAfter(0, internal.kyc.retryUnmatchedDiditWebhook, { receiptId });
+    return { receiptId, duplicate: false };
+  },
+});
+
+export const retryUnmatchedDiditWebhook = internalAction({
+  args: { receiptId: v.id("diditWebhookReceipts") },
+  handler: async (ctx, args) => {
+    const receipt = await ctx.runQuery(internal.kyc.getDiditWebhookReceipt, args);
+    if (!receipt || receipt.state !== "pending") return { state: "done" };
+
+    let matched: any = null;
+    let providerData: any = null;
+    let errorCode = "provider_unavailable";
+    try {
+      const config = getDiditConfig();
+      const response = await fetch(
+        `${config.baseUrl}/v3/session/${encodeURIComponent(receipt.providerSessionId)}/decision/`,
+        { method: "GET", headers: { "x-api-key": config.apiKey, accept: "application/json" } },
+      );
+      if (response.ok) {
+        providerData = await response.json();
+        const returnedSessionId = extractSessionId(providerData);
+        const returnedVendorData = extractVendorData(providerData);
+        const environment = String(providerData?.environment || "").toLowerCase();
+        const workflowId = extractWorkflowId(providerData);
+        if (
+          returnedSessionId === receipt.providerSessionId &&
+          environment === "live" &&
+          workflowId === config.workflowId
+        ) {
+          matched = await ctx.runQuery(internal.kyc.findVerificationFromDiditPayload, {
+            vendorData: returnedVendorData,
+            providerSessionId: returnedSessionId,
+          });
+        } else {
+          errorCode = "provider_scope_mismatch";
+        }
+      } else {
+        errorCode = response.status === 404 ? "provider_session_unavailable" : "provider_unavailable";
+      }
+    } catch {
+      errorCode = "provider_unavailable";
+    }
+
+    if (matched?._id && providerData) {
+      const now = Date.now();
+      const providerEventAt = typeof providerData?.created_at === "number"
+        ? providerData.created_at * 1000
+        : typeof providerData?.created_at === "string" && Number.isFinite(Date.parse(providerData.created_at))
+          ? Date.parse(providerData.created_at)
+          : receipt.providerEventAt;
+      await ctx.runMutation(internal.kyc.applyDiditStatusUpdate, {
+        verificationId: matched._id,
+        providerSessionId: receipt.providerSessionId,
+        workflowId: extractWorkflowId(providerData),
+        status: normalizeDiditStatus(extractStatus(providerData) || extractDecision(providerData)),
+        decision: extractDecision(providerData),
+        rejectionReason: extractSafeReason(providerData),
+        checkStatuses: extractSafeCheckStatuses(providerData),
+        providerEventAt,
+        now,
+      });
+      await ctx.runMutation(internal.kyc.markDiditWebhookReceiptResolved, {
+        receiptId: args.receiptId,
+        verificationId: matched._id,
+        now,
+      });
+      return { state: "applied" };
+    }
+
+    await ctx.runMutation(internal.kyc.deferDiditWebhookReceipt, {
+      receiptId: args.receiptId,
+      now: Date.now(),
+      errorCode,
+    });
+    return { state: "pending" };
+  },
+});
+
+export const getDiditWebhookReceipt = internalQuery({
+  args: { receiptId: v.id("diditWebhookReceipts") },
+  handler: async (ctx, args) => ctx.db.get(args.receiptId),
+});
+
+export const deferDiditWebhookReceipt = internalMutation({
+  args: { receiptId: v.id("diditWebhookReceipts"), now: v.number(), errorCode: v.string() },
+  handler: async (ctx, args) => {
+    const receipt = await ctx.db.get(args.receiptId);
+    if (!receipt || receipt.state !== "pending") return;
+    const attemptCount = receipt.attemptCount + 1;
+    const delayMs = [60_000, 5 * 60_000, 30 * 60_000, 2 * 60 * 60_000, 12 * 60 * 60_000][
+      Math.min(attemptCount - 1, 4)
+    ];
+    const nextAttemptAt = args.now + delayMs;
+    await ctx.db.patch(args.receiptId, {
+      attemptCount,
+      lastAttemptAt: args.now,
+      nextAttemptAt,
+      lastErrorCode: args.errorCode,
+    });
+    await ctx.scheduler.runAfter(delayMs, internal.kyc.retryUnmatchedDiditWebhook, { receiptId: args.receiptId });
+  },
+});
+
+export const markDiditWebhookReceiptResolved = internalMutation({
+  args: {
+    receiptId: v.id("diditWebhookReceipts"),
+    verificationId: v.id("identityVerifications"),
+    now: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const receipt = await ctx.db.get(args.receiptId);
+    if (!receipt || receipt.state === "applied") return;
+    await ctx.db.patch(args.receiptId, {
+      state: "applied",
+      resolvedVerificationId: args.verificationId,
+      resolvedAt: args.now,
+      lastAttemptAt: args.now,
+      lastErrorCode: undefined,
+    });
   },
 });
 
@@ -1160,6 +1338,40 @@ export const getVerificationForRefresh = internalQuery({
   args: { verificationId: v.id("identityVerifications") },
   handler: async (ctx, args) => {
     return await ctx.db.get(args.verificationId);
+  },
+});
+
+export const getLatestRefreshableVerificationForUser = internalQuery({
+  args: { userId: v.id("users") },
+  handler: async (ctx, args) => {
+    const profile = await ctx.db.get(args.userId);
+    if (!profile) return null;
+
+    const linkedId = String(profile.identityVerificationId || "");
+    if (linkedId) {
+      try {
+        const linked = await ctx.db.get(linkedId as Id<"identityVerifications">);
+        if (linked?.userId === args.userId && linked.provider === "didit" && linked.providerSessionId) {
+          return linked;
+        }
+      } catch {
+        // Fall back to this user's own recent in-progress Didit records.
+      }
+    }
+
+    const statuses: KycStatus[] = ["pending", "in_progress", "in_review"];
+    const candidates = (await Promise.all(statuses.map((status) =>
+      ctx.db
+        .query("identityVerifications")
+        .withIndex("by_userId_and_status", (q) => q.eq("userId", args.userId).eq("status", status))
+        .order("desc")
+        .take(10),
+    )))
+      .flat()
+      .filter((verification) => verification.provider === "didit" && verification.providerSessionId)
+      .sort((left, right) => right.createdAt - left.createdAt);
+
+    return candidates[0] || null;
   },
 });
 
@@ -1177,6 +1389,7 @@ export const applyDiditStatusUpdate = internalMutation({
     workflowId: v.optional(v.string()),
     status: kycStatusValidator,
     decision: v.optional(v.string()),
+    providerEventAt: v.optional(v.number()),
     rejectionReason: v.optional(v.string()),
     checkStatuses: v.object({
       emailVerificationStatus: v.optional(v.string()),
@@ -1191,6 +1404,9 @@ export const applyDiditStatusUpdate = internalMutation({
   handler: async (ctx, args) => {
     const verification = await ctx.db.get(args.verificationId);
     if (!verification) return;
+    if (args.providerEventAt && verification.providerEventAt && args.providerEventAt < verification.providerEventAt) {
+      return;
+    }
     const profile = await ctx.db.get(verification.userId);
     const isCurrentVerification = String(profile?.identityVerificationId || "") === String(args.verificationId);
     const shouldApplyToUser = isCurrentVerification || args.status === "verified";
@@ -1207,6 +1423,7 @@ export const applyDiditStatusUpdate = internalMutation({
     if (args.workflowId || verification.workflowId)
       verificationPatch.workflowId = args.workflowId || verification.workflowId;
     if (args.decision) verificationPatch.decision = args.decision;
+    if (args.providerEventAt) verificationPatch.providerEventAt = args.providerEventAt;
     if (args.rejectionReason) verificationPatch.rejectionReason = args.rejectionReason;
     Object.entries(args.checkStatuses).forEach(([key, value]) => {
       if (value) verificationPatch[key] = value;

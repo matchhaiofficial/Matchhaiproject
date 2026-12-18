@@ -10,6 +10,10 @@ import { Id } from "../../../convex/_generated/dataModel";
 import { isKycAccessAllowed } from "../../utils/verificationGate";
 import { getUserFacingErrorMessage } from "../../utils/userFacingErrors";
 import {
+  isRegistrationAuthSyncError,
+  retryRegistrationAuthOperation,
+} from "../../utils/registrationAuth";
+import {
   cancelPendingPushRegistrationSync,
   deactivateCurrentInstallation,
 } from "../pushRegistration";
@@ -253,24 +257,26 @@ async function ensureConvexUserProfile(args: {
     return { ok: true, user: args.authUserData, userId: existingProfile._id };
   }
 
-  const userId = await convex.mutation(api.users.create, {
-    authId: args.authUserData.id,
-    email: args.identity.email,
-    fullName: args.displayName?.trim() || null,
-    username: args.identity.username ?? null,
-    usernameLower: args.identity.usernameLower ?? null,
-    phone: args.identity.phone,
-    phoneValidated: args.identity.phoneValidated,
-    phoneValidationProvider: args.identity.phoneValidationProvider,
-    phoneValidationCheckedAt: args.identity.phoneValidationCheckedAt,
-    phoneOtpVerified: args.identity.phoneOtpVerified,
-    phoneOtpVerifiedAt: args.identity.phoneOtpVerifiedAt,
-    phoneNumberMasked: args.identity.phoneNumberMasked,
-    phoneNumberHash: args.identity.phoneNumberHash,
-    city: args.city?.trim() || undefined,
-    ageRange: args.ageRange?.trim() || undefined,
-    accountType: args.accountType,
-  });
+  const userId = await retryRegistrationAuthOperation(() =>
+    convex.mutation(api.users.create, {
+      authId: args.authUserData.id,
+      email: args.identity.email,
+      fullName: args.displayName?.trim() || null,
+      username: args.identity.username ?? null,
+      usernameLower: args.identity.usernameLower ?? null,
+      phone: args.identity.phone,
+      phoneValidated: args.identity.phoneValidated,
+      phoneValidationProvider: args.identity.phoneValidationProvider,
+      phoneValidationCheckedAt: args.identity.phoneValidationCheckedAt,
+      phoneOtpVerified: args.identity.phoneOtpVerified,
+      phoneOtpVerifiedAt: args.identity.phoneOtpVerifiedAt,
+      phoneNumberMasked: args.identity.phoneNumberMasked,
+      phoneNumberHash: args.identity.phoneNumberHash,
+      city: args.city?.trim() || undefined,
+      ageRange: args.ageRange?.trim() || undefined,
+      accountType: args.accountType,
+    }),
+  );
 
   return { ok: true, user: args.authUserData, userId };
 }
@@ -528,9 +534,20 @@ export async function signInWithEmail(
       const authUserData = data.user as AuthUser;
 
       // Get the Convex user ID
-      const user = await convex.query(api.users.getByAuthId, { authId: authUserData.id });
-      if (!user) {
-        return { ok: false, message: "User profile not found." };
+      let user;
+      try {
+        user = await retryRegistrationAuthOperation(async () => {
+          const profile = await convex.query(api.users.getByAuthId, { authId: authUserData.id });
+          if (!profile) throw new Error("User profile not found.");
+          return profile;
+        });
+      } catch (error) {
+        if (!isRegistrationAuthSyncError(error)) throw error;
+        return {
+          ok: false,
+          code: "auth/profile-recovery-required",
+          message: "Account setup is incomplete. Continue registration with your existing email and password, then complete phone verification to recover your profile.",
+        };
       }
 
       if (isSuspendedUser(user)) {
@@ -623,21 +640,19 @@ export async function recoverMissingProfileAfterLogin(
   try {
     const existing = await convex.query(api.users.getByAuthId, { authId: authUser.id });
     if (existing) {
+      if (existing.accountType !== accountType) {
+        return {
+          ok: false,
+          message: `This email is already registered as a ${existing.accountType} account.`,
+        };
+      }
       return { ok: true, user: authUser, userId: existing._id };
     }
-
-    const generatedUsername = `${accountType}_${Date.now()}`;
-    const userId = await convex.mutation(api.users.create, {
-      authId: authUser.id,
-      email: authUser.email,
-      fullName: authUser.name?.trim() || null,
-      username: accountType === "player" ? null : generatedUsername,
-      usernameLower: accountType === "player" ? null : generatedUsername,
-      phone: authUser.phoneNumber ? normalizePhoneForSave(authUser.phoneNumber) : null,
-      accountType,
-    });
-
-    return { ok: true, user: authUser, userId };
+    return {
+      ok: false,
+      code: "auth/profile-recovery-required",
+      message: "Continue registration with this account's existing email and password, then complete phone verification to recover the profile.",
+    };
   } catch (e: any) {
     return { ok: false, message: mapAuthError(e), code: e?.code };
   }

@@ -724,8 +724,25 @@ export const create = mutation({
       throw new Error("Authenticated account does not match profile creation request.");
     }
 
+    const existingByAuthId = await ctx.db
+      .query("users")
+      .withIndex("by_authId", (q) => q.eq("authId", requestedAuthId))
+      .unique();
+    if (existingByAuthId) {
+      if (
+        normalizeEmail(existingByAuthId.email) !== email ||
+        existingByAuthId.accountType !== args.accountType
+      ) {
+        throw new Error("Authenticated account is already linked to a different Matchhai profile.");
+      }
+      return existingByAuthId._id;
+    }
+
     let verifiedPhoneHash: string | undefined;
     let verifiedPhone: { phoneMasked: string; updatedAt: number } | null = null;
+    if (["player", "zone"].includes(args.accountType) && !normalizedPhone) {
+      throw new Error("Please verify your phone number before creating your profile.");
+    }
     if (normalizedPhone && ["player", "zone"].includes(args.accountType)) {
       verifiedPhoneHash = await sha256(normalizedPhone);
       if (isPhoneOtpBypassEnabled()) {

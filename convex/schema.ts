@@ -441,6 +441,7 @@ export default defineSchema({
       v.literal("expired")
     ),
     decision: v.optional(v.string()),
+    providerEventAt: v.optional(v.number()),
     rejectionReason: v.optional(v.string()),
     emailVerificationStatus: v.optional(v.string()),
     idVerificationStatus: v.optional(v.string()),
@@ -463,6 +464,26 @@ export default defineSchema({
     .index("by_status_and_submittedAt", ["status", "submittedAt"])
     .index("by_role_and_status", ["role", "status"])
     .index("by_type_and_role_and_status", ["type", "role", "status"]),
+
+  // Stores only provider references and decision metadata for authenticated
+  // Didit events that could not yet be joined to a local verification. The
+  // full webhook body (which may contain sensitive identity data) is never kept.
+  diditWebhookReceipts: defineTable({
+    eventKey: v.string(),
+    providerSessionId: v.string(),
+    receivedAt: v.number(),
+    providerEventAt: v.optional(v.number()),
+    state: v.union(v.literal("pending"), v.literal("applied")),
+    attemptCount: v.number(),
+    nextAttemptAt: v.number(),
+    lastAttemptAt: v.optional(v.number()),
+    lastErrorCode: v.optional(v.string()),
+    resolvedVerificationId: v.optional(v.id("identityVerifications")),
+    resolvedAt: v.optional(v.number()),
+  })
+    .index("by_eventKey", ["eventKey"])
+    .index("by_state_and_nextAttemptAt", ["state", "nextAttemptAt"])
+    .index("by_providerSessionId", ["providerSessionId"]),
 
   // ============================================
   // FRIENDSHIPS
