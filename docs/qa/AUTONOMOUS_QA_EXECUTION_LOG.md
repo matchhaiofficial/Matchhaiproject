@@ -53,3 +53,10 @@ Production provenance addendum (2026-12-17): committed source revision `8d3017bb
 - Expo config resolved to `Matchhai Founder QA`, scheme `matchhai-qa`, and package `com.ovaisto.matchhai.founderqa`. Android bundle compilation completed. Metro remains running from `D:\matchhai_payfast-task10-candidate`; public tunnel `exp://klhcewy-ovaisto-8081.exp.direct` was unchanged and its `/status` endpoint returned HTTP 200.
 - User confirmed Expo Go renders the login/home screen. This is app startup evidence from the user's device; it does not confirm login, Mubeen's dashboard, all 79 prior logs, or device-side logs. No ADB device was attached to this host for logcat capture.
 - No security guard, production record, APK, store release, or OTA release was modified or created. The existing Metro process was retained after correction.
+
+## 2026-12-18 Expo Go sign-in origin correction
+
+- User-side sign-in failed with `Invalid origin`. Graceful production logs identified the failing request origin as `exp://klhcewy-ovaisto-8081.exp.direct`; the QA app scheme alone did not cover Expo Go's tunnel origin.
+- Added only that exact active tunnel origin to the existing production `TRUSTED_ORIGINS` allowlist. Existing `matchhai://`, `matchhai-qa://`, Matchhai web, and Graceful origins were retained. OTP, KYC, and payment controls were not changed.
+- Set Better Auth's `baseURL` from the existing production Convex site URL. The subsequent production probe using the exact Expo Go `Origin` reached ordinary credential validation (`INVALID_EMAIL_OR_PASSWORD`) rather than an origin rejection. A later auth log showed normal user-not-found handling and no missing-base-URL warning.
+- Verification used only a generated nonexistent QA email and random password; no real account, OTP, session, or user record was used. Convex deployment to `prod:graceful-ant-859` completed successfully. Actual Mubeen sign-in and dashboard/KYC status remain pending his retry.

@@ -106,6 +106,7 @@ async function sendResendEmail(input: { to: string; subject: string; text: strin
 // Create the Better Auth instance
 export const createAuth = (ctx: GenericCtx<DataModel>) => {
   return betterAuth({
+    baseURL: DEFAULT_SITE_URL || undefined,
     trustedOrigins: TRUSTED_ORIGINS,
     database: authComponent.adapter(ctx),
     emailVerification: {
