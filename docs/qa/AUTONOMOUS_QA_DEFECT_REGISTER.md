@@ -1,6 +1,6 @@
 # Autonomous QA Defect Register
 
-**Updated:** 2026-12-17
+**Updated:** 2026-12-18
 
 | ID | Defect / issue | Status | Evidence / next step |
 |---|---|---|---|
@@ -18,3 +18,5 @@
 | QA-REG-OTP-02 | Production VeevoTech SMS OTP unavailable | Provider send and OTP verification passed once | After Founder recharge confirmation, one authorized SMS was accepted and its Founder-supplied code verified by production. Signup UI and Didit remain blocked on an Android device and real profile. No retry sent. |
 | QA-ZONE-PROVISION-01 | Production acceptance zones absent | Provisioner deployed; provisioning pending genuine owner | Dedicated audited/idempotent production mutation and regression pass. Requires a real active verified Zone owner and official venue metadata; no synthetic identity or production reset. |
 | QA-RUNTIME-DEVICE-01 | Founder QA APK workflows lack device acceptance | Open, device unavailable | Existing APK is available; no connected Android device. Standalone start, registration, Didit, Matchroom, booking, Team Challenge and screenshot retests remain unverified. No new EAS build. |
+| QA-DIDIT-SYNTHETIC-01 | Signed synthetic webhook delivery and production isolation | Synthetic delivery acknowledged; genuine delivery accounting pending | Founder screenshot shows Graceful v3/status.updated test event HTTP 200 / 712 ms. Didit API still reports Graceful deliveries 0; production read-only queries found no receipt or verification matching the synthetic session/vendor value. This is expected for the sample workflow outside the configured live workflow. Signature acceptance is consistent with deployed handler flow but not independently confirmed in production logs. Legacy destination remains enabled. |
+| QA-MUBEEN-KYC-01 | Didit-approved account remains locally in progress | Open, authenticated ownership proof pending | Production has one verification row and associated user row for session #68, both `in_progress`. No write was made. Mubeen must sign in through the existing Expo tunnel; then verify Better Auth/profile ownership and use authenticated status refresh. No name/email-only match or direct KYC patch. |
