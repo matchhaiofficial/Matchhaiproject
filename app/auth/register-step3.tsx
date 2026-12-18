@@ -42,8 +42,6 @@ const faceitLevelIcons: Record<number, any> = {
 
 type VerificationStatus = "unverified" | "verifying" | "verified" | "failed";
 
-const STEAM_ID_REGEX =
-  /^(?:https?:\/\/)?steamcommunity\.com\/(?:profiles|id)\/([a-zA-Z0-9_-]+)/i;
 const FACEIT_URL_REGEX =
   /^(?:https?:\/\/)?(?:www\.)?faceit\.com\/[a-z]{2}\/players\/([a-zA-Z0-9_-]+)/i;
 
@@ -135,10 +133,9 @@ export default function RegisterStep3() {
     step2.selectedAreas.length,
   ]);
 
-  const extractSteamId = (input: string) => {
-    const match = input.match(STEAM_ID_REGEX);
-    return match ? match[1] : input.trim();
-  };
+  // Keep Steam URLs intact so the backend can distinguish a public /id or
+  // /profiles link from the private /my shortcut before calling Steam.
+  const extractSteamId = (input: string) => input.trim();
 
   const extractFaceitNick = (input: string) => {
     const match = input.match(FACEIT_URL_REGEX);
@@ -341,7 +338,7 @@ export default function RegisterStep3() {
             <View style={{ flex: 1 }}>
               <Text style={styles.platformTitle}>Steam</Text>
               <Text style={styles.platformSubtitle}>
-                Link your Steam profile for automated skill verification.
+                Link your public Steam profile for automated skill verification. Copy the profile link from Steam; the private /my page cannot be verified.
               </Text>
             </View>
           </View>
@@ -354,7 +351,7 @@ export default function RegisterStep3() {
             />
             {!steamProfileUrl.trim() && !steamFocused ? (
               <Text style={styles.inputPlaceholderOverlay} numberOfLines={1} ellipsizeMode="tail">
-                steamcommunity.com/id/m_ahmed
+                steamcommunity.com/id/your-vanity-name
               </Text>
             ) : null}
             <TextInput

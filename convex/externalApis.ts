@@ -11,7 +11,7 @@ import { internal } from "./_generated/api";
 const STEAM_API_KEY = process.env.STEAM_API_KEY;
 
 // Extract Steam ID from various URL formats
-function extractSteamIdOrVanity(input: string): { type: "id" | "vanity"; value: string } {
+export function extractSteamIdOrVanity(input: string): { type: "id" | "vanity"; value: string } | null {
   const trimmed = input.trim();
 
   // Direct steamID64 (17 digits starting with 7656)
@@ -20,15 +20,25 @@ function extractSteamIdOrVanity(input: string): { type: "id" | "vanity"; value: 
   }
 
   // URL patterns
-  const profilesMatch = trimmed.match(/steamcommunity\.com\/profiles\/(\d+)/);
-  if (profilesMatch) {
-    return { type: "id", value: profilesMatch[1] };
+  const profileUrlMatch = trimmed.match(/^(?:https?:\/\/)?(?:www\.)?steamcommunity\.com\/(profiles|id)\/([^/?#]+)(?:[/?#].*)?$/i);
+  if (profileUrlMatch?.[1].toLowerCase() === "profiles" && /^\d{17}$/.test(profileUrlMatch[2])) {
+    return { type: "id", value: profileUrlMatch[2] };
+  }
+  if (profileUrlMatch?.[1].toLowerCase() === "id" && /^[a-zA-Z0-9_-]{1,64}$/.test(profileUrlMatch[2])) {
+    return { type: "vanity", value: profileUrlMatch[2] };
   }
 
-  const idMatch = trimmed.match(/steamcommunity\.com\/id\/([^\/\?]+)/);
-  if (idMatch) {
-    return { type: "vanity", value: idMatch[1] };
+  // /my is a signed-in user's private shortcut, not a shareable profile URL.
+  // Sending it to ResolveVanityURL produces a misleading lookup failure.
+  if (/^(?:https?:\/\/)?(?:www\.)?steamcommunity\.com\/my\/?(?:[?#].*)?$/i.test(trimmed)) {
+    return null;
   }
+
+  // Reject other malformed Steam URLs instead of treating the entire URL as a vanity name.
+  if (/^(?:https?:\/\/)?(?:www\.)?steamcommunity\.com(?:\/|$)/i.test(trimmed)) return null;
+
+  // Treat an unqualified value as a vanity name only when it is a single path-safe token.
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(trimmed)) return null;
 
   // Assume it's a vanity name
   return { type: "vanity", value: trimmed };
@@ -46,7 +56,14 @@ export const fetchSteamProfile = action({
         return { ok: false, message: "Enter a Steam profile URL, vanity name, or SteamID64." };
       }
 
-      const { type, value } = extractSteamIdOrVanity(args.url);
+      const parsed = extractSteamIdOrVanity(args.url);
+      if (!parsed) {
+        return {
+          ok: false,
+          message: "Use your public Steam profile URL (steamcommunity.com/id/name or /profiles/SteamID64). The /my page is private; you can also skip this optional step.",
+        };
+      }
+      const { type, value } = parsed;
       let steamId = value;
 
       // Resolve vanity URL if needed
