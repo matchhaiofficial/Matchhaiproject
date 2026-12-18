@@ -1,7 +1,7 @@
 import React from "react";
 import { act, render, screen } from "@testing-library/react-native";
 import { Text } from "react-native";
-import AuthProvider, { useAuth } from "../../src/context/AuthContext";
+import AuthProvider, { shouldBlockProfileLoadingForAuthRefresh, useAuth } from "../../src/context/AuthContext";
 import { loadCachedAuthSession } from "../../src/lib/authSessionCache";
 
 const mockGetSession = jest.fn();
@@ -36,6 +36,12 @@ beforeEach(() => {
 afterEach(() => {
   jest.useRealTimers();
   jest.restoreAllMocks();
+});
+
+test("same-account auth refresh does not block and unmount the protected route", () => {
+  expect(shouldBlockProfileLoadingForAuthRefresh("auth-user-1", "auth-user-1")).toBe(false);
+  expect(shouldBlockProfileLoadingForAuthRefresh("auth-user-1", "auth-user-2")).toBe(true);
+  expect(shouldBlockProfileLoadingForAuthRefresh(null, "auth-user-1")).toBe(true);
 });
 
 test("auth bootstrap loading ends after 15 seconds when session retrieval never settles", async () => {

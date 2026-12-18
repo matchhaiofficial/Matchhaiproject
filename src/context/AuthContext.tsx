@@ -12,6 +12,13 @@ const AUTH_BOOTSTRAP_LOADING_TIMEOUT_MS = 15_000;
 const PROFILE_AUTH_WAIT_TIMEOUT_MS = 12_000;
 const PROFILE_FETCH_TIMEOUT_MS = 12_000;
 
+export function shouldBlockProfileLoadingForAuthRefresh(
+  currentAuthUserId: string | null | undefined,
+  nextAuthUserId: string,
+) {
+  return !currentAuthUserId || currentAuthUserId !== nextAuthUserId;
+}
+
 async function queryUserProfileWithRetry(client: ReturnType<typeof useConvex>, authId: string) {
   let lastError: unknown = null;
 
@@ -320,8 +327,16 @@ export default function AuthProvider({ children }: { children: any }) {
     if (store?.listen) {
       unsubscribe = store.listen("session", (newSession: any) => {
         if (newSession?.user) {
-          void applySessionState(newSession as AuthSession);
-          void fetchUserProfile(newSession.user.id);
+          // Session refreshes can be emitted while a protected screen is
+          // focused. Keep an already signed-in user's route mounted while
+          // refreshing their session/profile; the blocking profile loader is
+          // only needed when the identity itself changes or is first restored.
+          const shouldBlockProfileLoading = shouldBlockProfileLoadingForAuthRefresh(
+            sessionRef.current?.user.id,
+            newSession.user.id,
+          );
+          void applySessionState(newSession as AuthSession, true, shouldBlockProfileLoading);
+          void fetchUserProfile(newSession.user.id, shouldBlockProfileLoading);
           return;
         }
 
@@ -344,8 +359,15 @@ export default function AuthProvider({ children }: { children: any }) {
       authClient.getSession()
         .then(({ data }) => {
           if (data?.user) {
-            void applySessionState(data as AuthSession);
-            void fetchUserProfile(data.user.id);
+            // Returning to the foreground is a silent refresh for the current
+            // account. Blocking the player layout here unmounts its active tab,
+            // which can repeatedly trigger focus/session refreshes in Expo Go.
+            const shouldBlockProfileLoading = shouldBlockProfileLoadingForAuthRefresh(
+              sessionRef.current?.user.id,
+              data.user.id,
+            );
+            void applySessionState(data as AuthSession, true, shouldBlockProfileLoading);
+            void fetchUserProfile(data.user.id, shouldBlockProfileLoading);
             return;
           }
         })
