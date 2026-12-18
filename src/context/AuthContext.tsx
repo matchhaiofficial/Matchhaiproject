@@ -215,9 +215,16 @@ export default function AuthProvider({ children }: { children: any }) {
   // Refresh user profile
   const refreshUser = useCallback(async () => {
     if (authUser?.id) {
-      await fetchUserProfile(authUser.id);
+      // Refreshing an already hydrated user's profile must not block the
+      // protected route. In particular, the KYC dashboard refreshes this while
+      // focused; raising profileLoading unmounts the dashboard, whose focus
+      // effect immediately repeats the KYC refresh and creates a spinner loop.
+      await fetchUserProfile(
+        authUser.id,
+        shouldBlockProfileLoadingForAuthRefresh(user?.authId, authUser.id),
+      );
     }
-  }, [authUser?.id, fetchUserProfile]);
+  }, [authUser?.id, fetchUserProfile, user?.authId]);
 
   // Refresh session - call this after login/signup to ensure auth state is updated
   const refreshSession = useCallback(async (): Promise<boolean> => {
