@@ -46,3 +46,10 @@ Production provenance addendum (2026-12-17): committed source revision `8d3017bb
 - The existing Expo public status endpoint returned HTTP 200 (`packager-status:running`); Metro/tunnel were not restarted.
 - Reran `npx vitest run convex-test/registrationOptionalGamingLinks.test.ts`: 1 file / 4 tests passed for neither Steam nor FACEIT, Steam only, FACEIT only, and both. This remains automated regression evidence only; `adb` is not installed here, so real phone OTP, partial-account retry, and dashboard acceptance were not performed.
 - Remaining runtime gates: genuine Didit event and replay/deduplication; authenticated Mubeen account match/status refresh/dashboard; four phone-level optional Steam/FACEIT registration paths; FCM recipient delivery; authenticated Support AI chat/retrieval; and app-originated Sentry/PostHog QA events. No APK or store/OTA release was created.
+
+## 2026-12-18 Expo production-startup recovery
+
+- Corrected the candidate's ignored local `.env.local` to match the non-secret values in EAS `founder-production-qa`: production deployment class/environment, `graceful-ant-859` Convex cloud/site, production allowlist, Founder QA variant/scheme, and closed OTP/KYC and PayFast gates. Effective touch-debug flag was set to `0` for Metro because the parent environment had exported `1`.
+- Expo config resolved to `Matchhai Founder QA`, scheme `matchhai-qa`, and package `com.ovaisto.matchhai.founderqa`. Android bundle compilation completed. Metro remains running from `D:\matchhai_payfast-task10-candidate`; public tunnel `exp://klhcewy-ovaisto-8081.exp.direct` was unchanged and its `/status` endpoint returned HTTP 200.
+- User confirmed Expo Go renders the login/home screen. This is app startup evidence from the user's device; it does not confirm login, Mubeen's dashboard, all 79 prior logs, or device-side logs. No ADB device was attached to this host for logcat capture.
+- No security guard, production record, APK, store release, or OTA release was modified or created. The existing Metro process was retained after correction.

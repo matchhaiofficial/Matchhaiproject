@@ -915,3 +915,9 @@ The existing Expo tunnel status endpoint returned HTTP 200 and Metro was not res
 
 
 Focused optional-link regression rerun: `npx vitest run convex-test/registrationOptionalGamingLinks.test.ts` passed 1 file / 4 tests covering neither account, Steam only, FACEIT only, and both. This does not substitute for phone-level OTP and partial-account retry acceptance; no ADB executable is installed in this workspace.
+
+### Expo startup recovery - 2026-12-18
+
+Candidate local Expo environment was aligned to the existing founder-production-qa EAS profile, including EXPO_PUBLIC_CONVEX_DEPLOYMENT_CLASS=production, production env, and graceful-ant-859 Convex cloud/site URLs. Expo config resolves to the Founder QA app identity (matchhai-qa, com.ovaisto.matchhai.founderqa). OTP/KYC bypasses and PayFast pilot gates remain closed. The inherited touch-debug process value was explicitly set to 0.
+
+Metro rebuilt the Android JavaScript bundle and remains running from D:\matchhai_payfast-task10-candidate. The existing tunnel stayed at exp://klhcewy-ovaisto-8081.exp.direct; public /status returned HTTP 200. User confirmed Expo Go renders the login/home screen, which verifies app startup on their device. It does not establish a successful account sign-in, Mubeen's dashboard, or resolution of every previously logged error. No ADB device was attached here for handset logcat. No APK, OTA/store release, or production data change was made.
