@@ -946,6 +946,18 @@ export const diditWebhook = httpAction(async (ctx, request) => {
     return new Response("OK", { status: 200 });
   }
 
+  // A signing secret authenticates the sender, but a production endpoint should
+  // still ignore events from a different environment or workflow.
+  const eventEnvironment = String(payload?.environment || payload?.session?.environment || "").toLowerCase();
+  const eventWorkflowId = extractWorkflowId(payload);
+  const configuredWorkflowId = String(process.env.DIDIT_KYC_WORKFLOW_ID || "").trim();
+  if (
+    (eventEnvironment && eventEnvironment !== "live") ||
+    (eventWorkflowId && configuredWorkflowId && eventWorkflowId !== configuredWorkflowId)
+  ) {
+    return new Response("Ignored out-of-scope Didit event", { status: 200 });
+  }
+
   const vendorData = extractVendorData(payload);
   const providerSessionId = extractSessionId(payload);
   if (!providerSessionId) return new Response("Missing session id", { status: 400 });
